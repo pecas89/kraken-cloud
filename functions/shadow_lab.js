@@ -1,3 +1,4 @@
+const contaminacion = require('./contaminacion'); // [CLAUDE v3.4]
 // ==============================================================================
 // 👻 LABORATORIO FANTASMA (Claude v2.4, 19-nov-2026)
 // ------------------------------------------------------------------------------
@@ -28,6 +29,14 @@ function ensure(engineState) {
     if (!s.aggShort || typeof s.aggShort !== 'object') s.aggShort = {}; // [CLAUDE v3.0] ventas en corto en espejo
     if (!Array.isArray(s.recentShort)) s.recentShort = [];
     if (!Array.isArray(s.recent)) s.recent = [];
+    if (!s.aggSucia || typeof s.aggSucia !== 'object') s.aggSucia = {}; // [CLAUDE v3.4] señales sucias (salto de apertura, apagón)
+    if (!s.suciaInit) {   // primera vez: rellenar con el detalle que todavía guardamos (las últimas ~300)
+        s.suciaInit = new Date().toISOString();
+        s.recent.forEach(r => { if (r.closedAt && contaminacion.deFantasma(r).length) {
+            r.sucia = contaminacion.deFantasma(r);
+            [['STD', r.rStd], ['STEP', r.rStep]].forEach(([x, v]) => { if (typeof v === 'number') { addAgg(s, key(r.code, r.tf, r.ticker), x, v, v > 0, s.aggSucia); addAgg(s, r.code, x, v, v > 0, s.aggSucia); } });
+        } });
+    }
     return s;
 }
 
@@ -144,9 +153,12 @@ function finish(s, o) {
             addAgg(s, o.code, x, r, r > 0, s.aggF4);
         }
     });
+    const closedAtIso = new Date().toISOString();
+    const sucia = contaminacion.deFantasma({ ticker: o.ticker, tf: o.tf, openedAt: o.openedAt, closedAt: closedAtIso });
+    if (sucia.length) ['STD', 'STEP'].forEach(x => { const r = R[x]; addAgg(s, key(o.code, o.tf, o.ticker), x, r, r > 0, s.aggSucia); addAgg(s, o.code, x, r, r > 0, s.aggSucia); });
     s.recent.unshift({
-        code: o.code, tf: o.tf, ticker: o.ticker, entry: o.entry, rr: o.rr,
-        openedAt: o.openedAt, closedAt: new Date().toISOString(),
+        code: o.code, tf: o.tf, ticker: o.ticker, entry: o.entry, rr: o.rr, sucia,
+        openedAt: o.openedAt, closedAt: closedAtIso,
         rStd: Math.round(R.STD * 1000) / 1000, rStep: Math.round(R.STEP * 1000) / 1000,
         whyStd: o.std.why, whyStep: o.step.why,
         mfeR: Math.round(o.mfeR * 100) / 100, maeR: Math.round(o.maeR * 100) / 100,
@@ -157,7 +169,7 @@ function finish(s, o) {
 }
 
 // Llamar cada ciclo. getPrice(ticker) -> precio vivo; isSessionOpen(ticker) -> bool
-function manage(engineState, getPrice, isSessionOpen) {
+function manage(engineState, getPrice, isSessionOpen, nearClose) {
     const s = ensure(engineState);
     const now = Date.now();
     const ny = nyParts().mins;
@@ -170,7 +182,7 @@ function manage(engineState, getPrice, isSessionOpen) {
         const rNow = (q - o.entry) / o.risk;
         o.mfeR = Math.max(o.mfeR, rNow);
         o.maeR = Math.min(o.maeR, rNow);
-        const forced = (o.closeAtSessionEnd && !o.ticker.includes('SOL') && ny >= 955) ? 'EOD 15:55'
+        const forced = (o.closeAtSessionEnd && !o.ticker.includes('SOL') && (ny >= 955 || (nearClose && nearClose()))) ? 'EOD cierre NY'
             : ((now - new Date(o.openedAt).getTime()) > (MAX_HOLD_MS[o.tf] || 7 * 864e5) ? 'Tiempo máximo' : null);
 
         // STD: SL / TP fijos
@@ -229,6 +241,14 @@ function summarize(engineState) {
     Object.entries(s.aggShort || {}).forEach(([k, v]) => {
         const target = k.includes('_') ? out.short.byCell : out.short.byStrategy;
         target[k] = { STD: statsOf(v.STD), STEP: statsOf(v.STEP) };
+    });
+    // [CLAUDE v3.4] solo limpias = todas menos las sucias (mismas estadísticas, sin el salto de apertura ni el apagón)
+    out.limpias = { rule: 'Sin operaciones de 5m/15m/1H en acciones que cruzaron el cierre de Wall Street ni abiertas en el apagón del 25-nov', desde: s.suciaInit || null, byStrategy: {}, byCell: {} };
+    const sub = (a, b) => b ? { n: a.n - b.n, sumR: a.sumR - b.sumR, sumR2: a.sumR2 - b.sumR2, wins: a.wins - b.wins } : a;
+    Object.entries(s.agg).forEach(([k, v]) => {
+        const d = (s.aggSucia || {})[k];
+        const target = k.includes('_') ? out.limpias.byCell : out.limpias.byStrategy;
+        target[k] = { STD: statsOf(sub(v.STD, d && d.STD)), STEP: statsOf(sub(v.STEP, d && d.STEP)) };
     });
     s.summary = out;
     return out;

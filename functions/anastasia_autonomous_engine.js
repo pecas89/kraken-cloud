@@ -29,7 +29,8 @@ const ti = require('./technical_indicators');
 const { evaluateStrategiesForBar } = require('./strategy_signals');
 const shadowLab = require('./shadow_lab'); // [CLAUDE v2.4] laboratorio fantasma: todas las señales, en igualdad
 const brokerAudit = require('./broker_audit');
-const sheetLive = require('./sheet_live'); // [CLAUDE v3.3] // [CLAUDE v3.2] auditoría contra los brokers
+const sheetLive = require('./sheet_live'); // [CLAUDE v3.3]
+const contaminacion = require('./contaminacion'); // [CLAUDE v3.4] datos limpios // [CLAUDE v3.2] auditoría contra los brokers
 const riskGate = require('./risk_gate');   // [CLAUDE v2.5] la jaula: toda orden pasa por aquí antes del broker
 const slowLab = require('./slow_lab');     // [CLAUDE v2.5] P13 lenta vs comprar y mantener
 const firestoreStore = require('./firestore_store');
@@ -816,6 +817,23 @@ function isSessionOpenForAsset(symbol) {
     const mins = d.getHours() * 60 + d.getMinutes();
     return mins >= 15 * 60 + 30 && mins < 22 * 60; // 15:30 - 22:00 Roma
 }
+// [CLAUDE v3.4] Copias exactas = mismo broker, misma posición, misma apertura y mismo cierre.
+function limpiarLibro() {
+    const hist = engineState.closedTradesHistory || [];
+    const seen = new Set(); const out = []; let removed = 0;
+    for (const t of hist) {
+        const k = [t.broker, t.positionId || t.id, t.openedAt, t.closedAt].join('|');
+        if (seen.has(k)) { removed++; continue; }
+        seen.add(k); out.push(t);
+        if (!Array.isArray(t.sucia)) t.sucia = contaminacion.deTrade(t);
+    }
+    if (removed) {
+        engineState.closedTradesHistory = out;
+        engineState.duplicadosQuitados = (engineState.duplicadosQuitados || 0) + removed;
+        computePerformanceStats();
+        console.log(`🧹 [LIMPIEZA] Quitadas ${removed} copias repetidas del libro.`);
+    }
+}
 // [CLAUDE v2.9] Calendario real de Wall Street (festivos, cierres anticipados) desde Alpaca /v2/clock
 const US_CLOCK = { open: null, checkedAt: 0 };
 async function refreshUsClock() {
@@ -823,11 +841,19 @@ async function refreshUsClock() {
     await new Promise(resolve => {
         const req = https.get({ hostname: alpacaService.ALPACA_CONFIG.baseUrl, path: '/v2/clock', headers: { 'APCA-API-KEY-ID': alpacaService.ALPACA_CONFIG.apiKey, 'APCA-API-SECRET-KEY': alpacaService.ALPACA_CONFIG.secretKey } }, res => {
             let d = ''; res.on('data', c => d += c);
-            res.on('end', () => { try { const j = JSON.parse(d); if (typeof j.is_open === 'boolean') { US_CLOCK.open = j.is_open; US_CLOCK.nextOpen = j.next_open; US_CLOCK.checkedAt = Date.now(); } } catch (e) { } resolve(); });
+            res.on('end', () => { try { const j = JSON.parse(d); if (typeof j.is_open === 'boolean') { US_CLOCK.open = j.is_open; US_CLOCK.nextOpen = j.next_open; US_CLOCK.nextClose = j.next_close; US_CLOCK.checkedAt = Date.now(); } } catch (e) { } resolve(); });
         });
         req.on('error', () => resolve()); req.setTimeout(8000, () => { req.destroy(); resolve(); });
     });
     return US_CLOCK;
+}
+
+// [CLAUDE v3.4] ¿Quedan menos de 5 min para el cierre REAL de hoy? (vale también en días de cierre anticipado: Black Friday, Nochebuena…)
+function nearUsClose() {
+    const ny = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour12: false, hour: '2-digit', minute: '2-digit' }).formatToParts(new Date()).reduce((a, x) => (a[x.type] = x.value, a), {});
+    if ((+ny.hour % 24) * 60 + (+ny.minute) >= 955) return true;
+    const c = Date.parse(US_CLOCK.nextClose || 0);
+    return !!(US_CLOCK.open && c && c - Date.now() <= 5 * 60 * 1000);
 }
 
 function isEntryWindowForAsset(symbol) {
@@ -1557,11 +1583,9 @@ async function manageOpenPositions(currentQuotes) {
 
         // [CLAUDE v2] P10-P12 nunca duermen con la posición abierta: cierre a las 15:55 de Nueva York
         if (!positionClosed && pos.closeAtSessionEnd && !(pos.symbol || '').includes('SOL')) {
-            const ny = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour12: false, hour: '2-digit', minute: '2-digit' }).formatToParts(new Date()).reduce((a, x) => (a[x.type] = x.value, a), {});
-            const nyMins = (+ny.hour % 24) * 60 + (+ny.minute);
-            if (nyMins >= 955) {
+            if (nearUsClose()) { // [CLAUDE v3.4] también en días de cierre anticipado
                 positionClosed = true;
-                closeReason = '⏰ Cierre de sesión (15:55 NY)';
+                closeReason = '⏰ Cierre de sesión (antes del cierre de NY)';
                 profitAmount = (currentPrice - pos.entryPrice) * pos.qty;
             }
         }
@@ -1766,7 +1790,11 @@ async function manageOpenPositions(currentQuotes) {
             const cooldownKey = `${pos.symbol}_${pos.strategy}_${pos.timeframe || '5m'}`;
             engineState.closedCooldowns[cooldownKey] = Date.now();
 
-            engineState.closedTradesHistory.unshift(pos);
+            // [CLAUDE v3.4] nunca apuntar dos veces la misma operación; marcar si es "sucia"
+            pos.sucia = contaminacion.deTrade(pos);
+            if (!engineState.closedTradesHistory.some(t => t === pos || (t.broker === pos.broker && String(t.positionId || t.id) === String(pos.positionId || pos.id) && t.openedAt === pos.openedAt))) {
+                engineState.closedTradesHistory.unshift(pos);
+            }
             computePerformanceStats();
             firestoreStore.saveClosedTrade(pos).catch(() => {});
             if (engineState.brokerReconciliation && Array.isArray(engineState.brokerReconciliation.ctraderPositions) && pos.positionId) {
@@ -1916,7 +1944,15 @@ async function checkDailyReconciliationAt2230() {
 // ------------------------------------------------------------------------------
 // 🔄 CICLO CUANTITATIVO PERPETUO DE ANASTASIA
 // ------------------------------------------------------------------------------
+// [CLAUDE v3.4] Un ciclo cada vez. Antes, si un ciclo tardaba más de 30 s (apertura de Wall Street, cierres lentos),
+// arrancaba otro encima: la misma posición se cerraba y se apuntaba 2-3 veces y el libro se pisaba.
+let cycleRunningSince = 0, cyclesSkipped = 0;
 async function runAutonomousCycle() {
+    if (cycleRunningSince && Date.now() - cycleRunningSince < 5 * 60 * 1000) { cyclesSkipped++; engineState.cyclesSkipped = cyclesSkipped; return; }
+    cycleRunningSince = Date.now();
+    try { return await runAutonomousCycleInner(); } finally { cycleRunningSince = 0; }
+}
+async function runAutonomousCycleInner() {
     if (engineState.emergencyStop) {
         console.log('🛑 [EMERGENCIA ACTIVADA] Operativa detenida por orden de Pedro. No se abren nuevas posiciones.');
         return;
@@ -1944,6 +1980,8 @@ async function runAutonomousCycle() {
             console.log(`🔎 [AUDITORÍA] Pepperstone: ${a.pepperstone.ok ? (a.pepperstone.matched + '/' + a.pepperstone.ledgerTrades + ' cuadradas, libreta ' + a.pepperstone.ledgerEur + ' € vs broker ' + a.pepperstone.brokerEur + ' €') : a.pepperstone.error} | Alpaca: ${a.alpaca.ok ? (a.alpaca.entryMatched + '/' + a.alpaca.ledgerTrades + ' entradas y ' + a.alpaca.exitMatched + ' salidas encontradas') : a.alpaca.error}`);
         }
     } catch (e) { console.warn('[AUDITORÍA]', e.message); }
+    // [CLAUDE v3.4] Limpieza del libro: quitar copias exactas y marcar operaciones sucias (no cambia resultados)
+    try { limpiarLibro(); } catch (e) { console.warn('[LIMPIEZA]', e.message); }
     // [CLAUDE v3.3] Copia en vivo en la Hoja de Google de Pedro (solo informe, cada 5 min, si KRAKEN_SHEET_ID existe)
     try { const sl = await sheetLive.tick(engineState); if (sl && !sl.ok && sl.error !== 'KRAKEN_SHEET_ID no configurado') console.warn('[HOJA EN VIVO]', sl.error); } catch (e) { console.warn('[HOJA EN VIVO]', e.message); }
 
@@ -1966,7 +2004,7 @@ async function runAutonomousCycle() {
         shadowLab.manage(engineState, (t) => {
             const cfg = ASSETS_CONFIG[t] || {};
             return parseFloat(quotes[t] || quotes[cfg.altSymbol] || (engineState.liveQuotes && engineState.liveQuotes[t]) || 0);
-        }, isSessionOpenForAsset);
+        }, isSessionOpenForAsset, nearUsClose);
     } catch (e) { console.warn('[SHADOW manage]', e.message); }
 
     // [CLAUDE v2.5] P13 lenta (una vez al día tras el cierre de NY)
