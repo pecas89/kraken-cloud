@@ -23,8 +23,8 @@ try { require('dotenv').config({ path: path.join(__dirname, '.env') }); } catch 
 const ti = require('./technical_indicators');
 const { evaluateStrategiesForBar } = require('./strategy_signals');
 
-const FROM = process.env.BT_DESDE || '2026-11-01T00:00:00Z';         // inicio del mes (lo que se mide)
-const WARMUP = process.env.BT_CALENTAMIENTO || '2026-10-01T00:00:00Z'; // velas previas para los indicadores
+const FROM = process.env.BT_DESDE || '2026-11-01T00:00:00Z';         // desde cuándo se mide
+const WARMUP = process.env.BT_CALENTAMIENTO || new Date(Date.parse(FROM) - 45 * 864e5).toISOString(); // velas previas (indicadores y tendencia diaria)
 const COST_BP = parseFloat(process.env.COSTE_PB || '5');
 const EUR_PER_USD = parseFloat(process.env.EUR_USD || '0.95');
 
@@ -87,14 +87,41 @@ function entryWindow(sym, ms) {
 }
 function weekOf(ms) { const d = new Date(ms); const day = (d.getUTCDay() + 6) % 7; const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day)); return m.toISOString().slice(0, 10); }
 
+// [v3.6] Señales compactas por vela (solo las COMPRAS), calculadas una vez y reutilizadas por todas las combinaciones
 const EVAL_CACHE = new Map();
-function simulate(code, tf, sym, bars) {
+function signalsAt(sym, tf, bars, i, side) {
+    const ck = side + sym + tf + i;
+    let m = EVAL_CACHE.get(ck);
+    if (m) return m;
+    m = {};
+    const lo = Math.max(0, i - 400);   // solo las velas hasta la actual: el pasado sin ver el futuro
+    let st = [];
+    try { st = evaluateStrategiesForBar(sym, bars.slice(lo, i + 1), i - lo) || []; } catch (e) { }
+    st.forEach(a => { if (a.action === 'BUY') m[a.stratCode] = { sl: a.sl, tp: a.tp, be: a.breakevenTrigger || null, eod: !!a.closeAtSessionEnd, rvol: (a.indicators && a.indicators.rvol) || 0 }; });
+    EVAL_CACHE.set(ck, m);
+    return m;
+}
+
+// [v3.6] Tendencia diaria (solo días ya cerrados): cierre del día anterior por encima/debajo de su EMA20 diaria
+function dailyTrend(sym, bars) {
+    const dayKey = ms => sym === 'SOLUSD' ? new Date(ms).toISOString().slice(0, 10) : new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York' }).format(new Date(ms));
+    const keys = bars.map(b => dayKey(Date.parse(b.t)));
+    const closes = []; const idxOfDay = {};
+    keys.forEach((k, i) => { if (i === keys.length - 1 || keys[i + 1] !== k) { idxOfDay[k] = closes.length; closes.push(bars[i].c); } });
+    const ema = []; const kf = 2 / 21;
+    closes.forEach((c, j) => ema.push(j === 0 ? c : c * kf + ema[j - 1] * (1 - kf)));
+    return keys.map(k => { const j = idxOfDay[k] - 1; if (j < 20) return null; return closes[j] > ema[j] ? 'up' : 'down'; });
+}
+
+// opts: { side: 'L' | 'C', C (para cortos: precio real = C - precio espejo), allow(i) -> bool }
+function simulate(code, tf, sym, bars, opts = {}) {
+    const side = opts.side || 'L', C = opts.C || 0;
+    const real = p => side === 'C' ? C - p : p;
     const fromMs = Date.parse(FROM);
     const trades = [];
     let pos = null;
     for (let i = 60; i < bars.length - 1; i++) {
         const b = bars[i], tMs = Date.parse(b.t);
-        // gestión de la posición abierta con la vela actual
         if (pos) {
             let exit = null, why = null;
             if (b.l <= pos.sl) { exit = Math.min(pos.sl, b.o); why = pos.be ? 'Breakeven' : 'SL'; }
@@ -106,32 +133,27 @@ function simulate(code, tf, sym, bars) {
                 else if (tMs + TF_MS[tf] - pos.t0 > MAX_HOLD_MS[tf]) { exit = b.c; why = 'Tiempo máximo'; }
             }
             if (exit != null) {
-                const gross = (exit - pos.entry) * QTY[sym];
-                const cost = (pos.entry + exit) * QTY[sym] * COST_BP / 10000;
+                const rE = real(pos.entry), rX = real(exit);              // precios reales (en cortos: venta en rE, recompra en rX)
+                const gross = (exit - pos.entry) * QTY[sym];              // en espejo, subir = ganar con el corto
+                const cost = (rE + rX) * QTY[sym] * COST_BP / 10000;
                 const pnlUsd = gross - cost;
-                trades.push({ openedAt: new Date(pos.t0).toISOString(), closedAt: new Date(tMs + TF_MS[tf]).toISOString(), entry: pos.entry, exit, why,
-                    R: (exit - pos.entry) / pos.risk - (pos.entry + exit) * COST_BP / 10000 / pos.risk, usd: pnlUsd, eur: pnlUsd * EUR_PER_USD, week: weekOf(pos.t0), notional: pos.entry * QTY[sym] });
+                trades.push({ side, openedAt: new Date(pos.t0).toISOString(), closedAt: new Date(tMs + TF_MS[tf]).toISOString(), entry: rE, exit: rX, why,
+                    R: (exit - pos.entry) / pos.risk - (rE + rX) * COST_BP / 10000 / pos.risk, usd: pnlUsd, eur: pnlUsd * EUR_PER_USD, week: weekOf(pos.t0), notional: rE * QTY[sym] });
                 pos = null;
             }
         }
         if (pos || tMs < fromMs - TF_MS[tf]) continue;
-        // señal al cierre de la vela i -> entrada en la apertura de la i+1
-        // solo las velas hasta la actual (ventana de 400): el pasado sin ver el futuro. Se calcula una vez por vela y se reutiliza.
-        const ck = sym + tf + i;
-        let strats = EVAL_CACHE.get(ck);
-        if (!strats) { const lo = Math.max(0, i - 400); try { strats = evaluateStrategiesForBar(sym, bars.slice(lo, i + 1), i - lo); } catch (e) { strats = []; } EVAL_CACHE.set(ck, strats); }
-        const a = (strats || []).find(s => s.stratCode === code);
-        if (!a || a.action !== 'BUY') continue;
-        if (sym === 'SOLUSD' && ((a.indicators && a.indicators.rvol) || 0) < 1.5) continue;   // filtro anti-chop del motor
+        if (opts.allow && !opts.allow(i)) continue;
+        const a = signalsAt(sym, tf, bars, i, side)[code];
+        if (!a) continue;
+        if (sym === 'SOLUSD' && a.rvol < 1.5) continue;   // filtro anti-chop del motor
         const nb = bars[i + 1], entryMs = Date.parse(nb.t);
         if (entryMs < fromMs || !entryWindow(sym, entryMs)) continue;
-        const entry = nb.o;
-        const refPx = b.c;
-        // SL/TP de la estrategia, trasladados a la entrada real (misma distancia)
-        const slDist = refPx - a.sl, tpDist = a.tp - refPx;
+        const entry = nb.o, refPx = b.c;
+        const slDist = refPx - a.sl, tpDist = a.tp - refPx;          // SL/TP de la estrategia, misma distancia desde la entrada real
         if (!(slDist > 0) || !(tpDist > 0)) continue;
         pos = { t0: entryMs, entry, sl: entry - slDist, tp: entry + tpDist, risk: slDist,
-            beTrig: a.breakevenTrigger ? entry + (a.breakevenTrigger - refPx) : null, be: false, eod: !!a.closeAtSessionEnd };
+            beTrig: a.be ? entry + (a.be - refPx) : null, be: false, eod: a.eod };
     }
     return trades;
 }
@@ -147,34 +169,55 @@ function stats(tr) {
     if (!HEADERS['APCA-API-KEY-ID'] && !process.env.BT_FAKE) { console.error('Falta ALPACA_API_KEY en functions/.env'); process.exit(1); }
     console.log(`Backtest Top 10 en Pepperstone desde ${FROM} (costes ${COST_BP} pb por lado)…`);
     const cache = {};
-    const result = { desde: FROM, hasta: new Date().toISOString(), costesPbPorLado: COST_BP, tamanos: QTY, combinaciones: {}, semanas: {} };
+    const result = { desde: FROM, hasta: new Date().toISOString(), costesPbPorLado: COST_BP, tamanos: QTY,
+        variantes: { L: 'solo compras (como ahora)', C: 'solo ventas en corto (misma estrategia en el gráfico espejo)', LF: 'compras solo con tendencia diaria alcista', CF: 'cortos solo con tendencia diaria bajista', AMBOS: 'LF + CF: compra en días alcistas, vende en días bajistas' },
+        combinaciones: {} };
     const all = [];
+    const VARS = ['L', 'C', 'LF', 'CF'];
     for (const k of COMBOS) {
         const [code, tf, sym] = k.split('_');
         const ck = sym + tf;
         try {
-            if (!cache[ck]) { process.stdout.write(`  descargando ${sym} ${tf}… `); cache[ck] = ti.enrichBarsWithIndicators(await download(sym, tf)); console.log(cache[ck].length + ' velas'); }
-            const tr = simulate(code, tf, sym, cache[ck]);
-            tr.forEach(t => { t.combo = k; all.push(t); });
-            const byWeek = {}; tr.forEach(t => (byWeek[t.week] = byWeek[t.week] || []).push(t));
-            result.combinaciones[k] = { total: stats(tr), porSemana: Object.fromEntries(Object.entries(byWeek).sort().map(([wk, v]) => [wk, stats(v)])) };
+            if (!cache[ck]) {
+                process.stdout.write(`  descargando ${sym} ${tf}… `);
+                const raw = await download(sym, tf);
+                const Cm = 2 * Math.max(...raw.map(b => b.h));
+                const mir = raw.map(b => ({ ...b, o: Cm - b.o, h: Cm - b.l, l: Cm - b.h, c: Cm - b.c }));
+                cache[ck] = { L: ti.enrichBarsWithIndicators(raw), C: ti.enrichBarsWithIndicators(mir), Cm, trend: dailyTrend(sym, raw) };
+                console.log(raw.length + ' velas');
+            }
+            const d = cache[ck];
+            const res = {
+                L: simulate(code, tf, sym, d.L, { side: 'L' }),
+                C: simulate(code, tf, sym, d.C, { side: 'C', C: d.Cm }),
+                LF: simulate(code, tf, sym, d.L, { side: 'L', allow: i => d.trend[i] === 'up' }),
+                CF: simulate(code, tf, sym, d.C, { side: 'C', C: d.Cm, allow: i => d.trend[i] === 'down' })
+            };
+            res.AMBOS = res.LF.concat(res.CF);
+            result.combinaciones[k] = {};
+            Object.entries(res).forEach(([v, tr]) => {
+                if (v !== 'AMBOS') tr.forEach(t => { t.combo = k; t.v = v; all.push(t); });
+                const byWeek = {}; tr.forEach(t => (byWeek[t.week] = byWeek[t.week] || []).push(t));
+                result.combinaciones[k][v] = { total: stats(tr), porSemana: Object.fromEntries(Object.entries(byWeek).sort().map(([wk, x]) => [wk, stats(x)])) };
+            });
         } catch (e) { result.combinaciones[k] = { error: e.message }; console.log('ERROR ' + e.message); }
     }
-    // equipo de las 5 preconvocadas: capital (margen) máximo a la vez
-    const team = all.filter(t => COMBOS.slice(0, TEAM_SIZE).includes(t.combo));
-    const ev = []; team.forEach(t => { const m = t.combo.endsWith('SOLUSD') ? t.notional * EUR_PER_USD / 2 : t.notional * EUR_PER_USD / 5; ev.push([Date.parse(t.openedAt), m]); ev.push([Date.parse(t.closedAt), -m]); });
-    ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]); let cur = 0, maxM = 0; ev.forEach(e => { cur += e[1]; maxM = Math.max(maxM, cur); });
-    const byWeek = {}; team.forEach(t => (byWeek[t.week] = byWeek[t.week] || []).push(t));
-    result.equipo = { total: stats(team), margenMaximoEur: +maxM.toFixed(2), porSemana: Object.fromEntries(Object.entries(byWeek).sort().map(([wk, v]) => [wk, stats(v)])) };
-    result.operaciones = all.map(t => ({ c: t.combo, a: t.openedAt, z: t.closedAt, e: +t.entry.toFixed(4), x: +t.exit.toFixed(4), R: +t.R.toFixed(2), eur: +t.eur.toFixed(2), por: t.why }));
-    fs.writeFileSync(path.join(__dirname, 'backtest_top10_resultado.json'), JSON.stringify(result, null, 2));
-    console.log('\nCombinación               ops  %gan      R     €   (por semana: R)');
-    Object.entries(result.combinaciones).forEach(([k, v]) => {
-        if (v.error) return console.log(k.padEnd(24), 'ERROR', v.error);
-        const s = v.total; const wk = Object.entries(v.porSemana).map(([w, x]) => w.slice(5) + ' ' + x.R).join(' | ');
-        console.log(k.padEnd(24), String(s.ops).padStart(4), String(s.pctGanadas).padStart(4) + '%', String(s.R).padStart(7), String(s.eur).padStart(7), '  ', wk);
+    // equipo de los titulares en cada variante: resultado y margen máximo a la vez
+    result.equipo = {};
+    ['L', 'C', 'LF', 'CF', 'AMBOS'].forEach(v => {
+        const team = all.filter(t => COMBOS.slice(0, TEAM_SIZE).includes(t.combo) && (v === 'AMBOS' ? (t.v === 'LF' || t.v === 'CF') : t.v === v));
+        const ev = []; team.forEach(t => { const m = t.combo.endsWith('SOLUSD') ? t.notional * EUR_PER_USD / 2 : t.notional * EUR_PER_USD / 5; ev.push([Date.parse(t.openedAt), m]); ev.push([Date.parse(t.closedAt), -m]); });
+        ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]); let cur = 0, maxM = 0; ev.forEach(e => { cur += e[1]; maxM = Math.max(maxM, cur); });
+        const byWeek = {}; team.forEach(t => (byWeek[t.week] = byWeek[t.week] || []).push(t));
+        result.equipo[v] = { total: stats(team), margenMaximoEur: +maxM.toFixed(2), porSemana: Object.fromEntries(Object.entries(byWeek).sort().map(([wk, x]) => [wk, stats(x)])) };
     });
-    const e = result.equipo;
-    console.log(`\nEQUIPO (4 titulares): ${e.total.ops} ops, ${e.total.pctGanadas}% ganadas, ${e.total.R}R, ${e.total.eur} €, peor caída ${e.total.maxCaidaEur} €, margen máximo ${e.margenMaximoEur} €`);
+    result.operaciones = all.map(t => ({ c: t.combo, v: t.v, a: t.openedAt, z: t.closedAt, e: +t.entry.toFixed(4), x: +t.exit.toFixed(4), R: +t.R.toFixed(2), eur: +t.eur.toFixed(2), por: t.why }));
+    fs.writeFileSync(path.join(__dirname, 'backtest_top10_resultado.json'), JSON.stringify(result));
+    console.log('\nCombinación               ' + ['L', 'C', 'LF', 'CF', 'AMBOS'].map(v => v.padStart(16)).join(''));
+    Object.entries(result.combinaciones).forEach(([k, x]) => {
+        if (x.error) return console.log(k.padEnd(24), 'ERROR', x.error);
+        console.log(k.padEnd(24), ['L', 'C', 'LF', 'CF', 'AMBOS'].map(v => `${x[v].total.ops}op ${x[v].total.R}R`.padStart(16)).join(''));
+    });
+    Object.entries(result.equipo).forEach(([v, e]) => console.log(`EQUIPO ${v}: ${e.total.ops} ops, ${e.total.pctGanadas}% ganadas, ${e.total.R}R, ${e.total.eur} €, peor caída ${e.total.maxCaidaEur} €, margen máx ${e.margenMaximoEur} €`));
     console.log('Guardado en functions/backtest_top10_resultado.json');
 })();
