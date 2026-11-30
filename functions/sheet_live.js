@@ -70,9 +70,9 @@ const num = (x, d = 2) => (x == null || isNaN(x)) ? '' : +(+x).toFixed(d);
 const code = p => (p.stratCode || p.strategy || '').toString().toUpperCase();
 const money = p => p.broker === 'Pepperstone' ? 'EUR' : 'USD';
 
-const HIST_HEADER = ['id', 'abierta (Roma)', 'cerrada (Roma)', 'activo', 'estrategia', 'TF', 'broker', 'cantidad', 'entrada', 'salida', 'resultado', 'moneda', 'R', 'motivo', 'verificada broker'];
+const HIST_HEADER = ['id', 'abierta (Roma)', 'cerrada (Roma)', 'activo', 'estrategia', 'TF', 'broker', 'cantidad', 'entrada', 'salida', 'resultado', 'moneda', 'R', 'motivo', 'verificada broker', 'sucia (no cuenta)'];
 const tradeRow = t => [String(t.positionId || t.id || ''), romeTime(t.openedAt), romeTime(t.closedAt), t.symbol || t.ticker, code(t), t.timeframe || '', t.broker || '',
-    num(t.qty, 4), num(t.entryPrice, 4), num(t.exitPrice, 4), num(t.pnl, 2), money(t), num(t.rMultiple, 2), t.closeReason || '', t.pnlVerifiedByBroker ? 'sí' : 'no'];
+    num(t.qty, 4), num(t.entryPrice, 4), num(t.exitPrice, 4), num(t.pnl, 2), money(t), num(t.rMultiple, 2), t.closeReason || '', t.pnlVerifiedByBroker ? 'sí' : 'no', (t.sucia || []).join(', ')];
 
 function priceOf(state, sym) {
     const s = (state.latestScores || {})[sym] || (state.latestScores || {})[sym === 'XAUUSD' ? 'GLD' : sym];

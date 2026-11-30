@@ -262,6 +262,7 @@ input[type=text],input[type=password],textarea{font:inherit;font-size:14px;borde
       <div class="filters">
         <label>Datos</label><div class="seg" role="group" aria-label="Fuente de datos" id="r-source"></div>
         <label>Período</label><div class="seg" role="group" aria-label="Período" id="r-period"></div>
+        <label>Limpieza</label><div class="seg" role="group" aria-label="Operaciones limpias o todas" id="r-clean"></div>
       </div>
       <div class="filters">
         <label>Marco</label><div class="seg" role="group" aria-label="Marco temporal" id="r-tf"></div>
@@ -396,7 +397,7 @@ input[type=text],input[type=password],textarea{font:inherit;font-size:14px;borde
   const assetOf = s => { s = String(s || '').toUpperCase().replace('/', ''); return s === 'GLD' ? 'XAUUSD' : s; };
 
   // ---------- estado de la interfaz ----------
-  const ui = { view: 'inicio', exit: 'STD', tf: 'all', asset: 'all', broker: 'all', rSource: 'real', rPeriod: 'all', rTf: 'all', rAsset: 'all', rBroker: 'all', rShadowExit: 'STD', cAsset: 'TSLA', cTf: '15m', stack: '', openGroups: new Set(), touchedGroups: false, resOpenGroups: new Set(), resTouched: false };
+  const ui = { view: 'inicio', exit: 'STD', tf: 'all', asset: 'all', broker: 'all', rSource: 'real', rPeriod: 'all', rTf: 'all', rAsset: 'all', rBroker: 'all', rShadowExit: 'STD', clean: true, cAsset: 'TSLA', cTf: '15m', stack: '', openGroups: new Set(), touchedGroups: false, resOpenGroups: new Set(), resTouched: false };
   let st = null, lastOk = 0, eurUsd = 1.08, lastChartKey = '', resChart = null, resSeries = [];
 
   // ---------- navegación ----------
@@ -427,6 +428,16 @@ input[type=text],input[type=password],textarea{font:inherit;font-size:14px;borde
   function closedLab() {
     const ep = epochMs();
     return (st.closedTradesHistory || []).filter(t => t.brokerCloseExecuted !== false && t.strategyVersion && Date.parse(t.openedAt || 0) >= ep);
+  }
+  // [CLAUDE v3.4] Operación "sucia" = no mide la estrategia (misma regla que functions/contaminacion.js)
+  const OUTAGE_MS = [Date.parse('2026-11-25T11:00:00Z'), Date.parse('2026-11-25T23:05:00Z')];
+  const nyDayStr = ms => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York' }).format(new Date(ms));
+  function suciaOf(ticker, tf, openedAt, closedAt, given) {
+    if (Array.isArray(given)) return given;
+    const out = [], o = Date.parse(openedAt || 0), c = Date.parse(closedAt || 0);
+    if (o >= OUTAGE_MS[0] && o <= OUTAGE_MS[1]) out.push('apagon');
+    if (!String(ticker || '').toUpperCase().includes('SOL') && ['5m', '15m', '1H'].includes(tf) && o && c && nyDayStr(o) !== nyDayStr(c)) out.push('cruzo_cierre');
+    return out;
   }
   function pnlUSD(t) { const p = num(t.pnl) || 0; return t.currency === 'EUR' ? p * eurUsd : p; }
   function priceOf(sym) { const q = st.liveQuotes || {}; return num(q[assetOf(sym)]) || num(q[sym]); }
@@ -572,7 +583,8 @@ input[type=text],input[type=password],textarea{font:inherit;font-size:14px;borde
       if (ui.rSource !== 'real') {
         if (ui.rPeriod === 'today') shadow = collect(true).items;
         else {   // semana / punto cero: contadores completos del fantasma (el registro detallado guarda solo las últimas señales)
-          const c = (st && st.shadowLab && st.shadowLab.summary && st.shadowLab.summary.byCell) || {};
+          const smy = (st && st.shadowLab && st.shadowLab.summary) || {};
+          const c = (ui.clean && smy.limpias && smy.limpias.byCell) || smy.byCell || {};
           Object.entries(c).forEach(([k, v]) => { const m = k.match(/^([a-z0-9]+)_(5m|15m|1H|4H)_(.+)$/); if (!m) return;
             if (ui.rAsset !== 'all' && m[3] !== ui.rAsset) return;
             const x = v[ui.rShadowExit === 'STEP' ? 'STEP' : 'STD']; if (!x || !x.n) return;
@@ -771,6 +783,7 @@ input[type=text],input[type=password],textarea{font:inherit;font-size:14px;borde
     try { renderAudit(); } catch (e) { console.warn("[panel] audit", e); } // [CLAUDE v3.2]
     const isShadow = ui.rSource === 'shadow';
     seg($('r-source'), [['real', 'Reales'], ['shadow', 'Fantasma'], ['both', 'Comparar']], ui.rSource, v => { ui.rSource = v; renderResults(); });
+    seg($('r-clean'), [['1', 'Solo limpias'], ['0', 'Todas']], ui.clean ? '1' : '0', v => { ui.clean = v === '1'; renderResults(); });
     seg($('r-period'), [['today', 'Hoy'], ['week', 'Semana'], ['all', 'Punto cero']], ui.rPeriod, v => { ui.rPeriod = v; renderResults(); });
     seg($('r-tf'), [['all', 'Todos'], ['5m', '5m'], ['15m', '15m'], ['1H', '1H'], ['4H', '4H']], ui.rTf, v => { ui.rTf = v; renderResults(); });
     seg($('r-asset'), [['all', 'Todos'], ['TSLA', 'TSLA'], ['NVDA', 'NVDA'], ['XAUUSD', 'Oro'], ['SOLUSD', 'SOL']], ui.rAsset, v => { ui.rAsset = v; renderResults(); });
@@ -819,14 +832,16 @@ input[type=text],input[type=password],textarea{font:inherit;font-size:14px;borde
           ok: true,
           raw: r
         };
-      }).filter(x => inPeriod(x.ts) && (ui.rTf === 'all' || x.tf === ui.rTf) && (ui.rAsset === 'all' || x.asset === ui.rAsset));
+      }).filter(x => inPeriod(x.ts) && (ui.rTf === 'all' || x.tf === ui.rTf) && (ui.rAsset === 'all' || x.asset === ui.rAsset)
+        && (!ui.clean || !suciaOf(x.raw.ticker, x.tf, x.openedAt, x.closedAt, x.raw.sucia).length));
     } else {
       rawFiltered = closedLab().filter(t => {
         const ts = Date.parse(t.closedAt || 0);
         return inPeriod(ts) &&
           (ui.rTf === 'all' || (t.timeframe || '–') === ui.rTf) &&
           (ui.rAsset === 'all' || assetOf(t.symbol) === ui.rAsset) &&
-          (ui.rBroker === 'all' || brokerKey(t.broker) === ui.rBroker);
+          (ui.rBroker === 'all' || brokerKey(t.broker) === ui.rBroker) &&
+          (!ui.clean || !suciaOf(t.symbol, t.timeframe, t.openedAt, t.closedAt, t.sucia).length);
       });
       items = rawFiltered.map(t => ({
         code: stratCode(t),
@@ -995,7 +1010,8 @@ input[type=text],input[type=password],textarea{font:inherit;font-size:14px;borde
         return t.strategyVersion && Date.parse(t.openedAt || 0) >= ep && inPeriod(ts) &&
           (ui.rTf === 'all' || (t.timeframe || '–') === ui.rTf) &&
           (ui.rAsset === 'all' || assetOf(t.symbol) === ui.rAsset) &&
-          (ui.rBroker === 'all' || brokerKey(t.broker) === ui.rBroker);
+          (ui.rBroker === 'all' || brokerKey(t.broker) === ui.rBroker) &&
+          (!ui.clean || !suciaOf(t.symbol, t.timeframe, t.openedAt, t.closedAt, t.sucia).length);
       });
       const failedEp = allEp.filter(t => t.brokerCloseExecuted === false).length;
       $('hist-count').textContent = rawFiltered.length + ' confirmadas' + (failedEp ? ' · ' + failedEp + ' con cierre fallido (no cuentan)' : '') + ' · toca para desplegar';

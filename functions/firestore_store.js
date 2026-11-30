@@ -256,6 +256,7 @@ async function hydrateFromFirestore(engineState) {
                     agg: stateData.shadowLab.agg || {},
                     aggF4: stateData.shadowLab.aggF4 || {}, // [CLAUDE v2.7] variante filtro de tendencia x4
                     aggShort: stateData.shadowLab.aggShort || {}, // [CLAUDE v3.0] cortos en espejo
+                    aggSucia: stateData.shadowLab.aggSucia || {}, suciaInit: stateData.shadowLab.suciaInit || null, // [CLAUDE v3.4]
                     recentShort: Array.isArray(stateData.shadowLab.recentShort) ? stateData.shadowLab.recentShort : [],
                     open: Array.isArray(stateData.shadowLab.open) ? stateData.shadowLab.open : [],
                     recent: Array.isArray(stateData.shadowLab.recent) ? stateData.shadowLab.recent : [],
@@ -322,6 +323,7 @@ async function syncEngineState(engineState, force = false) {
                 agg: engineState.shadowLab.agg || {},
                 aggF4: engineState.shadowLab.aggF4 || {}, // [CLAUDE v2.7] variante filtro de tendencia x4
                 aggShort: engineState.shadowLab.aggShort || {}, // [CLAUDE v3.0] cortos en espejo
+                aggSucia: engineState.shadowLab.aggSucia || {}, suciaInit: engineState.shadowLab.suciaInit || null, // [CLAUDE v3.4]
                 recentShort: (engineState.shadowLab.recentShort || []).slice(0, 60),
                 open: (engineState.shadowLab.open || []).slice(0, 200),
                 recent: (engineState.shadowLab.recent || []).slice(0, 150),
