@@ -25,6 +25,9 @@ const { evaluateStrategiesForBar } = require('./strategy_signals');
 
 const FROM = process.env.BT_DESDE || '2026-11-01T00:00:00Z';         // desde cuándo se mide
 const WARMUP = process.env.BT_CALENTAMIENTO || new Date(Date.parse(FROM) - 45 * 864e5).toISOString(); // velas previas (indicadores y tendencia diaria)
+// [v3.7] BT_MODO=fantasma: mismas reglas que el laboratorio fantasma (sin breakeven, mínimos de riesgo/premio en ATR,
+// TP exacto) para comprobar que el backtest reproduce lo que vimos en vivo. Por defecto: reglas del motor real.
+const MODO = (process.env.BT_MODO || 'real').toLowerCase();
 const COST_BP = parseFloat(process.env.COSTE_PB || '5');
 const EUR_PER_USD = parseFloat(process.env.EUR_USD || '0.95');
 
@@ -125,7 +128,7 @@ function simulate(code, tf, sym, bars, opts = {}) {
         if (pos) {
             let exit = null, why = null;
             if (b.l <= pos.sl) { exit = Math.min(pos.sl, b.o); why = pos.be ? 'Breakeven' : 'SL'; }
-            else if (b.h >= pos.tp) { exit = Math.max(pos.tp, b.o >= pos.tp ? b.o : pos.tp); why = 'TP'; }
+            else if (b.h >= pos.tp) { exit = MODO === 'fantasma' ? pos.tp : Math.max(pos.tp, b.o >= pos.tp ? b.o : pos.tp); why = 'TP'; }
             else {
                 if (!pos.be && pos.beTrig && b.h >= pos.beTrig) { pos.be = true; pos.sl = Math.max(pos.sl, pos.entry); }
                 const n = nyMinutes(tMs + TF_MS[tf]);
@@ -150,10 +153,15 @@ function simulate(code, tf, sym, bars, opts = {}) {
         const nb = bars[i + 1], entryMs = Date.parse(nb.t);
         if (entryMs < fromMs || !entryWindow(sym, entryMs)) continue;
         const entry = nb.o, refPx = b.c;
-        const slDist = refPx - a.sl, tpDist = a.tp - refPx;          // SL/TP de la estrategia, misma distancia desde la entrada real
+        let slDist = refPx - a.sl, tpDist = a.tp - refPx;            // SL/TP de la estrategia, misma distancia desde la entrada real
+        if (MODO === 'fantasma') {                                   // como shadow_lab.onSignal
+            const atr = Math.max(refPx * 0.0005, b.atr || refPx * 0.01);
+            slDist = Math.max(atr * 0.5, slDist > 0 ? slDist : atr * 1.5);
+            tpDist = Math.max(atr * 1.0, tpDist > 0 ? tpDist : atr * 3.0);
+        }
         if (!(slDist > 0) || !(tpDist > 0)) continue;
         pos = { t0: entryMs, entry, sl: entry - slDist, tp: entry + tpDist, risk: slDist,
-            beTrig: a.be ? entry + (a.be - refPx) : null, be: false, eod: a.eod };
+            beTrig: (MODO !== 'fantasma' && a.be) ? entry + (a.be - refPx) : null, be: false, eod: a.eod };
     }
     return trades;
 }
@@ -167,9 +175,9 @@ function stats(tr) {
 
 (async () => {
     if (!HEADERS['APCA-API-KEY-ID'] && !process.env.BT_FAKE) { console.error('Falta ALPACA_API_KEY en functions/.env'); process.exit(1); }
-    console.log(`Backtest Top 10 en Pepperstone desde ${FROM} (costes ${COST_BP} pb por lado)…`);
+    console.log(`Backtest (modo ${MODO}) desde ${FROM} (costes ${COST_BP} pb por lado)…`);
     const cache = {};
-    const result = { desde: FROM, hasta: new Date().toISOString(), costesPbPorLado: COST_BP, tamanos: QTY,
+    const result = { modo: MODO, desde: FROM, hasta: new Date().toISOString(), costesPbPorLado: COST_BP, tamanos: QTY,
         variantes: { L: 'solo compras (como ahora)', C: 'solo ventas en corto (misma estrategia en el gráfico espejo)', LF: 'compras solo con tendencia diaria alcista', CF: 'cortos solo con tendencia diaria bajista', AMBOS: 'LF + CF: compra en días alcistas, vende en días bajistas' },
         combinaciones: {} };
     const all = [];
