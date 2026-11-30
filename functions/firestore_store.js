@@ -361,6 +361,7 @@ async function saveDailyPerformanceMetric(dateStr, payload) {
 
 module.exports = {
     isConfigured,
+    loadCredentialJson, // [CLAUDE v3.3] lo usa sheet_live.js (Google Sheets)
     getAccessToken,
     hydrateFromFirestore,
     saveClosedTrade,

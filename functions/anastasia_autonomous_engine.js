@@ -28,7 +28,8 @@ const pepperstoneService = require('./pepperstone_centinela');
 const ti = require('./technical_indicators');
 const { evaluateStrategiesForBar } = require('./strategy_signals');
 const shadowLab = require('./shadow_lab'); // [CLAUDE v2.4] laboratorio fantasma: todas las señales, en igualdad
-const brokerAudit = require('./broker_audit'); // [CLAUDE v3.2] auditoría contra los brokers
+const brokerAudit = require('./broker_audit');
+const sheetLive = require('./sheet_live'); // [CLAUDE v3.3] // [CLAUDE v3.2] auditoría contra los brokers
 const riskGate = require('./risk_gate');   // [CLAUDE v2.5] la jaula: toda orden pasa por aquí antes del broker
 const slowLab = require('./slow_lab');     // [CLAUDE v2.5] P13 lenta vs comprar y mantener
 const firestoreStore = require('./firestore_store');
@@ -1943,6 +1944,8 @@ async function runAutonomousCycle() {
             console.log(`🔎 [AUDITORÍA] Pepperstone: ${a.pepperstone.ok ? (a.pepperstone.matched + '/' + a.pepperstone.ledgerTrades + ' cuadradas, libreta ' + a.pepperstone.ledgerEur + ' € vs broker ' + a.pepperstone.brokerEur + ' €') : a.pepperstone.error} | Alpaca: ${a.alpaca.ok ? (a.alpaca.entryMatched + '/' + a.alpaca.ledgerTrades + ' entradas y ' + a.alpaca.exitMatched + ' salidas encontradas') : a.alpaca.error}`);
         }
     } catch (e) { console.warn('[AUDITORÍA]', e.message); }
+    // [CLAUDE v3.3] Copia en vivo en la Hoja de Google de Pedro (solo informe, cada 5 min, si KRAKEN_SHEET_ID existe)
+    try { const sl = await sheetLive.tick(engineState); if (sl && !sl.ok && sl.error !== 'KRAKEN_SHEET_ID no configurado') console.warn('[HOJA EN VIVO]', sl.error); } catch (e) { console.warn('[HOJA EN VIVO]', e.message); }
 
     // [CLAUDE v2.6] Punto cero de la semana: laboratorio fantasma y comparación P13 empiezan de cero (una sola vez)
     if (labEpochActive()) {
