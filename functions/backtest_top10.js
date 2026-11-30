@@ -1,0 +1,165 @@
+/**
+ * [CLAUDE v3.4] BACKTEST DEL TOP 10 EN PEPPERSTONE — noviembre 2026
+ * Pregunta de Pedro (30-nov): "¿cómo habría ido nuestro Top 10 en Pepperstone desde el inicio del mes?"
+ *
+ * - Descarga velas reales de Alpaca (acciones: feed IEX; SOL: crypto US) desde el 15-oct (calentamiento) hasta hoy.
+ * - Recorre vela a vela con EL MISMO código de estrategias del motor (evaluateStrategiesForBar).
+ * - Ejecuta como Pepperstone con salida normal: entrada en la apertura de la vela siguiente, SL/TP/breakeven de la
+ *   propia estrategia, una posición viva por combinación, cierre a las 15:55 NY si la estrategia lo pide,
+ *   tiempo máximo igual que el laboratorio fantasma. Si en una vela se tocan SL y TP, cuenta el SL (pesimista).
+ * - Tamaños de Pepperstone: 1 SOL, 0,1 acciones de TSLA/NVDA. Costes: COSTE_PB puntos básicos por lado (por defecto 5).
+ * - Resultado por combinación y POR SEMANA (para ver si se mantiene fuera de la semana en que se eligió el Top 10).
+ *
+ * Uso (en el PC, con functions/.env):   node functions/backtest_top10.js
+ *      opcional:  COSTE_PB=15 node functions/backtest_top10.js     (costes más duros)
+ * Escribe functions/backtest_top10_resultado.json. No imprime claves. Solo LEE datos: no envía órdenes.
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const https = require('https');
+try { require('dotenv').config({ path: path.join(__dirname, '.env') }); } catch (e) { }
+
+const ti = require('./technical_indicators');
+const { evaluateStrategiesForBar } = require('./strategy_signals');
+
+const FROM = process.env.BT_DESDE || '2026-11-01T00:00:00Z';         // inicio del mes (lo que se mide)
+const WARMUP = process.env.BT_CALENTAMIENTO || '2026-10-01T00:00:00Z'; // velas previas para los indicadores
+const COST_BP = parseFloat(process.env.COSTE_PB || '5');
+const EUR_PER_USD = parseFloat(process.env.EUR_USD || '0.95');
+
+const COMBOS = [
+    'p9_15m_SOLUSD', 'p6_5m_TSLA', 'p2_1H_SOLUSD', 'p2_15m_SOLUSD', 'p5_1H_SOLUSD',      // las 5 preconvocadas
+    'p5_15m_TSLA', 'p3_15m_SOLUSD', 'p9t_15m_SOLUSD', 'p5_15m_SOLUSD', 'p4_15m_TSLA',    // resto del Top 10
+    'p6_5m_NVDA', 'p6m_5m_TSLA', 'p6m_5m_NVDA'                                            // extras pedidas
+];
+const TF_API = { '5m': '5Min', '15m': '15Min', '1H': '1Hour' };
+const TF_MS = { '5m': 3e5, '15m': 9e5, '1H': 36e5 };
+const MAX_HOLD_MS = { '5m': 2 * 864e5, '15m': 3 * 864e5, '1H': 7 * 864e5 };
+const QTY = { SOLUSD: 1, TSLA: 0.1, NVDA: 0.1 };
+
+const HEADERS = { 'APCA-API-KEY-ID': process.env.ALPACA_API_KEY || '', 'APCA-API-SECRET-KEY': process.env.ALPACA_SECRET_KEY || '' };
+
+function get(url) {
+    return new Promise(res => {
+        https.get(url, { headers: HEADERS }, r => { let d = ''; r.on('data', c => d += c); r.on('end', () => { try { res({ status: r.statusCode, data: JSON.parse(d) }); } catch (e) { res({ status: r.statusCode, raw: d.slice(0, 200) }); } }); })
+            .on('error', e => res({ status: 0, error: e.message }));
+    });
+}
+
+async function download(symbol, tf) {
+    const isCrypto = symbol === 'SOLUSD';
+    let out = [], token = null;
+    for (let page = 0; page < 60; page++) {
+        const base = isCrypto
+            ? `https://data.alpaca.markets/v1beta3/crypto/us/bars?symbols=${encodeURIComponent('SOL/USD')}&timeframe=${TF_API[tf]}&limit=10000&start=${WARMUP}`
+            : `https://data.alpaca.markets/v2/stocks/${symbol}/bars?timeframe=${TF_API[tf]}&limit=10000&start=${WARMUP}&feed=iex&adjustment=raw`;
+        const r = await get(base + (token ? '&page_token=' + encodeURIComponent(token) : ''));
+        if (r.status !== 200) throw new Error(`${symbol} ${tf}: HTTP ${r.status} ${r.error || r.raw || ''}`);
+        const bars = isCrypto ? ((r.data.bars || {})['SOL/USD'] || []) : (r.data.bars || []);
+        out = out.concat(bars.map(b => ({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v })));
+        token = r.data.next_page_token;
+        if (!token) break;
+    }
+    return out;
+}
+
+function nyMinutes(ms) {
+    const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour12: false, hour: '2-digit', minute: '2-digit', weekday: 'short' }).formatToParts(new Date(ms)).reduce((a, x) => (a[x.type] = x.value, a), {});
+    return { mins: (+p.hour % 24) * 60 + (+p.minute), wd: p.weekday };
+}
+function entryWindow(sym, ms) {
+    if (sym === 'SOLUSD') return true;
+    const n = nyMinutes(ms);
+    if (n.wd === 'Sat' || n.wd === 'Sun') return false;
+    return n.mins >= 570 && n.mins < 930;   // 9:30-15:30 NY (sin la última media hora)
+}
+function weekOf(ms) { const d = new Date(ms); const day = (d.getUTCDay() + 6) % 7; const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day)); return m.toISOString().slice(0, 10); }
+
+function simulate(code, tf, sym, bars) {
+    const fromMs = Date.parse(FROM);
+    const trades = [];
+    let pos = null;
+    for (let i = 60; i < bars.length - 1; i++) {
+        const b = bars[i], tMs = Date.parse(b.t);
+        // gestión de la posición abierta con la vela actual
+        if (pos) {
+            let exit = null, why = null;
+            if (b.l <= pos.sl) { exit = Math.min(pos.sl, b.o); why = pos.be ? 'Breakeven' : 'SL'; }
+            else if (b.h >= pos.tp) { exit = Math.max(pos.tp, b.o >= pos.tp ? b.o : pos.tp); why = 'TP'; }
+            else {
+                if (!pos.be && pos.beTrig && b.h >= pos.beTrig) { pos.be = true; pos.sl = Math.max(pos.sl, pos.entry); }
+                const n = nyMinutes(tMs + TF_MS[tf]);
+                if (pos.eod && sym !== 'SOLUSD' && n.mins >= 955) { exit = b.c; why = 'Cierre 15:55 NY'; }
+                else if (tMs + TF_MS[tf] - pos.t0 > MAX_HOLD_MS[tf]) { exit = b.c; why = 'Tiempo máximo'; }
+            }
+            if (exit != null) {
+                const gross = (exit - pos.entry) * QTY[sym];
+                const cost = (pos.entry + exit) * QTY[sym] * COST_BP / 10000;
+                const pnlUsd = gross - cost;
+                trades.push({ openedAt: new Date(pos.t0).toISOString(), closedAt: new Date(tMs + TF_MS[tf]).toISOString(), entry: pos.entry, exit, why,
+                    R: (exit - pos.entry) / pos.risk - (pos.entry + exit) * COST_BP / 10000 / pos.risk, usd: pnlUsd, eur: pnlUsd * EUR_PER_USD, week: weekOf(pos.t0), notional: pos.entry * QTY[sym] });
+                pos = null;
+            }
+        }
+        if (pos || tMs < fromMs - TF_MS[tf]) continue;
+        // señal al cierre de la vela i -> entrada en la apertura de la i+1
+        let strats;
+        try { strats = evaluateStrategiesForBar(sym, bars, i); } catch (e) { continue; }
+        const a = (strats || []).find(s => s.stratCode === code);
+        if (!a || a.action !== 'BUY') continue;
+        if (sym === 'SOLUSD' && ((a.indicators && a.indicators.rvol) || 0) < 1.5) continue;   // filtro anti-chop del motor
+        const nb = bars[i + 1], entryMs = Date.parse(nb.t);
+        if (entryMs < fromMs || !entryWindow(sym, entryMs)) continue;
+        const entry = nb.o;
+        const refPx = b.c;
+        // SL/TP de la estrategia, trasladados a la entrada real (misma distancia)
+        const slDist = refPx - a.sl, tpDist = a.tp - refPx;
+        if (!(slDist > 0) || !(tpDist > 0)) continue;
+        pos = { t0: entryMs, entry, sl: entry - slDist, tp: entry + tpDist, risk: slDist,
+            beTrig: a.breakevenTrigger ? entry + (a.breakevenTrigger - refPx) : null, be: false, eod: !!a.closeAtSessionEnd };
+    }
+    return trades;
+}
+
+function stats(tr) {
+    const n = tr.length, w = tr.filter(t => t.R > 0).length;
+    const R = tr.reduce((a, t) => a + t.R, 0), eur = tr.reduce((a, t) => a + t.eur, 0);
+    let peak = 0, cum = 0, dd = 0; tr.slice().sort((a, b) => Date.parse(a.closedAt) - Date.parse(b.closedAt)).forEach(t => { cum += t.eur; peak = Math.max(peak, cum); dd = Math.min(dd, cum - peak); });
+    return { ops: n, ganadas: w, pctGanadas: n ? Math.round(w / n * 100) : 0, R: +R.toFixed(2), Rmedio: n ? +(R / n).toFixed(3) : null, eur: +eur.toFixed(2), maxCaidaEur: +dd.toFixed(2) };
+}
+
+(async () => {
+    if (!HEADERS['APCA-API-KEY-ID']) { console.error('Falta ALPACA_API_KEY en functions/.env'); process.exit(1); }
+    console.log(`Backtest Top 10 en Pepperstone desde ${FROM} (costes ${COST_BP} pb por lado)…`);
+    const cache = {};
+    const result = { desde: FROM, hasta: new Date().toISOString(), costesPbPorLado: COST_BP, tamanos: QTY, combinaciones: {}, semanas: {} };
+    const all = [];
+    for (const k of COMBOS) {
+        const [code, tf, sym] = k.split('_');
+        const ck = sym + tf;
+        try {
+            if (!cache[ck]) { process.stdout.write(`  descargando ${sym} ${tf}… `); cache[ck] = ti.enrichBarsWithIndicators(await download(sym, tf)); console.log(cache[ck].length + ' velas'); }
+            const tr = simulate(code, tf, sym, cache[ck]);
+            tr.forEach(t => { t.combo = k; all.push(t); });
+            const byWeek = {}; tr.forEach(t => (byWeek[t.week] = byWeek[t.week] || []).push(t));
+            result.combinaciones[k] = { total: stats(tr), porSemana: Object.fromEntries(Object.entries(byWeek).sort().map(([wk, v]) => [wk, stats(v)])) };
+        } catch (e) { result.combinaciones[k] = { error: e.message }; console.log('ERROR ' + e.message); }
+    }
+    // equipo de las 5 preconvocadas: capital (margen) máximo a la vez
+    const team = all.filter(t => COMBOS.slice(0, 5).includes(t.combo));
+    const ev = []; team.forEach(t => { const m = t.combo.endsWith('SOLUSD') ? t.notional * EUR_PER_USD / 2 : t.notional * EUR_PER_USD / 5; ev.push([Date.parse(t.openedAt), m]); ev.push([Date.parse(t.closedAt), -m]); });
+    ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]); let cur = 0, maxM = 0; ev.forEach(e => { cur += e[1]; maxM = Math.max(maxM, cur); });
+    const byWeek = {}; team.forEach(t => (byWeek[t.week] = byWeek[t.week] || []).push(t));
+    result.equipo5 = { total: stats(team), margenMaximoEur: +maxM.toFixed(2), porSemana: Object.fromEntries(Object.entries(byWeek).sort().map(([wk, v]) => [wk, stats(v)])) };
+    fs.writeFileSync(path.join(__dirname, 'backtest_top10_resultado.json'), JSON.stringify(result, null, 2));
+    console.log('\nCombinación               ops  %gan      R     €   (por semana: R)');
+    Object.entries(result.combinaciones).forEach(([k, v]) => {
+        if (v.error) return console.log(k.padEnd(24), 'ERROR', v.error);
+        const s = v.total; const wk = Object.entries(v.porSemana).map(([w, x]) => w.slice(5) + ' ' + x.R).join(' | ');
+        console.log(k.padEnd(24), String(s.ops).padStart(4), String(s.pctGanadas).padStart(4) + '%', String(s.R).padStart(7), String(s.eur).padStart(7), '  ', wk);
+    });
+    const e = result.equipo5;
+    console.log(`\nEQUIPO (5 preconvocadas): ${e.total.ops} ops, ${e.total.pctGanadas}% ganadas, ${e.total.R}R, ${e.total.eur} €, peor caída ${e.total.maxCaidaEur} €, margen máximo ${e.margenMaximoEur} €`);
+    console.log('Guardado en functions/backtest_top10_resultado.json');
+})();
