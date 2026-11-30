@@ -96,7 +96,7 @@ const server = http.createServer(async (req, res) => {
         if (parsedUrl.searchParams.get('run') === '1' && !BT.running && (!BT.startedAt || Date.now() - Date.parse(BT.startedAt) > 10 * 60 * 1000)) {
             BT.running = true; BT.startedAt = new Date().toISOString(); BT.finishedAt = null; BT.error = null; BT.log = '';
             try { fs.unlinkSync(outFile); } catch (e) { }
-            const child = require('child_process').spawn('nice', ['-n', '15', process.execPath, path.join(__dirname, 'backtest_top10.js')], { cwd: __dirname, env: { ...process.env, BT_DESDE: parsedUrl.searchParams.get('desde') || process.env.BT_DESDE || '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+            const child = require('child_process').spawn('nice', ['-n', '15', process.execPath, path.join(__dirname, 'backtest_top10.js')], { cwd: __dirname, env: { ...process.env, BT_DESDE: parsedUrl.searchParams.get('desde') || process.env.BT_DESDE || '', BT_MODO: parsedUrl.searchParams.get('modo') || 'real' }, stdio: ['ignore', 'pipe', 'pipe'] });
             const keep = d => { BT.log = (BT.log + d.toString()).slice(-6000); };
             child.stdout.on('data', keep); child.stderr.on('data', keep);
             child.on('error', e => { BT.running = false; BT.error = e.message; BT.finishedAt = new Date().toISOString(); });
