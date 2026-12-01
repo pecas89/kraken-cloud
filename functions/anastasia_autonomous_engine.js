@@ -76,8 +76,8 @@ const ENGINE_VERSION = 'v2-2026-11-18';
 // [CLAUDE v2.6] PUNTO CERO DE LA SEMANA: desde aquí cuentan estadísticas, laboratorio fantasma, P13 y dinero real.
 // Lo anterior NO se borra (sigue en el historial), solo deja de contar. Para otro reinicio: KRAKEN_LAB_EPOCH en Render (fecha ISO).
 const LAB_EPOCH = process.env.KRAKEN_LAB_EPOCH || '2026-11-22T23:00:00Z'; // lunes 23-nov 00:00 hora de Roma
-// [CLAUDE v2.7] Estrategias que no abren en los brokers (solo fantasma). Env KRAKEN_REAL_OFF="p4,p10"; vacío = ninguna.
-const REAL_OFF = new Set((process.env.KRAKEN_REAL_OFF !== undefined ? process.env.KRAKEN_REAL_OFF : 'p4,p10').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
+// [CLAUDE v2.7] Estrategias que no abren en los brokers (solo fantasma). Env KRAKEN_REAL_OFF="p4,p10,p7,p11" (1-dic: Pedro quita P7 y P11); vacío = ninguna.
+const REAL_OFF = new Set((process.env.KRAKEN_REAL_OFF !== undefined ? process.env.KRAKEN_REAL_OFF : 'p4,p10,p7,p11').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
 // [CLAUDE v3.1] Pepperstone ejecuta todas las señales (laboratorio real). KRAKEN_PEP_ALL=off para volver al turno justo único.
 const PEP_ALL_SIGNALS = process.env.KRAKEN_PEP_ALL !== 'off';
 const PEP_MAX_POS = parseInt(process.env.KRAKEN_PEP_MAX_POS || '80', 10);
