@@ -31,6 +31,8 @@ const TFS = { '5m': { api: '5Min', ms: 3e5, warm: 35, hold: 2 * 864e5 }, '15m': 
 const SYMS = (process.env.BT_ACTIVOS || 'SOLUSD,TSLA,NVDA').split(',');
 const HEADERS = { 'APCA-API-KEY-ID': process.env.ALPACA_API_KEY || '', 'APCA-API-SECRET-KEY': process.env.ALPACA_SECRET_KEY || '' };
 const OUT = path.join(__dirname, 'backtest_p9_resultado.json');
+// [v3.9] LADO: C = compras (como hasta ahora), V = ventas en corto (P9 sobre el gráfico espejo: precio' = K - precio), CV = los dos
+const LADO = (process.env.BT_LADO || 'C').toUpperCase();
 
 function get(url) {
     return new Promise(res => {
@@ -78,8 +80,8 @@ function dailyTrend(sym, bars) {
 }
 
 // simula las 3 salidas desde la vela i+1 (entrada en su apertura)
-function outcomes(sym, tf, bars, i, atr) {
-    const e = bars[i + 1].o, t0 = Date.parse(bars[i + 1].t), cost = e * COST_BP * 2 / 10000;
+function outcomes(sym, tf, bars, i, atr, K) {   // K>0: velas en espejo; el coste se calcula sobre el precio real (K - precio)
+    const e = bars[i + 1].o, t0 = Date.parse(bars[i + 1].t), cost = (K ? K - e : e) * COST_BP * 2 / 10000;
     const res = {}; let mfe = 0, mae = 0;
     const specs = { STD: { sl: 1.5, tp: 3 }, T2: { sl: 1.5, tp: 2 }, PESCA: { sl: 1, tp: null } };
     for (const [name, sp] of Object.entries(specs)) {
@@ -113,9 +115,12 @@ function outcomes(sym, tf, bars, i, atr) {
     for (const sym of SYMS) for (const tf of Object.keys(TFS)) {
         try {
             process.stdout.write(`  ${sym} ${tf}: descargando… `);
-            const raw = await download(sym, tf);
+            const raw0 = await download(sym, tf);
+            for (const lado of (LADO === 'CV' ? ['C', 'V'] : [LADO])) {
+            const K = lado === 'V' ? 2 * Math.max(...raw0.map(b => b.h)) : 0;
+            const raw = K ? raw0.map(b => ({ ...b, o: K - b.o, h: K - b.l, l: K - b.h, c: K - b.c })) : raw0;
             const bars = ti.enrichBarsWithIndicators(raw);
-            const dtr = dailyTrend(sym, raw);
+            const dtr = dailyTrend(sym, raw);   // en espejo: 1 = la tendencia diaria va a favor del corto (el precio real baja)
             let n = 0, lastBar = -99;
             for (let i = 0; i < bars.length - 1; i++) {
                 const ms = Date.parse(bars[i + 1].t);
@@ -127,9 +132,9 @@ function outcomes(sym, tf, bars, i, atr) {
                 const b = bars[i]; const atr = Math.max(b.c * 0.0005, b.atr || b.c * 0.01);
                 const vm = win.slice(-20).reduce((a, x) => a + (x.v || 0), 0) / 20 || 1;
                 let tx = null; try { tx = trendX4(win, j); } catch (e) { }
-                const o = outcomes(sym, tf, bars, i, atr);
+                const o = outcomes(sym, tf, bars, i, atr, K);
                 if (!o.STD) continue;
-                senales.push({ s: sym, tf, t: bars[i + 1].t, sc: p.score, nv: p.nivel, g: p.groups, el: p.elefante ? 1 : 0, adx: p.adx, buy: p.action === 'BUY' ? 1 : 0,
+                senales.push({ s: sym, tf, lado, t: bars[i + 1].t, sc: p.score, nv: p.nivel, g: p.groups, el: p.elefante ? 1 : 0, adx: p.adx, buy: p.action === 'BUY' ? 1 : 0,
                     rsi: b.rsi != null ? +(+b.rsi).toFixed(1) : null, rv: +((b.v || 0) / vm).toFixed(2), e200: (b.ema200 && b.c > b.ema200) ? 1 : 0,
                     tr: (b.ema9 && b.ema21 && atr) ? +((b.ema9 - b.ema21) / atr).toFixed(2) : null, vw: (b.vwap && atr) ? +((b.c - b.vwap) / atr).toFixed(2) : null,
                     d1: dtr[i], x4: tx ? (tx.up ? 1 : 0) : null, h: sym === 'SOLUSD' ? new Date(ms).getUTCHours() : Math.floor(ny(ms).mins / 60),
@@ -137,9 +142,10 @@ function outcomes(sym, tf, bars, i, atr) {
                     STD: o.STD.R, T2: o.T2 && o.T2.R, PE: o.PESCA && o.PESCA.R, wS: o.STD.why, wP: o.PESCA && o.PESCA.why, mfe: o.mfe, mae: o.mae });
                 lastBar = i; n++;
             }
-            console.log(`${raw.length} velas, ${n} candidatas`);
+            console.log(`${lado === 'V' ? 'ventas' : 'compras'}: ${raw.length} velas, ${n} candidatas`);
+            }
         } catch (e) { console.log('ERROR ' + e.message); }
     }
-    fs.writeFileSync(OUT, JSON.stringify({ desde: FROM, hasta: new Date().toISOString(), costesPbPorLado: COST_BP, n: senales.length, senales }));
+    fs.writeFileSync(OUT, JSON.stringify({ lado: LADO, desde: FROM, hasta: new Date().toISOString(), costesPbPorLado: COST_BP, n: senales.length, senales }));
     console.log(`Listo: ${senales.length} señales guardadas en ${path.basename(OUT)}`);
 })();
