@@ -97,7 +97,9 @@ const server = http.createServer(async (req, res) => {
         if (parsedUrl.searchParams.get('run') === '1' && !BT.running && (!BT.startedAt || Date.now() - Date.parse(BT.startedAt) > 10 * 60 * 1000)) {
             BT.running = true; BT.startedAt = new Date().toISOString(); BT.finishedAt = null; BT.error = null; BT.log = '';
             try { fs.unlinkSync(outFile); } catch (e) { }
-            const child = require('child_process').spawn('nice', ['-n', '15', process.execPath, path.join(__dirname, script === 'p9' ? 'backtest_p9_senales.js' : 'backtest_top10.js')], { cwd: __dirname, env: { ...process.env, BT_DESDE: parsedUrl.searchParams.get('desde') || process.env.BT_DESDE || '', BT_MODO: parsedUrl.searchParams.get('modo') || 'real', BT_LADO: parsedUrl.searchParams.get('lado') || 'C' }, stdio: ['ignore', 'pipe', 'pipe'] });
+            const child = require('child_process').spawn('nice', ['-n', '15', process.execPath, path.join(__dirname, script === 'p9' ? 'backtest_p9_senales.js' : 'backtest_top10.js')], { cwd: __dirname, env: { ...process.env, BT_DESDE: parsedUrl.searchParams.get('desde') || process.env.BT_DESDE || '', BT_MODO: parsedUrl.searchParams.get('modo') || 'real', BT_LADO: parsedUrl.searchParams.get('lado') || 'C',
+                BT_ACTIVOS: (parsedUrl.searchParams.get('activos') || process.env.BT_ACTIVOS || 'SOLUSD,TSLA,NVDA').replace(/[^A-Z,]/gi, '').toUpperCase(),
+                BT_MARCOS: (parsedUrl.searchParams.get('marcos') || '5m,15m,1H,4H').replace(/[^0-9a-zA-Z,]/g, '') }, stdio: ['ignore', 'pipe', 'pipe'] });
             const keep = d => { BT.log = (BT.log + d.toString()).slice(-6000); };
             child.stdout.on('data', keep); child.stderr.on('data', keep);
             child.on('error', e => { BT.running = false; BT.error = e.message; BT.finishedAt = new Date().toISOString(); });

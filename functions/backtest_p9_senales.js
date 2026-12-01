@@ -112,7 +112,9 @@ function outcomes(sym, tf, bars, i, atr, K) {   // K>0: velas en espejo; el cost
     const fromMs = Date.parse(FROM);
     console.log(`Laboratorio P9 por marco desde ${FROM} (${SYMS.join(', ')}; costes ${COST_BP} pb/lado)…`);
     const senales = [];
-    for (const sym of SYMS) for (const tf of Object.keys(TFS)) {
+    // [v3.12] BT_MARCOS: marcos a probar (p. ej. "15m,1H,4H"; el 5m ya está descartado y es el más lento)
+    const MARCOS = (process.env.BT_MARCOS || Object.keys(TFS).join(',')).split(',').map(x => x.trim()).filter(x => TFS[x]);
+    for (const sym of SYMS) for (const tf of MARCOS) {
         try {
             process.stdout.write(`  ${sym} ${tf}: descargando… `);
             const raw0 = await download(sym, tf);
