@@ -30,7 +30,9 @@ const TFS = { '5m': { api: '5Min', ms: 3e5, warm: 35, hold: 2 * 864e5 }, '15m': 
     '1H': { api: '1Hour', ms: 36e5, warm: 60, hold: 7 * 864e5 }, '4H': { api: '4Hour', ms: 144e5, warm: 160, hold: 20 * 864e5 } };
 const SYMS = (process.env.BT_ACTIVOS || 'SOLUSD,TSLA,NVDA').split(',');
 const HEADERS = { 'APCA-API-KEY-ID': process.env.ALPACA_API_KEY || '', 'APCA-API-SECRET-KEY': process.env.ALPACA_SECRET_KEY || '' };
-const OUT = path.join(__dirname, 'backtest_p9_resultado.json');
+// [v3.14] BT_ESTRATEGIA: p9 (26 Hermanas, por defecto) o p6 (RSI-2 + Bollinger: compra el pánico / vende la euforia en espejo)
+const ESTRATEGIA = (process.env.BT_ESTRATEGIA || 'p9').toLowerCase() === 'p6' ? 'p6' : 'p9';
+const OUT = path.join(__dirname, ESTRATEGIA === 'p6' ? 'backtest_p6_resultado.json' : 'backtest_p9_resultado.json');
 // [v3.9] LADO: C = compras (como hasta ahora), V = ventas en corto (P9 sobre el gráfico espejo: precio' = K - precio), CV = los dos
 const LADO = (process.env.BT_LADO || 'C').toUpperCase();
 
@@ -80,12 +82,13 @@ function dailyTrend(sym, bars) {
 }
 
 // simula las 3 salidas desde la vela i+1 (entrada en su apertura)
-function outcomes(sym, tf, bars, i, atr, K) {   // K>0: velas en espejo; el coste se calcula sobre el precio real (K - precio)
+function outcomes(sym, tf, bars, i, atr, K, p6tp) {   // p6tp: objetivo 'volver a la media' de P6 (precio), si aplica   // K>0: velas en espejo; el coste se calcula sobre el precio real (K - precio)
     const e = bars[i + 1].o, t0 = Date.parse(bars[i + 1].t), cost = (K ? K - e : e) * COST_BP * 2 / 10000;
     const res = {}; let mfe = 0, mae = 0;
     const specs = { STD: { sl: 1.5, tp: 3 }, T2: { sl: 1.5, tp: 2 }, PESCA: { sl: 1, tp: null } };
+    if (p6tp) specs.P6X = { sl: 1, tpAbs: p6tp > e ? p6tp : e + atr * 1.5, maxBars: 12 };   // la salida propia de P6
     for (const [name, sp] of Object.entries(specs)) {
-        const risk = atr * sp.sl; let sl = e - risk, tp = sp.tp ? e + atr * sp.tp : Infinity, hi = e, out = null, why = null, armed = false;
+        const risk = atr * sp.sl; let sl = e - risk, tp = sp.tpAbs ? sp.tpAbs : (sp.tp ? e + atr * sp.tp : Infinity), hi = e, out = null, why = null, armed = false;
         for (let k = i + 1; k < bars.length; k++) {
             const b = bars[k], tMs = Date.parse(b.t), n = k - i;
             if (name === 'STD') { mfe = Math.max(mfe, (b.h - e) / risk); mae = Math.min(mae, (b.l - e) / risk); }
@@ -97,6 +100,7 @@ function outcomes(sym, tf, bars, i, atr, K) {   // K>0: velas en espejo; el cost
                 if (armed) sl = Math.max(sl, hi - atr * 1.5);
                 if (!armed && n >= 3 && hi < e + 0.5 * risk) { out = b.c; why = 'no picó'; break; }
             }
+            if (sp.maxBars && n >= sp.maxBars) { out = b.c; why = 'tiempo P6'; break; }
             if (sym !== 'SOLUSD' && tf !== '4H' && tf !== '1H' && ny(tMs + TFS[tf].ms).mins >= 955) { out = b.c; why = 'cierre NY'; break; }
             if (tMs + TFS[tf].ms - t0 > TFS[tf].hold) { out = b.c; why = 'tiempo'; break; }
         }
@@ -110,7 +114,7 @@ function outcomes(sym, tf, bars, i, atr, K) {   // K>0: velas en espejo; el cost
 (async () => {
     if (!HEADERS['APCA-API-KEY-ID'] && !process.env.BT_FAKE) { console.error('Falta ALPACA_API_KEY'); process.exit(1); }
     const fromMs = Date.parse(FROM);
-    console.log(`Laboratorio P9 por marco desde ${FROM} (${SYMS.join(', ')}; costes ${COST_BP} pb/lado)…`);
+    console.log(`Laboratorio ${ESTRATEGIA.toUpperCase()} por marco (lado ${LADO}) desde ${FROM} (${SYMS.join(', ')}; costes ${COST_BP} pb/lado)…`);
     const senales = [];
     // [v3.12] BT_MARCOS: marcos a probar (p. ej. "15m,1H,4H"; el 5m ya está descartado y es el más lento)
     const MARCOS = (process.env.BT_MARCOS || Object.keys(TFS).join(',')).split(',').map(x => x.trim()).filter(x => TFS[x]);
@@ -127,11 +131,27 @@ function outcomes(sym, tf, bars, i, atr, K) {   // K>0: velas en espejo; el cost
             for (let i = 0; i < bars.length - 1; i++) {
                 const ms = Date.parse(bars[i + 1].t);
                 if (ms < fromMs || !entryOk(sym, ms)) continue;
+                if (i < 160) continue;
+                const b = bars[i]; const atr = Math.max(b.c * 0.0005, b.atr || b.c * 0.01);
+                if (ESTRATEGIA === 'p6') {   // candidata: RSI(2) bajo 15 y cierre cerca o debajo de la banda inferior de Bollinger
+                    const bbl = b.bollinger && b.bollinger.lower;
+                    if (!(b.rsi2 < 15) || !(bbl > 0) || !(b.c < bbl + 0.25 * atr)) continue;
+                    const vm6 = bars.slice(Math.max(0, i - 19), i + 1).reduce((a, x) => a + (x.v || 0), 0) / 20 || 1;
+                    let tx6 = null; try { tx6 = trendX4(bars, i); } catch (e) { }
+                    const tp6 = Math.max(b.ema20 || b.ema21 || 0, b.vwap || 0);
+                    const o6 = outcomes(sym, tf, bars, i, atr, K, tp6);
+                    if (!o6.STD) continue;
+                    senales.push({ s: sym, tf, lado, t: bars[i + 1].t, r2: +(+b.rsi2).toFixed(1), bb: +((bbl - b.c) / atr).toFixed(2),
+                        buy: (b.ema200 && b.c >= b.ema200 && b.rsi2 < 5 && b.c < bbl) ? 1 : 0, rsi: b.rsi != null ? +(+b.rsi).toFixed(1) : null,
+                        rv: +((b.v || 0) / vm6).toFixed(2), e200: (b.ema200 && b.c > b.ema200) ? 1 : 0, d1: dtr[i], x4: tx6 ? (tx6.up ? 1 : 0) : null,
+                        vw: (b.vwap && atr) ? +((b.c - b.vwap) / atr).toFixed(2) : null, rr: +(((tp6 > bars[i + 1].o ? tp6 : bars[i + 1].o + 1.5 * atr) - bars[i + 1].o) / atr).toFixed(2),
+                        h: sym === 'SOLUSD' ? new Date(ms).getUTCHours() : Math.floor(ny(ms).mins / 60), sig: i - lastBar <= 1 ? 1 : 0,
+                        P6: o6.P6X && o6.P6X.R, STD: o6.STD.R, T2: o6.T2 && o6.T2.R, PE: o6.PESCA && o6.PESCA.R, wP6: o6.P6X && o6.P6X.why, mfe: o6.mfe, mae: o6.mae });
+                    lastBar = i; n++; continue;
+                }
                 const lo = Math.max(0, i - 400), win = bars.slice(lo, i + 1), j = i - lo;
-                if (j < 160) continue;
                 let p; try { p = hermanas(sym, win, j); } catch (e) { continue; }
                 if (!p || !p.groups || !(p.score >= 35)) continue;
-                const b = bars[i]; const atr = Math.max(b.c * 0.0005, b.atr || b.c * 0.01);
                 const vm = win.slice(-20).reduce((a, x) => a + (x.v || 0), 0) / 20 || 1;
                 let tx = null; try { tx = trendX4(win, j); } catch (e) { }
                 const o = outcomes(sym, tf, bars, i, atr, K);
@@ -148,6 +168,6 @@ function outcomes(sym, tf, bars, i, atr, K) {   // K>0: velas en espejo; el cost
             }
         } catch (e) { console.log('ERROR ' + e.message); }
     }
-    fs.writeFileSync(OUT, JSON.stringify({ lado: LADO, desde: FROM, hasta: new Date().toISOString(), costesPbPorLado: COST_BP, n: senales.length, senales }));
+    fs.writeFileSync(OUT, JSON.stringify({ estrategia: ESTRATEGIA, lado: LADO, desde: FROM, hasta: new Date().toISOString(), costesPbPorLado: COST_BP, n: senales.length, senales }));
     console.log(`Listo: ${senales.length} señales guardadas en ${path.basename(OUT)}`);
 })();
