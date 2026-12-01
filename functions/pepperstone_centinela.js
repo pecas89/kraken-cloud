@@ -465,7 +465,56 @@ function getDealListViaOpenAPI(fromMs, toMs, maxRows = 1000) {
     });
 }
 
+// [CLAUDE v3.13] Petición de SOLO LECTURA genérica a la Open API de cTrader (autentica app + cuenta y envía una petición).
+// Se usa para la lista de símbolos y para las velas históricas (trendbars). Nunca envía órdenes.
+const READ_ONLY_TYPES = new Set([2114, 2116, 2137]);   // SymbolsList, SymbolById, GetTrendbars
+function openApiRead(payloadType, payload, timeoutMs = 20000) {
+    return new Promise((resolve) => {
+        if (!READ_ONLY_TYPES.has(payloadType)) return resolve({ error: 'tipo no permitido (solo lectura)' });
+        let isDone = false, ws = null;
+        const finish = (r) => { if (isDone) return; isDone = true; if (ws) { try { ws.onerror = null; ws.onclose = null; ws.onmessage = null; if (ws.readyState === 1 || ws.readyState === 0) ws.close(); } catch (e) { } } resolve(r); };
+        try { ws = new WebSocket('wss://demo.ctraderapi.com:5036'); } catch (e) { return resolve({ error: e.message }); }
+        ws.onopen = () => { try { ws.send(JSON.stringify({ clientMsgId: 'auth_app', payloadType: 2100, payload: { clientId: PEPPERSTONE_CONFIG.clientId, clientSecret: PEPPERSTONE_CONFIG.clientSecret } })); } catch (e) { finish({ error: e.message }); } };
+        ws.onmessage = (event) => {
+            if (isDone) return;
+            try {
+                const res = JSON.parse(event.data);
+                if (res.clientMsgId === 'auth_app') ws.send(JSON.stringify({ clientMsgId: 'auth_acc', payloadType: 2102, payload: { ctidTraderAccountId: PEPPERSTONE_CONFIG.accountId, accessToken: PEPPERSTONE_CONFIG.accessToken } }));
+                else if (res.clientMsgId === 'auth_acc') ws.send(JSON.stringify({ clientMsgId: 'read', payloadType, payload: { ctidTraderAccountId: PEPPERSTONE_CONFIG.accountId, ...payload } }));
+                else if (res.clientMsgId === 'read') {
+                    if (res.payload && res.payload.errorCode) return finish({ error: res.payload.errorCode, description: res.payload.description });
+                    finish({ payload: res.payload || {} });
+                }
+            } catch (e) { finish({ error: e.message }); }
+        };
+        ws.onerror = (err) => finish({ error: err ? err.message : 'WS Error' });
+        ws.onclose = () => finish({ error: 'WS closed' });
+        setTimeout(() => finish({ error: 'timeout' }), timeoutMs);
+    });
+}
+// Lista de símbolos de la cuenta (id, nombre, descripción)
+async function getSymbolsViaOpenAPI() {
+    const r = await openApiRead(2114, { includeArchivedSymbols: false }, 30000);
+    if (r.error) return r;
+    return { symbols: (r.payload.symbol || []).map(x => ({ id: x.symbolId, name: x.symbolName, desc: x.description, enabled: x.enabled !== false, cat: x.symbolCategoryId })) };
+}
+// Velas históricas. periodo: 5m|15m|1H|4H|1D. Precios: low + deltas, en 1/100000 de unidad.
+const TB_PERIOD = { '1m': 'M1', '5m': 'M5', '15m': 'M15', '1H': 'H1', '4H': 'H4', '1D': 'D1' };
+async function getTrendbarsViaOpenAPI(symbolId, tf, fromMs, toMs, count) {
+    const period = TB_PERIOD[tf]; if (!period) return { error: 'marco no válido' };
+    const q = { symbolId: +symbolId, period, fromTimestamp: Math.floor(fromMs), toTimestamp: Math.floor(toMs) };
+    if (count) q.count = count;
+    const r = await openApiRead(2137, q, 30000);
+    if (r.error) return r;
+    const bars = (r.payload.trendbar || []).map(b => { const lo = +b.low; return { t: new Date((b.utcTimestampInMinutes || 0) * 60000).toISOString(),
+        o: (lo + (+b.deltaOpen || 0)) / 1e5, h: (lo + (+b.deltaHigh || 0)) / 1e5, l: lo / 1e5, c: (lo + (+b.deltaClose || 0)) / 1e5, v: +b.volume || 0 }; });
+    bars.sort((a, b) => a.t < b.t ? -1 : 1);
+    return { bars };
+}
+
 module.exports = {
+    getSymbolsViaOpenAPI,
+    getTrendbarsViaOpenAPI,
     getDealListViaOpenAPI,
     syncOpenPositions,
     PEPPERSTONE_CONFIG,

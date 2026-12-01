@@ -90,6 +90,28 @@ const server = http.createServer(async (req, res) => {
 
     // [CLAUDE v3.5] BACKTEST DEL EQUIPO (solo lectura de velas de Alpaca; no envía órdenes).
     // GET /backtest -> estado y último resultado.  GET /backtest?run=1 -> lo lanza en un proceso aparte (uno a la vez, máx. cada 10 min).
+    // [CLAUDE v3.13] PEPPERSTONE SOLO LECTURA: lista de símbolos y velas históricas de cTrader (para mercados de Asia/Europa
+    // que Alpaca no tiene, y para que las estrategias vean el mismo precio que ejecuta el broker). No envía órdenes.
+    if (url === '/pep/simbolos' || url === '/pep/velas') {
+        const pep = require('./pepperstone_centinela');
+        const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }); res.end(JSON.stringify(obj)); };
+        try {
+            if (url === '/pep/simbolos') {
+                const now = Date.now();
+                if (!global.__pepSyms || now - global.__pepSyms.at > 6 * 3600 * 1000) { const r = await pep.getSymbolsViaOpenAPI(); if (r.error) return send(502, r); global.__pepSyms = { at: now, list: r.symbols }; }
+                const q = (parsedUrl.searchParams.get('q') || '').toLowerCase();
+                const list = global.__pepSyms.list.filter(s => !q || (s.name + ' ' + (s.desc || '')).toLowerCase().includes(q));
+                return send(200, { total: global.__pepSyms.list.length, n: list.length, symbols: list.slice(0, 500) });
+            }
+            const id = parseInt(parsedUrl.searchParams.get('id'), 10), tf = parsedUrl.searchParams.get('tf') || '1H';
+            const dias = Math.min(120, Math.max(1, parseInt(parsedUrl.searchParams.get('dias') || '10', 10)));
+            if (!(id > 0)) return send(400, { error: 'falta id' });
+            const to = Date.now(), from = to - dias * 864e5;
+            const r = await pep.getTrendbarsViaOpenAPI(id, tf, from, to);
+            return send(r.error ? 502 : 200, r.error ? r : { id, tf, n: r.bars.length, bars: r.bars });
+        } catch (e) { return send(500, { error: e.message }); }
+    }
+
     if (url === '/backtest') {
         const BT = global.__krakenBacktest = global.__krakenBacktest || { running: false, startedAt: null, finishedAt: null, error: null, log: '' };
         const script = parsedUrl.searchParams.get('script') === 'p9' ? 'p9' : 'top10';   // [CLAUDE v3.8] p9 = laboratorio de P9 por marco
