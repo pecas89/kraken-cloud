@@ -17,3 +17,4 @@ scratch/
 *.log
 *.pid
 functions/backtest_top10_resultado.json
+functions/backtest_p9_resultado.json
