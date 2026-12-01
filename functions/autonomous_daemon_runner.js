@@ -92,11 +92,12 @@ const server = http.createServer(async (req, res) => {
     // GET /backtest -> estado y último resultado.  GET /backtest?run=1 -> lo lanza en un proceso aparte (uno a la vez, máx. cada 10 min).
     if (url === '/backtest') {
         const BT = global.__krakenBacktest = global.__krakenBacktest || { running: false, startedAt: null, finishedAt: null, error: null, log: '' };
-        const outFile = path.join(__dirname, 'backtest_top10_resultado.json');
+        const script = parsedUrl.searchParams.get('script') === 'p9' ? 'p9' : 'top10';   // [CLAUDE v3.8] p9 = laboratorio de P9 por marco
+        const outFile = path.join(__dirname, script === 'p9' ? 'backtest_p9_resultado.json' : 'backtest_top10_resultado.json');
         if (parsedUrl.searchParams.get('run') === '1' && !BT.running && (!BT.startedAt || Date.now() - Date.parse(BT.startedAt) > 10 * 60 * 1000)) {
             BT.running = true; BT.startedAt = new Date().toISOString(); BT.finishedAt = null; BT.error = null; BT.log = '';
             try { fs.unlinkSync(outFile); } catch (e) { }
-            const child = require('child_process').spawn('nice', ['-n', '15', process.execPath, path.join(__dirname, 'backtest_top10.js')], { cwd: __dirname, env: { ...process.env, BT_DESDE: parsedUrl.searchParams.get('desde') || process.env.BT_DESDE || '', BT_MODO: parsedUrl.searchParams.get('modo') || 'real' }, stdio: ['ignore', 'pipe', 'pipe'] });
+            const child = require('child_process').spawn('nice', ['-n', '15', process.execPath, path.join(__dirname, script === 'p9' ? 'backtest_p9_senales.js' : 'backtest_top10.js')], { cwd: __dirname, env: { ...process.env, BT_DESDE: parsedUrl.searchParams.get('desde') || process.env.BT_DESDE || '', BT_MODO: parsedUrl.searchParams.get('modo') || 'real' }, stdio: ['ignore', 'pipe', 'pipe'] });
             const keep = d => { BT.log = (BT.log + d.toString()).slice(-6000); };
             child.stdout.on('data', keep); child.stderr.on('data', keep);
             child.on('error', e => { BT.running = false; BT.error = e.message; BT.finishedAt = new Date().toISOString(); });

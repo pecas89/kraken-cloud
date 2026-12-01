@@ -195,7 +195,8 @@ function hermanas(ticker, bars, idx) {
         action: buy ? 'BUY' : 'HOLD', score: Math.round(score), pez, nivel,
         reason: buy ? `🐙 26 Hermanas: score ${score.toFixed(0)} (mín ${minScore}), nivel ${nivel}/6, ADX ${adx.toFixed(0)}${velaElefante ? ', vela elefante' : ''}`
             : `Score ${score.toFixed(0)} / mín ${minScore}, nivel ${nivel}/6, ADX ${adx.toFixed(0)}${trampaOk ? '' : ', trampa HTF (RSI50 > 70)'}`,
-        groups: gs.map(g => Math.round(g))
+        groups: gs.map(g => Math.round(g)),
+        elefante: velaElefante, adx: Math.round(adx)   // [CLAUDE v3.8] para el laboratorio de P9 por marco
     };
 }
 
