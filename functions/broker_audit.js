@@ -50,6 +50,22 @@ async function auditPepperstone(engineState, getDealList, sinceMs) {
         if (t.pnlLibreta == null) t.pnlLibreta = libreta;
         t.pnlBroker = r2(b.net); t.pnl = t.pnlBroker; t.pnlVerifiedByBroker = true; t.brokerExitPrice = b.exitPrice; t.brokerEntryPrice = b.entryPrice;
         t.brokerCosts = r2(b.commission + b.swap);
+        // [CLAUDE v3.11] R con los precios REALES del broker (no los del motor). Independiente del tamaño, así corrige también
+        // las operaciones del error viejo de tamaño. La escala s cubre el oro anotado en escala GLD. Los costes se pasan a R
+        // con el dinero por R de la propia operación. El R del motor queda en rLibreta.
+        try {
+            const be = +b.entryPrice, bx = +b.exitPrice, risk = +t.initialRiskPerUnit, ep = +t.entryPrice;
+            if (be > 0 && bx > 0 && risk > 0 && ep > 0) {
+                const s = be / ep;                                  // ~1; ~10,9 si el motor anotó el oro en escala GLD
+                const rGross = (bx - be) / (risk * s);
+                const costs = b.commission + b.swap;
+                const rNet = Math.abs(b.gross) > 0.005 && Math.abs(rGross) > 0.01 ? rGross + costs / (b.gross / rGross) : rGross;
+                if (isFinite(rNet) && Math.abs(rNet) < 30) {
+                    if (t.rLibreta == null) t.rLibreta = t.rMultiple;
+                    t.rMultiple = Math.round(rNet * 100) / 100; t.rFromBroker = true;
+                }
+            }
+        } catch (e) { }
         ledgerEur += libreta; brokerEur += b.net;
         if (Math.abs(libreta - b.net) > 0.05) diffs.push({ id: t.positionId || t.id, symbol: t.symbol, stratCode: t.stratCode, timeframe: t.timeframe, libreta: r2(libreta), broker: r2(b.net), costes: t.brokerCosts });
     });

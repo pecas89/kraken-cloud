@@ -576,9 +576,8 @@ input[type=text],input[type=password],textarea{font:inherit;font-size:14px;borde
   function renderTop(collect) {
     const box = $('top-card'); if (!box) return;
     if (ui.topMin == null) ui.topMin = 5;
-    const keepTf = ui.rTf; ui.rTf = 'all';
-    let real = [], shadow = [];
-    try {
+    let real = [], shadow = [];   // [CLAUDE v3.11] el Top 10 respeta TODOS los filtros, también el marco
+    {
       if (ui.rSource !== 'shadow') real = collect(false).items;
       if (ui.rSource !== 'real') {
         if (ui.rPeriod === 'today') shadow = collect(true).items;
@@ -587,11 +586,12 @@ input[type=text],input[type=password],textarea{font:inherit;font-size:14px;borde
           const c = (ui.clean && smy.limpias && smy.limpias.byCell) || smy.byCell || {};
           Object.entries(c).forEach(([k, v]) => { const m = k.match(/^([a-z0-9]+)_(5m|15m|1H|4H)_(.+)$/); if (!m) return;
             if (ui.rAsset !== 'all' && m[3] !== ui.rAsset) return;
+            if (ui.rTf !== 'all' && m[2] !== ui.rTf) return;
             const x = v[ui.rShadowExit === 'STEP' ? 'STEP' : 'STD']; if (!x || !x.n) return;
             shadow.push({ agg: true, code: m[1], tf: m[2], n: x.n, w: Math.round((x.wr || 0) / 100 * x.n), r: x.sumR }); });
         }
       }
-    } finally { ui.rTf = keepTf; }
+    }
     const group = (arr) => { const o = {}; arr.forEach(x => { const k = x.code + '|' + x.tf; const a = o[k] = o[k] || { code: x.code, tf: x.tf, n: 0, w: 0, r: 0 };
       if (x.agg) { a.n += x.n; a.w += x.w; a.r += x.r; } else { a.n++; if (x.r > 0) a.w++; a.r += (x.r || 0); } }); return o; };
     const gR = group(real), gS = group(shadow);
@@ -602,7 +602,7 @@ input[type=text],input[type=password],textarea{font:inherit;font-size:14px;borde
     const line = (a, i) => '<tr><td>' + i + '</td><td>' + esc(NAMES[a.code] || a.code) + ' · ' + esc(a.tf) + '</td>' + cell(a) + (both ? cell(gR[a.code + '|' + a.tf]) : '') + '</tr>';
     const src = ui.rSource === 'real' ? 'reales' : (ui.rSource === 'shadow' ? 'fantasma' : 'fantasma (orden) y reales');
     box.innerHTML = '<h2>Top 10 · estrategia × timeframe</h2>'
-      + '<p class="sub" style="margin:0">Ordenado por R total (' + esc(src) + '). Usa los filtros de arriba salvo el timeframe. ' + (ui.rSource !== 'real' && ui.rPeriod !== 'today' ? 'El fantasma cuenta toda la semana del laboratorio.' : '') + '</p>'
+      + '<p class="sub" style="margin:0">Ordenado por R total (' + esc(src) + '). Usa todos los filtros de arriba (también el marco). En Pepperstone el R sale de los precios reales del broker. ' + (ui.rSource !== 'real' && ui.rPeriod !== 'today' ? 'El fantasma cuenta toda la semana del laboratorio.' : '') + '</p>'
       + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="sub">Mínimo de operaciones</span><div class="seg" id="top-min"></div></div>'
       + '<div class="tablebox"><table><thead><tr><th>#</th><th>Estrategia · TF</th><th class="num">Ops</th><th class="num">Ganadas</th><th class="num">R total</th><th class="num">R medio</th>' + (both ? '<th class="num">Real ops</th><th class="num">Real %</th><th class="num">Real R</th><th class="num">Real medio</th>' : '') + '</tr></thead><tbody>'
       + (top.length ? top.map((a, i) => line(a, i + 1)).join('') : '<tr><td colspan="' + (both ? 10 : 6) + '" class="sub">Ninguna combinación llega al mínimo de operaciones.</td></tr>')
