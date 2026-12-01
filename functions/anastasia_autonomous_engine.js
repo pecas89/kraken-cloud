@@ -77,7 +77,9 @@ const ENGINE_VERSION = 'v2-2026-11-18';
 // Lo anterior NO se borra (sigue en el historial), solo deja de contar. Para otro reinicio: KRAKEN_LAB_EPOCH en Render (fecha ISO).
 const LAB_EPOCH = process.env.KRAKEN_LAB_EPOCH || '2026-11-22T23:00:00Z'; // lunes 23-nov 00:00 hora de Roma
 // [CLAUDE v2.7] Estrategias que no abren en los brokers (solo fantasma). Env KRAKEN_REAL_OFF="p4,p10,p7,p11" (1-dic: Pedro quita P7 y P11); vacío = ninguna.
-const REAL_OFF = new Set((process.env.KRAKEN_REAL_OFF !== undefined ? process.env.KRAKEN_REAL_OFF : 'p4,p10,p7,p11').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
+// [CLAUDE v3.10] También casillas concretas estrategia_marco, p. ej. 'p1_5m' (1-dic: Pedro quita P1 en 5m).
+const realOff = a => { const c = String((a && a.stratCode) || '').toLowerCase(); return REAL_OFF.has(c) || REAL_OFF.has(c + '_' + String((a && a.timeframe) || '').toLowerCase()); };
+const REAL_OFF = new Set((process.env.KRAKEN_REAL_OFF !== undefined ? process.env.KRAKEN_REAL_OFF : 'p4,p10,p7,p11,p1_5m').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
 // [CLAUDE v3.1] Pepperstone ejecuta todas las señales (laboratorio real). KRAKEN_PEP_ALL=off para volver al turno justo único.
 const PEP_ALL_SIGNALS = process.env.KRAKEN_PEP_ALL !== 'off';
 const PEP_MAX_POS = parseInt(process.env.KRAKEN_PEP_MAX_POS || '80', 10);
@@ -2087,7 +2089,7 @@ async function runAutonomousCycleInner() {
                 } catch (e) { console.warn('[SHADOW onSignal]', e.message); }
 
                 // [CLAUDE v2.7] Estrategias apagadas en real (siguen midiéndose en el fantasma). Por defecto P4 y P10 (decisiones de Pedro, 24-nov).
-                if (REAL_OFF.has(String(analysis.stratCode || '').toLowerCase())) continue;
+                if (realOff(analysis)) continue;
 
                 // Máximo 1 disparo por misma vela cerrada/en curso en (activo, estrategia, timeframe)
                 const barKey = `${ticker}_${analysis.stratCode}_${tf.label}`;
@@ -2190,7 +2192,7 @@ async function runAutonomousCycleInner() {
             const extras = allFair.filter(c => c !== pickedRef && !c.openPep).slice(0, PEP_EXTRA_PER_CYCLE);
             for (const c of extras) {
                 if (pepCount >= PEP_MAX_POS) { console.log(`🔒 [CANDADO PEPPERSTONE] ${pepCount}/${PEP_MAX_POS} posiciones: señales extra en espera.`); break; }
-                if (REAL_OFF.has(String(c.analysis.stratCode || '').toLowerCase())) continue;
+                if (realOff(c.analysis)) continue;
                 const opened = await executeAutonomousOpen(ticker, price, c.analysis, { pepOnly: true });
                 if (opened && opened.length > 0) {
                     pepCount++;
