@@ -114,12 +114,12 @@ const server = http.createServer(async (req, res) => {
 
     if (url === '/backtest') {
         const BT = global.__krakenBacktest = global.__krakenBacktest || { running: false, startedAt: null, finishedAt: null, error: null, log: '' };
-        const script = parsedUrl.searchParams.get('script') === 'p9' ? 'p9' : 'top10';   // [CLAUDE v3.8] p9 = laboratorio de P9 por marco
-        const outFile = path.join(__dirname, script === 'p9' ? 'backtest_p9_resultado.json' : 'backtest_top10_resultado.json');
+        const script = ['p9', 'p6'].includes(parsedUrl.searchParams.get('script')) ? parsedUrl.searchParams.get('script') : 'top10';   // [v3.14] p6 = laboratorio de P6   // [CLAUDE v3.8] p9 = laboratorio de P9 por marco
+        const outFile = path.join(__dirname, script === 'p9' ? 'backtest_p9_resultado.json' : script === 'p6' ? 'backtest_p6_resultado.json' : 'backtest_top10_resultado.json');
         if (parsedUrl.searchParams.get('run') === '1' && !BT.running && (!BT.startedAt || Date.now() - Date.parse(BT.startedAt) > 10 * 60 * 1000)) {
             BT.running = true; BT.startedAt = new Date().toISOString(); BT.finishedAt = null; BT.error = null; BT.log = '';
             try { fs.unlinkSync(outFile); } catch (e) { }
-            const child = require('child_process').spawn('nice', ['-n', '15', process.execPath, path.join(__dirname, script === 'p9' ? 'backtest_p9_senales.js' : 'backtest_top10.js')], { cwd: __dirname, env: { ...process.env, BT_DESDE: parsedUrl.searchParams.get('desde') || process.env.BT_DESDE || '', BT_MODO: parsedUrl.searchParams.get('modo') || 'real', BT_LADO: parsedUrl.searchParams.get('lado') || 'C',
+            const child = require('child_process').spawn('nice', ['-n', '15', process.execPath, path.join(__dirname, script === 'top10' ? 'backtest_top10.js' : 'backtest_p9_senales.js')], { cwd: __dirname, env: { ...process.env, BT_DESDE: parsedUrl.searchParams.get('desde') || process.env.BT_DESDE || '', BT_MODO: parsedUrl.searchParams.get('modo') || 'real', BT_LADO: parsedUrl.searchParams.get('lado') || 'C', BT_ESTRATEGIA: script === 'p6' ? 'p6' : 'p9',
                 BT_ACTIVOS: (parsedUrl.searchParams.get('activos') || process.env.BT_ACTIVOS || 'SOLUSD,TSLA,NVDA').replace(/[^A-Z,]/gi, '').toUpperCase(),
                 BT_MARCOS: (parsedUrl.searchParams.get('marcos') || '5m,15m,1H,4H').replace(/[^0-9a-zA-Z,]/g, '') }, stdio: ['ignore', 'pipe', 'pipe'] });
             const keep = d => { BT.log = (BT.log + d.toString()).slice(-6000); };
