@@ -14,7 +14,10 @@ const contaminacion = require('./contaminacion'); // [CLAUDE v3.4]
 // Las operaciones reales en los brokers siguen siendo el control de ejecución.
 // ==============================================================================
 
-const COST_BPS_PER_SIDE = 5;           // 0,05 % por lado (mismo supuesto que el backtest)
+const COST_BPS_PER_SIDE = 5;           // (histórico) 0,05 % por lado: era 5-10 veces lo real en acciones de EE. UU.
+// [CLAUDE v3.16] Costes por activo parecidos a Pepperstone (pb por lado): acciones EE. UU. ~1, oro ~2, SOL ~10 (spread ancho del CFD).
+// Se aplican a las fantasmas abiertas desde el 2-dic; las anteriores conservan los 5 pb con los que se midieron.
+const costBpFor = t => { const x = String(t || '').toUpperCase(); return x.includes('SOL') ? 10 : (x.includes('XAU') || x === 'GLD') ? 2 : 1; };
 const MAX_RECENT = 300;                // fantasmas cerradas guardadas con su "signal stack"
 const MAX_HOLD_MS = { '5m': 2 * 864e5, '15m': 3 * 864e5, '1H': 7 * 864e5, '4H': 20 * 864e5 };
 
@@ -113,7 +116,7 @@ function onSignal(engineState, ticker, tf, analysis, price, bars, barTime, inEnt
         k, code, baseCode, tf, ticker, side: mirror ? 'SELL' : 'BUY', mirror,
         entry: price, risk, sl: price - risk, tp: price + reward,
         rr: Math.round(reward / risk * 100) / 100,
-        costR: ((mirror ? (mirror - price) : price) * COST_BPS_PER_SIDE * 2 / 10000) / risk, // coste sobre el precio real
+        costR: ((mirror ? (mirror - price) : price) * costBpFor(ticker) * 2 / 10000) / risk, costBp: costBpFor(ticker), // coste sobre el precio real
         openedAt: new Date().toISOString(),
         closeAtSessionEnd: !!analysis.closeAtSessionEnd,
         std: null, step: null, stepK: 0,

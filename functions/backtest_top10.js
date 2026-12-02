@@ -28,7 +28,8 @@ const WARMUP = process.env.BT_CALENTAMIENTO || new Date(Date.parse(FROM) - 45 * 
 // [v3.7] BT_MODO=fantasma: mismas reglas que el laboratorio fantasma (sin breakeven, mínimos de riesgo/premio en ATR,
 // TP exacto) para comprobar que el backtest reproduce lo que vimos en vivo. Por defecto: reglas del motor real.
 const MODO = (process.env.BT_MODO || 'real').toLowerCase();
-const COST_BP = parseFloat(process.env.COSTE_PB || '5');
+const COST_BP = process.env.COSTE_PB ? parseFloat(process.env.COSTE_PB) : null;   // [v3.16] por activo si no se fija (antes 5 para todo)
+const cbp = sym => COST_BP != null ? COST_BP : (sym === 'SOLUSD' ? 10 : 1);
 const EUR_PER_USD = parseFloat(process.env.EUR_USD || '0.95');
 
 // [v3.5] Equipo de Pedro (30-nov, con datos limpios): 4 titulares + aspirantes al 5º puesto + variantes de P6
@@ -138,10 +139,10 @@ function simulate(code, tf, sym, bars, opts = {}) {
             if (exit != null) {
                 const rE = real(pos.entry), rX = real(exit);              // precios reales (en cortos: venta en rE, recompra en rX)
                 const gross = (exit - pos.entry) * QTY[sym];              // en espejo, subir = ganar con el corto
-                const cost = (rE + rX) * QTY[sym] * COST_BP / 10000;
+                const cost = (rE + rX) * QTY[sym] * cbp(sym) / 10000;
                 const pnlUsd = gross - cost;
                 trades.push({ side, openedAt: new Date(pos.t0).toISOString(), closedAt: new Date(tMs + TF_MS[tf]).toISOString(), entry: rE, exit: rX, why,
-                    R: (exit - pos.entry) / pos.risk - (rE + rX) * COST_BP / 10000 / pos.risk, usd: pnlUsd, eur: pnlUsd * EUR_PER_USD, week: weekOf(pos.t0), notional: rE * QTY[sym] });
+                    R: (exit - pos.entry) / pos.risk - (rE + rX) * cbp(sym) / 10000 / pos.risk, usd: pnlUsd, eur: pnlUsd * EUR_PER_USD, week: weekOf(pos.t0), notional: rE * QTY[sym] });
                 pos = null;
             }
         }
