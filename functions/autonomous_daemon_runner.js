@@ -112,6 +112,36 @@ const server = http.createServer(async (req, res) => {
         } catch (e) { return send(500, { error: e.message }); }
     }
 
+    // [CLAUDE v3.17] RESUMEN DEL EXAMEN (pequeño, legible desde cualquier sitio, sin el PC de Pedro):
+    // por casilla activo|marco|lado, señales oficiales de la estrategia, R por mes con cada salida.
+    if (url === '/backtest/resumen') {
+        const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }); res.end(JSON.stringify(obj)); };
+        const sc = parsedUrl.searchParams.get('script') === 'p6' ? 'p6' : 'p9';
+        const file = path.join(__dirname, sc === 'p6' ? 'backtest_p6_resultado.json' : 'backtest_p9_resultado.json');
+        const BT = global.__krakenBacktest || {};
+        try {
+            if (!fs.existsSync(file)) return send(200, { script: sc, running: !!BT.running, startedAt: BT.startedAt || null, listo: false, log: (BT.log || '').slice(-400) });
+            const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+            const exits = sc === 'p6' ? ['P6', 'STD', 'T2', 'PE'] : ['STD', 'T2', 'PE'];
+            const minN = Math.max(1, parseInt(parsedUrl.searchParams.get('min') || '8', 10));
+            const g = {};
+            for (const x of j.senales || []) {
+                if (x.sig !== 0 || x.buy !== 1) continue;
+                const k = `${x.s}|${x.tf}|${x.lado}`; const m = String(x.t).slice(5, 7);
+                const c = g[k] = g[k] || {};
+                for (const e of exits) { if (x[e] == null) continue; const a = c[e] = c[e] || {}; const b = a[m] = a[m] || { n: 0, R: 0, w: 0 }; b.n++; b.R += x[e]; if (x[e] > 0) b.w++; }
+            }
+            const casillas = [];
+            for (const [k, c] of Object.entries(g)) for (const [e, a] of Object.entries(c)) {
+                const n = Object.values(a).reduce((p, b) => p + b.n, 0); if (n < minN) continue;
+                const R = Object.values(a).reduce((p, b) => p + b.R, 0), w = Object.values(a).reduce((p, b) => p + b.w, 0);
+                casillas.push({ k, salida: e, n, R: +R.toFixed(1), gan: Math.round(w / n * 100), meses: Object.fromEntries(Object.entries(a).sort().map(([m, b]) => [m, `${b.R.toFixed(1)}R/${b.n}`])) });
+            }
+            casillas.sort((a, b) => b.R - a.R);
+            return send(200, { script: sc, running: !!BT.running, listo: true, desde: j.desde, hasta: j.hasta, costes: j.costesPbPorLado, lado: j.lado, senales: (j.senales || []).length, casillas });
+        } catch (e) { return send(500, { error: e.message }); }
+    }
+
     if (url === '/backtest') {
         const BT = global.__krakenBacktest = global.__krakenBacktest || { running: false, startedAt: null, finishedAt: null, error: null, log: '' };
         const script = ['p9', 'p6'].includes(parsedUrl.searchParams.get('script')) ? parsedUrl.searchParams.get('script') : 'top10';   // [v3.14] p6 = laboratorio de P6   // [CLAUDE v3.8] p9 = laboratorio de P9 por marco
