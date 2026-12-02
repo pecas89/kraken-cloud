@@ -187,8 +187,8 @@ if (fs.existsSync(STATE_FILE)) {
 const PUBLIC_STATE_FILE = path.join(__dirname, '../public/trading_state.json');
 function saveState(forceCloud = false) {
     try {
-        // [CLAUDE v2.5] Guardado atómico: se escribe a un temporal y se renombra. Si Render corta a mitad, el archivo anterior queda intacto.
-        const json = JSON.stringify(engineState, null, 2);
+        // [CLAUDE v2.5] Guardado atómico: se escribe a un temporal y se renombra. Compacto para ahorrar ~1,1 MB de espacios cada 30 s.
+        const json = JSON.stringify(engineState);
         for (const f of [STATE_FILE, PUBLIC_STATE_FILE]) {
             const tmp = f + '.tmp';
             fs.writeFileSync(tmp, json, 'utf8');

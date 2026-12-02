@@ -57,6 +57,21 @@ chown -R kraken:kraken "$APP"
 git config --system --get-all safe.directory 2>/dev/null | grep -qxF "$APP" || git config --system --add safe.directory "$APP"
 [ -f "$APP/functions/.env" ] && chmod 600 "$APP/functions/.env" || true
 
+# 3b. Rotación automática de logs (evita que kraken.log crezca cientos de MB)
+cat > /etc/logrotate.d/kraken <<'LOGROTATE'
+/opt/kraken-cloud/logs/*.log {
+    daily
+    maxsize 50M
+    rotate 5
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}
+LOGROTATE
+logrotate /etc/logrotate.d/kraken >/dev/null 2>&1 || true
+
 # 4. Servicio del motor (UNA sola instancia: nunca dos motores operando a la vez)
 cat > /etc/systemd/system/kraken.service <<'UNIT'
 [Unit]

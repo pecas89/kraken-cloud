@@ -12,7 +12,11 @@
  */
 'use strict';
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const store = require('../functions/firestore_store');
+
+const GASTO_FILE = path.join(__dirname, '..', 'functions', 'anastasia_vertex_gasto.json');
 
 const REGION = process.env.VERTEX_REGION || 'global';
 const MODELOS = {
@@ -24,6 +28,15 @@ const PRECIO = { rapido: [+(process.env.VERTEX_PRECIO_IN || 0.75), +(process.env
 const TOPE_DIA = +(process.env.VERTEX_TOPE_DIA_USD || 6);
 
 const gasto = { dia: new Date().toISOString().slice(0, 10), usdDia: 0, usdTotal: 0, llamadas: 0, tokIn: 0, tokOut: 0, errores: 0, ultimoError: null };
+try {
+    if (fs.existsSync(GASTO_FILE)) {
+        const saved = JSON.parse(fs.readFileSync(GASTO_FILE, 'utf8'));
+        if (saved && typeof saved === 'object') Object.assign(gasto, saved);
+    }
+} catch (e) { }
+function guardarGasto() {
+    try { const tmp = GASTO_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(gasto)); fs.renameSync(tmp, GASTO_FILE); } catch (e) { }
+}
 let token = null, tokenExp = 0;
 const b64u = x => Buffer.from(x).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
 
@@ -75,11 +88,13 @@ async function pregunta({ sistema, usuario, tipo = 'rapido', json = true, maxTok
             const u = j.usageMetadata || {}; const tin = u.promptTokenCount || 0, tout = (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0);
             const pr = PRECIO[tipo] || PRECIO.rapido; const usd = tin / 1e6 * pr[0] + tout / 1e6 * pr[1];
             gasto.llamadas++; gasto.tokIn += tin; gasto.tokOut += tout; gasto.usdDia += usd; gasto.usdTotal += usd;
+            guardarGasto();
             let datos = null; if (json) { try { datos = JSON.parse(texto); } catch (e) { const m = texto.match(/\{[\s\S]*\}/); if (m) try { datos = JSON.parse(m[0]); } catch (e2) { } } }
             return { ok: true, texto, datos, modelo: modelo.trim(), usd: +usd.toFixed(5) };
         } catch (e) { ultimo = e.message; }
     }
     gasto.errores++; gasto.ultimoError = ultimo;
+    guardarGasto();
     return { ok: false, error: ultimo || 'sin respuesta' };
 }
 

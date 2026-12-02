@@ -58,11 +58,29 @@ const server = http.createServer(async (req, res) => {
     const parsedUrl = new URL(req.url, 'http://localhost');
     const url = parsedUrl.pathname;
 
-    // [FIX CLAUDE 18-NOV] CORS solo para el panel propio (antes: '*', abierto a cualquier web)
-    res.setHeader('Access-Control-Allow-Origin', process.env.KRAKEN_ALLOWED_ORIGIN || 'https://kraken-trading-cloud.web.app');
+    // [FIX CLAUDE 18-NOV + AUDIT] CORS para los dominios propios del panel y de la VM
+    const allowedOrigins = new Set([
+        process.env.KRAKEN_ALLOWED_ORIGIN || 'https://kraken-trading-cloud.web.app',
+        'https://kraken-trading-cloud.firebaseapp.com',
+        'https://34-24-255-179.sslip.io',
+        'http://localhost:5000',
+        'http://localhost:3000'
+    ]);
+    const reqOrigin = req.headers.origin;
+    res.setHeader('Access-Control-Allow-Origin', (reqOrigin && allowedOrigins.has(reqOrigin)) ? reqOrigin : (process.env.KRAKEN_ALLOWED_ORIGIN || 'https://kraken-trading-cloud.web.app'));
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-kraken-token');
+
+    const sendJsonGzip = (code, obj) => {
+        const raw = Buffer.from(JSON.stringify(obj), 'utf8');
+        if (raw.length > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+            res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', 'Content-Encoding': 'gzip' });
+            return res.end(require('zlib').gzipSync(raw, { level: 6 }));
+        }
+        res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
+        return res.end(raw);
+    };
 
     if (req.method === 'OPTIONS') {
         res.writeHead(204);
@@ -121,12 +139,12 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url === '/anastasia/estado') {
-        try { const m = require('../anastasia/motor'); res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }); return res.end(JSON.stringify(m.resumen())); }
-        catch (e) { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: e.message })); }
+        try { const m = require('../anastasia/motor'); return sendJsonGzip(200, m.resumen()); }
+        catch (e) { return sendJsonGzip(500, { error: e.message }); }
     }
 
     if (url === '/backtest/resumen') {
-        const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }); res.end(JSON.stringify(obj)); };
+        const send = sendJsonGzip;
         const sc = parsedUrl.searchParams.get('script') === 'p6' ? 'p6' : 'p9';
         const file = path.join(__dirname, sc === 'p6' ? 'backtest_p6_resultado.json' : 'backtest_p9_resultado.json');
         const BT = global.__krakenBacktest || {};
@@ -157,21 +175,46 @@ const server = http.createServer(async (req, res) => {
         const BT = global.__krakenBacktest = global.__krakenBacktest || { running: false, startedAt: null, finishedAt: null, error: null, log: '' };
         const script = ['p9', 'p6'].includes(parsedUrl.searchParams.get('script')) ? parsedUrl.searchParams.get('script') : 'top10';   // [v3.14] p6 = laboratorio de P6   // [CLAUDE v3.8] p9 = laboratorio de P9 por marco
         const outFile = path.join(__dirname, script === 'p9' ? 'backtest_p9_resultado.json' : script === 'p6' ? 'backtest_p6_resultado.json' : 'backtest_top10_resultado.json');
-        if (parsedUrl.searchParams.get('run') === '1' && !BT.running && (!BT.startedAt || Date.now() - Date.parse(BT.startedAt) > 10 * 60 * 1000)) {
-            BT.running = true; BT.startedAt = new Date().toISOString(); BT.finishedAt = null; BT.error = null; BT.log = '';
-            try { fs.unlinkSync(outFile); } catch (e) { }
-            const child = require('child_process').spawn('nice', ['-n', '15', process.execPath, path.join(__dirname, script === 'top10' ? 'backtest_top10.js' : 'backtest_p9_senales.js')], { cwd: __dirname, env: { ...process.env, BT_DESDE: parsedUrl.searchParams.get('desde') || process.env.BT_DESDE || '', BT_MODO: parsedUrl.searchParams.get('modo') || 'real', BT_LADO: parsedUrl.searchParams.get('lado') || 'C', BT_ESTRATEGIA: script === 'p6' ? 'p6' : 'p9', ...(parsedUrl.searchParams.get('costes') ? { COSTE_PB: String(parseFloat(parsedUrl.searchParams.get('costes')) || 5) } : {}),
-                BT_ACTIVOS: (parsedUrl.searchParams.get('activos') || process.env.BT_ACTIVOS || 'SOLUSD,TSLA,NVDA').replace(/[^A-Z,]/gi, '').toUpperCase(),
-                BT_MARCOS: (parsedUrl.searchParams.get('marcos') || '5m,15m,1H,4H').replace(/[^0-9a-zA-Z,]/g, '') }, stdio: ['ignore', 'pipe', 'pipe'] });
-            const keep = d => { BT.log = (BT.log + d.toString()).slice(-6000); };
-            child.stdout.on('data', keep); child.stderr.on('data', keep);
-            child.on('error', e => { BT.running = false; BT.error = e.message; BT.finishedAt = new Date().toISOString(); });
-            child.on('exit', code => { BT.running = false; BT.finishedAt = new Date().toISOString(); if (code) BT.error = 'salió con código ' + code; });
+        if (parsedUrl.searchParams.get('run') === '1') {
+            const expectedTok = process.env.KRAKEN_CEREBRO_TOKEN;
+            const givenTok = req.headers['x-kraken-token'] || parsedUrl.searchParams.get('token');
+            if (expectedTok && givenTok !== expectedTok) {
+                return sendJsonGzip(401, { error: 'no autorizado: falta x-kraken-token para lanzar backtest' });
+            }
+            if (!BT.running && (!BT.startedAt || Date.now() - Date.parse(BT.startedAt) > 10 * 60 * 1000)) {
+                BT.running = true; BT.startedAt = new Date().toISOString(); BT.finishedAt = null; BT.error = null; BT.log = '';
+                try { fs.unlinkSync(outFile); } catch (e) { }
+                const child = require('child_process').spawn('nice', ['-n', '15', process.execPath, path.join(__dirname, script === 'top10' ? 'backtest_top10.js' : 'backtest_p9_senales.js')], { cwd: __dirname, env: { ...process.env, BT_DESDE: parsedUrl.searchParams.get('desde') || process.env.BT_DESDE || '', BT_MODO: parsedUrl.searchParams.get('modo') || 'real', BT_LADO: parsedUrl.searchParams.get('lado') || 'C', BT_ESTRATEGIA: script === 'p6' ? 'p6' : 'p9', ...(parsedUrl.searchParams.get('costes') ? { COSTE_PB: String(parseFloat(parsedUrl.searchParams.get('costes')) || 5) } : {}),
+                    BT_ACTIVOS: (parsedUrl.searchParams.get('activos') || process.env.BT_ACTIVOS || 'SOLUSD,TSLA,NVDA').replace(/[^A-Z,]/gi, '').toUpperCase(),
+                    BT_MARCOS: (parsedUrl.searchParams.get('marcos') || '5m,15m,1H,4H').replace(/[^0-9a-zA-Z,]/g, '') }, stdio: ['ignore', 'pipe', 'pipe'] });
+                const keep = d => { BT.log = (BT.log + d.toString()).slice(-6000); };
+                child.stdout.on('data', keep); child.stderr.on('data', keep);
+                child.on('error', e => { BT.running = false; BT.error = e.message; BT.finishedAt = new Date().toISOString(); });
+                child.on('exit', code => { BT.running = false; BT.finishedAt = new Date().toISOString(); if (code) BT.error = 'salió con código ' + code; });
+            }
         }
-        let result = null;
-        try { if (!BT.running && fs.existsSync(outFile)) result = JSON.parse(fs.readFileSync(outFile, 'utf8')); } catch (e) { }
-        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
-        return res.end(JSON.stringify({ running: BT.running, startedAt: BT.startedAt, finishedAt: BT.finishedAt, error: BT.error, log: BT.log, result }));
+        // Evitar OOM en la VM e2-micro (backtest_p9_resultado.json pesa ~37 MB: JSON.parse en RAM disparaba >250 MB)
+        if (!BT.running && fs.existsSync(outFile)) {
+            const stFile = fs.statSync(outFile);
+            if (parsedUrl.searchParams.get('full') === '1') {
+                const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' };
+                if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+                    headers['Content-Encoding'] = 'gzip';
+                    res.writeHead(200, headers);
+                    return fs.createReadStream(outFile).pipe(require('zlib').createGzip({ level: 6 })).pipe(res);
+                }
+                res.writeHead(200, headers);
+                return fs.createReadStream(outFile).pipe(res);
+            }
+            if (stFile.size > 2 * 1024 * 1024) {
+                return sendJsonGzip(200, { running: BT.running, startedAt: BT.startedAt, finishedAt: BT.finishedAt, error: BT.error, log: BT.log,
+                    listo: true, fileSizeMB: +(stFile.size / 1048576).toFixed(2), nota: `Resultado grande (${(stFile.size / 1048576).toFixed(1)} MB): usa /backtest/resumen?script=${script} o añade ?full=1 para descarga en streaming.` });
+            }
+            let result = null;
+            try { result = JSON.parse(fs.readFileSync(outFile, 'utf8')); } catch (e) { }
+            return sendJsonGzip(200, { running: BT.running, startedAt: BT.startedAt, finishedAt: BT.finishedAt, error: BT.error, log: BT.log, result });
+        }
+        return sendJsonGzip(200, { running: BT.running, startedAt: BT.startedAt, finishedAt: BT.finishedAt, error: BT.error, log: BT.log, result: null });
     }
 
     // ENDPOINT VELAS REALES (ALPACA IEX/CRYPTO -> TRADINGVIEW LIGHTWEIGHT CHARTS)

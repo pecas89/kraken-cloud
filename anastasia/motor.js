@@ -18,7 +18,9 @@ const https = require('https');
 const ti = require('../functions/technical_indicators');
 const { hermanas } = require('../functions/strategy_signals_v2');
 const { evaluateStrategiesForBar } = require('../functions/strategy_signals');
+const store = require('../functions/firestore_store');
 const turnos = require('./turnos');
+const vertex = require('./vertex');
 
 // Equipo v1 (examen sep–nov con costes reales). titular = gana los 3 meses con varias salidas; observacion = 3 meses con una.
 const CASILLAS = [
@@ -43,15 +45,37 @@ const COSTE_PB = 1;
 const FILE = path.join(__dirname, '..', 'functions', 'anastasia_estado.json');
 const HEADERS = () => ({ 'APCA-API-KEY-ID': process.env.ALPACA_API_KEY || '', 'APCA-API-SECRET-KEY': process.env.ALPACA_SECRET_KEY || '' });
 
-let estado = { version: 1, inicio: new Date().toISOString(), abiertas: [], cerradas: [], ultimaVela: {}, log: [], errores: 0 };
-try { const j = JSON.parse(fs.readFileSync(FILE, 'utf8')); if (j && j.version === 1) estado = { ...estado, ...j }; } catch (e) { }
-const guardar = () => { try { fs.writeFileSync(FILE, JSON.stringify(estado)); } catch (e) { } };
+let estado = { version: 1, inicio: new Date().toISOString(), abiertas: [], cerradas: [], ultimaVela: {}, ultimaBajada: {}, log: [], errores: 0 };
+let localCargado = false;
+try { const j = JSON.parse(fs.readFileSync(FILE, 'utf8')); if (j && j.version === 1) { estado = { ...estado, ...j }; localCargado = true; } } catch (e) { }
+const guardar = (forceCloud = false) => {
+    try { const tmp = FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(estado)); fs.renameSync(tmp, FILE); } catch (e) { }
+    estado.gastoVertex = vertex.estadoGasto();
+    store.syncAnastasiaState(estado, forceCloud).catch(() => { });
+};
 const nota = t => { estado.log.unshift(`${new Date().toISOString().slice(11, 19)} ${t}`); if (estado.log.length > 120) estado.log.length = 120; };
+
+const relojUS = { open: null, nextCloseMs: 0, checkedAt: 0 };
+async function refrescarRelojUS() {
+    if (Date.now() - relojUS.checkedAt < 5 * 60000 || !HEADERS()['APCA-API-KEY-ID']) return;
+    const base = (process.env.ALPACA_BASE_URL || 'https://paper-api.alpaca.markets').replace(/\/v2\/?$/, '');
+    const r = await get(`${base}/v2/clock`);
+    relojUS.checkedAt = Date.now();
+    if (r.status === 200 && r.data && typeof r.data.is_open === 'boolean') {
+        relojUS.open = r.data.is_open;
+        relojUS.nextCloseMs = Date.parse(r.data.next_close || 0) || 0;
+    }
+}
 
 const nyFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour12: false, hour: '2-digit', minute: '2-digit', weekday: 'short' });
 function ny(ms) { const p = nyFmt.formatToParts(new Date(ms)).reduce((a, x) => (a[x.type] = x.value, a), {}); return { mins: (+p.hour % 24) * 60 + (+p.minute), wd: p.weekday }; }
 const laborable = ms => { const w = ny(ms).wd; return w !== 'Sat' && w !== 'Sun'; };
-const enEntrada = ms => laborable(ms) && ny(ms).mins >= 570 && ny(ms).mins < 930;   // 9:30-15:30 NY
+const cercaCierreNY = ms => ny(ms).mins >= 955 || !!(relojUS.open && relojUS.nextCloseMs && relojUS.nextCloseMs - ms <= 5 * 60000 && ms <= relojUS.nextCloseMs + 15 * 60000);
+const enEntrada = ms => {
+    if (relojUS.open === false && Math.abs(Date.now() - ms) < 20 * 60000) return false;
+    if (relojUS.open && relojUS.nextCloseMs && relojUS.nextCloseMs - ms <= 30 * 60000) return false;
+    return laborable(ms) && ny(ms).mins >= 570 && ny(ms).mins < 930;   // 9:30-15:30 NY (y respeta festivos / cierres anticipados)
+};
 const enSesion = ms => laborable(ms) && ny(ms).mins >= 570 && ny(ms).mins < 960;
 
 function get(url) {
@@ -93,16 +117,18 @@ function gestionar(pos, b) {
         if (!pos.armada && pos.velas >= 3 && ganado < 0.5 * pos.riesgo) return cerrar(pos, b.c, 'no picó', b.t);
     }
     const fin = Date.parse(b.t) + TF[pos.tf].ms;
-    if (ny(fin).mins >= 955) return cerrar(pos, b.c, 'cierre NY', b.t);
+    if (cercaCierreNY(fin)) return cerrar(pos, b.c, 'cierre NY', b.t);
     if (fin - Date.parse(pos.abierta) > (pos.tf === '1H' ? 7 : pos.tf === '15m' ? 3 : 2) * 864e5) return cerrar(pos, b.c, 'tiempo', b.t);
     return false;
 }
+let huboCambioCiclo = false;
 function cerrar(pos, salida, motivo, t) {
     const costeR = (pos.entrada + salida) * COSTE_PB / 10000 / pos.riesgo;
     const R = (salida - pos.entrada) * pos.dir / pos.riesgo - costeR;
     estado.abiertas = estado.abiertas.filter(x => x !== pos);
     estado.cerradas.unshift({ ...pos, salidaPrecio: +salida.toFixed(4), motivo, cerrada: new Date(Date.parse(t) + TF[pos.tf].ms).toISOString(), R: +R.toFixed(2) });
     if (estado.cerradas.length > 2000) estado.cerradas.length = 2000;
+    huboCambioCiclo = true;
     nota(`cierra ${pos.casilla} ${motivo} ${R >= 0 ? '+' : ''}${R.toFixed(2)}R`);
     return true;
 }
@@ -114,6 +140,7 @@ async function revisarCasilla(c, bars) {
     for (const pos of estado.abiertas.filter(p => p.casilla === c.id)) {
         for (const b of bars.filter(b => b.t > (pos.ultVela || pos.abierta))) { pos.ultVela = b.t; if (gestionar(pos, b)) break; }
     }
+    if (c.retirada) return;
     if (estado.ultimaVela[c.id] === tUlt) return;        // esta vela ya se evaluó
     estado.ultimaVela[c.id] = tUlt;
     if (estado.abiertas.some(p => p.casilla === c.id)) return;  // una posición por casilla
@@ -125,10 +152,11 @@ async function revisarCasilla(c, bars) {
         if (!sg || sg.action !== 'BUY') return;
         const entrada = ult.c, riesgo = entrada - sg.sl;
         if (!(riesgo > 0) || !(sg.tp > entrada)) return;
-        const pos = { casilla: c.id, s: c.s, tf: c.tf, lado: 'C', dir: 1, salida: c.salida, nivel: c.nivel, abierta: new Date(Date.parse(tUlt) + TF[c.tf].ms).toISOString(),
+        const pos = { est: c.est, casilla: c.id, s: c.s, tf: c.tf, lado: 'C', dir: 1, salida: c.salida, nivel: c.nivel, abierta: new Date(Date.parse(tUlt) + TF[c.tf].ms).toISOString(),
             entrada, atr: sg.atr, riesgo, sl: sg.sl, tp: sg.tp, be: sg.breakevenTrigger, mejor: entrada, armada: false, velas: 0, ultVela: tUlt,
             score: sg.score, nivelFamilias: '-', motivoP9: (sg.signalReason || '').slice(0, 160) };
         estado.abiertas.push(pos);
+        huboCambioCiclo = true;
         nota(`abre ${c.id} compra a ${entrada} (score ${sg.score}, objetivo ${sg.tp})`);
         return;
     }
@@ -139,53 +167,87 @@ async function revisarCasilla(c, bars) {
     const lo = Math.max(0, i - 400), win = en.slice(lo, i + 1), j = i - lo;
     let p; try { p = hermanas(c.s, win, j); } catch (e) { return; }
     if (!p || p.action !== 'BUY') return;
-    const b = en[i]; const atr = Math.max(b.c * 0.0005, b.atr || b.c * 0.01);
+    const b = en[i]; const atr = Math.max(ult.c * 0.0005, b.atr || ult.c * 0.01);
     const sp = SALIDAS[c.salida], dir = c.lado === 'V' ? -1 : 1, entrada = ult.c, riesgo = atr * sp.sl;
-    const pos = { casilla: c.id, s: c.s, tf: c.tf, lado: c.lado, dir, salida: c.salida, nivel: c.nivel, abierta: new Date(Date.parse(tUlt) + TF[c.tf].ms).toISOString(),
+    const pos = { est: 'p9', casilla: c.id, s: c.s, tf: c.tf, lado: c.lado, dir, salida: c.salida, nivel: c.nivel, abierta: new Date(Date.parse(tUlt) + TF[c.tf].ms).toISOString(),
         entrada, atr, riesgo, sl: entrada - dir * riesgo, tp: sp.tp ? entrada + dir * atr * sp.tp : null, mejor: entrada, armada: false, velas: 0, ultVela: tUlt,
         score: p.score, nivelFamilias: p.nivel, motivoP9: (p.reason || '').slice(0, 160) };
     estado.abiertas.push(pos);
+    huboCambioCiclo = true;
     nota(`abre ${c.id} ${c.lado === 'V' ? 'venta' : 'compra'} a ${entrada} (score ${p.score}, ${p.nivel}/6 familias)`);
 }
 
 let corriendo = false;
 async function ciclo() {
     if (corriendo) return; corriendo = true;
+    huboCambioCiclo = false;
     try {
         if (!HEADERS()['APCA-API-KEY-ID']) return;
         const ahora = Date.now();
-        if (!enSesion(ahora) && !enSesion(ahora - 15 * 60000)) return;      // fuera de la sesión de EE. UU. (y su cierre)
-        const pares = {}; CASILLAS.forEach(c => (pares[c.s + '|' + c.tf] = pares[c.s + '|' + c.tf] || []).push(c));
+        if (!enSesion(ahora) && !enSesion(ahora - 15 * 60000) && !estado.abiertas.length) return;      // fuera de la sesión de EE. UU. (salvo posiciones abiertas)
+        await refrescarRelojUS().catch(() => { });
+        const pares = {};
+        CASILLAS.forEach(c => (pares[c.s + '|' + c.tf] = pares[c.s + '|' + c.tf] || []).push(c));
+        const idsActivas = new Set(CASILLAS.map(c => c.id));
+        estado.abiertas.forEach(p => {
+            if (!idsActivas.has(p.casilla) && TF[p.tf]) {
+                const k = p.s + '|' + p.tf;
+                pares[k] = pares[k] || [];
+                if (!pares[k].some(x => x.id === p.casilla)) pares[k].push({ id: p.casilla, s: p.s, tf: p.tf, retirada: true });
+            }
+        });
         for (const [k, cs] of Object.entries(pares)) {
             const [sym, tf] = k.split('|');
             const vela = Math.floor(ahora / TF[tf].ms) * TF[tf].ms;              // inicio de la vela en curso
             if (estado.ultimaBajada && estado.ultimaBajada[k] === vela && !estado.abiertas.some(p => p.s === sym && p.tf === tf)) continue;
             try {
                 const bars = await velas(sym, tf);
-                (estado.ultimaBajada = estado.ultimaBajada || {})[k] = vela;
+                // Solo sellar ultimaBajada si Alpaca IEX ya entregó la vela recién cerrada (evita perder señales en :00:01)
+                if (bars.length && Date.parse(bars[bars.length - 1].t) + TF[tf].ms >= vela) {
+                    (estado.ultimaBajada = estado.ultimaBajada || {})[k] = vela;
+                }
                 for (const c of cs) await revisarCasilla(c, bars);
             } catch (e) { estado.errores++; nota(`error ${k}: ${e.message}`); }
         }
-        guardar();
+        guardar(huboCambioCiclo);
     } finally { corriendo = false; }
 }
 
 function resumen() {
+    const idsActivas = new Set(CASILLAS.map(c => c.id));
     const porCasilla = CASILLAS.map(c => {
         const cs = estado.cerradas.filter(x => x.casilla === c.id);
         const R = cs.reduce((a, x) => a + x.R, 0);
         return { ...c, ops: cs.length, ganadas: cs.filter(x => x.R > 0).length, R: +R.toFixed(2), abierta: estado.abiertas.find(x => x.casilla === c.id) || null };
     });
-    const R = estado.cerradas.reduce((a, x) => a + x.R, 0);
-    return { motor: 'Anastasia v1 (fantasma, P9 + P6)', ahora: new Date().toISOString(), inicio: estado.inicio, turnos: turnos.horarioItalia(), abiertosAhora: turnos.abiertos(),
-        totales: { ops: estado.cerradas.length, ganadas: estado.cerradas.filter(x => x.R > 0).length, R: +R.toFixed(2), riesgoPorOp: '1 % (2 € en la cuenta de 200 €)', euros: +(R * 2).toFixed(2) },
-        casillas: porCasilla, abiertas: estado.abiertas, cerradas: estado.cerradas.slice(0, 200), log: estado.log.slice(0, 60), errores: estado.errores };
+    const cerradasEquipo = estado.cerradas.filter(x => idsActivas.has(x.casilla));
+    const cerradasRetiradas = estado.cerradas.filter(x => !idsActivas.has(x.casilla));
+    const R = cerradasEquipo.reduce((a, x) => a + x.R, 0);
+    const Rret = cerradasRetiradas.reduce((a, x) => a + x.R, 0);
+    return { motor: 'Anastasia v1 (fantasma, P9 + P6/P6M)', ahora: new Date().toISOString(), inicio: estado.inicio, turnos: turnos.horarioItalia(), abiertosAhora: turnos.abiertos(),
+        totales: { ops: cerradasEquipo.length, ganadas: cerradasEquipo.filter(x => x.R > 0).length, R: +R.toFixed(2), riesgoPorOp: '1 % (2 € en la cuenta de 200 €)', euros: +(R * 2).toFixed(2) },
+        historicoRetiradas: { ops: cerradasRetiradas.length, ganadas: cerradasRetiradas.filter(x => x.R > 0).length, R: +Rret.toFixed(2) },
+        gastoVertex: vertex.estadoGasto(),
+        casillas: porCasilla, abiertas: estado.abiertas, cerradas: cerradasEquipo.slice(0, 200), cerradasRetiradas: cerradasRetiradas.slice(0, 60), log: estado.log.slice(0, 60), errores: estado.errores };
 }
 
-function start() {
+async function start() {
+    try {
+        const nube = await store.loadAnastasiaState();
+        if (nube && nube.version === 1) {
+            if (!localCargado || ((nube.cerradas || []).length > (estado.cerradas || []).length)) {
+                estado = { ...estado, ...nube, abiertas: nube.abiertas || [], cerradas: nube.cerradas || [], ultimaVela: nube.ultimaVela || {}, ultimaBajada: nube.ultimaBajada || {}, log: nube.log || [] };
+                if (nube.gastoVertex) vertex.cargarGasto(nube.gastoVertex);
+                console.log(`🔥 [ANASTASIA] Estado hidratado desde Firestore (${estado.cerradas.length} cerradas, ${estado.abiertas.length} abiertas).`);
+            }
+        } else if (localCargado) {
+            guardar(true);
+        }
+    } catch (e) { }
     setTimeout(ciclo, 20000);
     setInterval(ciclo, 60000);
-    console.log(`🟣 [ANASTASIA] Motor fantasma v1 en marcha: ${CASILLAS.length} casillas de P9.`);
+    const nP9 = CASILLAS.filter(c => c.est === 'p9').length, nP6 = CASILLAS.length - nP9;
+    console.log(`🟣 [ANASTASIA] Motor fantasma v1 en marcha: ${CASILLAS.length} casillas (${nP9} P9 + ${nP6} P6/P6M).`);
 }
 
 module.exports = { start, resumen, CASILLAS, _test: { revisarCasilla, gestionar, estado: () => estado } };

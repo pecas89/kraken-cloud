@@ -329,7 +329,7 @@ async function syncEngineState(engineState, force = false) {
                 recent: (engineState.shadowLab.recent || []).slice(0, 150),
                 lastBar: engineState.shadowLab.lastBar || {}
             } : null,
-            closedCooldowns: engineState.closedCooldowns || {},
+            closedCooldowns: Object.fromEntries(Object.entries(engineState.closedCooldowns || {}).filter(([, ts]) => (now - (+ts || 0)) < 7 * 86400000)),
             lastSignalBarTime: engineState.lastSignalBarTime || {},
             lastDailyReportDate: engineState.lastDailyReportDate || null,
             lastDailyReconciliationDate: engineState.lastDailyReconciliationDate || null, // [FIX ANTIGRAVITY v2.4.1]
@@ -361,6 +361,43 @@ async function saveDailyPerformanceMetric(dateStr, payload) {
     }
 }
 
+let lastAnastasiaWriteMs = 0;
+
+async function loadAnastasiaState() {
+    if (!isConfigured()) return null;
+    try {
+        return await fsGetDoc('anastasia_v1', 'estado');
+    } catch (e) {
+        console.warn('⚠️ [FirestoreStore] Error leyendo anastasia_v1/estado:', e.message);
+        return null;
+    }
+}
+
+async function syncAnastasiaState(estado, force = false) {
+    if (!isConfigured() || !estado) return false;
+    const now = Date.now();
+    if (!force && (now - lastAnastasiaWriteMs) < STATE_WRITE_THROTTLE_MS) return false;
+    lastAnastasiaWriteMs = now;
+    try {
+        await fsPatchDoc('anastasia_v1', 'estado', {
+            updatedAt: new Date().toISOString(),
+            version: estado.version || 1,
+            inicio: estado.inicio || null,
+            abiertas: (estado.abiertas || []).slice(0, 100),
+            cerradas: (estado.cerradas || []).slice(0, 400),
+            ultimaVela: estado.ultimaVela || {},
+            ultimaBajada: estado.ultimaBajada || {},
+            log: (estado.log || []).slice(0, 120),
+            errores: estado.errores || 0,
+            gastoVertex: estado.gastoVertex || null
+        });
+        return true;
+    } catch (e) {
+        console.warn('⚠️ [FirestoreStore] Error guardando anastasia_v1/estado:', e.message);
+        return false;
+    }
+}
+
 module.exports = {
     isConfigured,
     loadCredentialJson, // [CLAUDE v3.3] lo usa sheet_live.js (Google Sheets)
@@ -368,5 +405,7 @@ module.exports = {
     hydrateFromFirestore,
     saveClosedTrade,
     syncEngineState,
-    saveDailyPerformanceMetric
+    saveDailyPerformanceMetric,
+    loadAnastasiaState,
+    syncAnastasiaState
 };

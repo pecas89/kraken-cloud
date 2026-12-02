@@ -19,3 +19,6 @@ scratch/
 functions/backtest_top10_resultado.json
 functions/backtest_p9_resultado.json
 functions/backtest_p6_resultado.json
+functions/anastasia_estado.json
+functions/anastasia_vertex_gasto.json
+*.tmp

@@ -14,9 +14,11 @@ OLD=$(cat .deployed_sha 2>/dev/null || git rev-parse HEAD)
 echo "[kraken-update] $(date -Is) $OLD -> $NEW"
 git checkout -q origin/main -- . \
   ':(exclude)public/trading_state.json' \
-  ':(exclude)functions/anastasia_trading_state.json'
+  ':(exclude)functions/anastasia_trading_state.json' \
+  ':(exclude)functions/anastasia_estado.json' \
+  ':(exclude)functions/anastasia_vertex_gasto.json'
 # archivos borrados en GitHub (salvo los de estado)
-git diff --name-only --diff-filter=D "$OLD" "$NEW" 2>/dev/null | grep -v -e '^public/trading_state.json$' -e '^functions/anastasia_trading_state.json$' | while read -r f; do rm -f -- "$f"; done || true
+git diff --name-only --diff-filter=D "$OLD" "$NEW" 2>/dev/null | grep -v -e '^public/trading_state.json$' -e '^functions/anastasia_trading_state.json$' -e '^functions/anastasia_estado.json$' -e '^functions/anastasia_vertex_gasto.json$' | while read -r f; do rm -f -- "$f"; done || true
 if git diff --name-only "$OLD" "$NEW" | grep -q -e '^package.json$' -e '^package-lock.json$'; then
   npm install --omit=dev --no-audit --no-fund
 fi

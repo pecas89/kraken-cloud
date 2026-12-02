@@ -41,20 +41,22 @@
   <header class="row">
     <div>
       <h1>Anastasia · Laboratorio 24 h</h1>
-      <div class="mut">Motor fantasma v1 · P9 en las casillas que pasaron el examen · sin dinero · <span id="act">cargando…</span></div>
+      <div class="mut">Motor fantasma v1 · P9 + P6/P6M en las casillas aprobadas · sin dinero real · <span id="act">cargando…</span> · <a href="index.html" style="color:#8ab4f8;text-decoration:none">← Panel Kraken</a></div>
     </div>
     <div class="row" style="gap:8px">
-      <span class="pill" style="background:#10261f;color:var(--up);border-color:#1d4a3c">● Motor en marcha</span>
+      <span class="pill" id="motor-pill" style="background:#10261f;color:var(--up);border-color:#1d4a3c">● Conectando…</span>
+      <span class="pill" id="vertex-pill" style="background:#0c1626;color:#9fb0c6;border-color:var(--line)">IA: 0,00 $</span>
       <span class="pill" style="background:#1d1a10;color:#ffcf70;border-color:#4a3d1d">Fantasma</span>
     </div>
   </header>
 
   <section class="card" aria-label="Turnos">
-    <div class="row"><h2>Turnos · sigue al sol (hora de Italia)</h2><span class="mut">v1 opera solo EE. UU.; Asia y Europa llegan con las velas de Pepperstone</span></div>
+    <div class="row"><h2>Turnos · sigue al sol (hora de Italia)</h2><span class="mut">v1 opera EE. UU. (9:30–16:00 NY, cierre diario obligatorio); Asia y Europa llegan con velas de Pepperstone</span></div>
     <div class="grid6" id="turnos"></div>
   </section>
 
   <section class="filtros" aria-label="Filtros">
+    <div class="row" style="gap:8px"><span class="lbl">Estrategia</span><div class="seg" id="f-est"></div></div>
     <div class="row" style="gap:8px"><span class="lbl">Marco</span><div class="seg" id="f-tf"></div></div>
     <div class="row" style="gap:8px"><span class="lbl">Lado</span><div class="seg" id="f-lado"></div></div>
     <div class="row" style="gap:8px"><span class="lbl">Nivel</span><div class="seg" id="f-niv"></div></div>
@@ -84,38 +86,54 @@
 </div>
 <script>
 const API = (new URLSearchParams(location.search).get('api')) || 'https://34-24-255-179.sslip.io';
-const ui = { tf: 'Todos', lado: 'Ambos', niv: 'Todos' };
-let st = null;
+const ui = { est: 'Todas', tf: 'Todos', lado: 'Ambos', niv: 'Todos' };
+let st = null, connOk = false;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hIt = iso => iso ? new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '';
 const num = (x, d = 2) => (x == null || isNaN(x)) ? '' : (+x).toFixed(d);
 const sgn = x => (x > 0 ? '+' : '') + num(x);
+const estCode = x => String((x && x.est) || String((x && (x.casilla || x.id)) || 'p9').split('_')[0] || 'p9').toUpperCase();
 function seg(el, ops, key) {
   el.innerHTML = '';
   ops.forEach(o => { const b = document.createElement('button'); b.type = 'button'; b.textContent = o; if (ui[key] === o) b.className = 'sel';
     b.onclick = () => { ui[key] = o; render(); }; el.appendChild(b); });
 }
-const pasa = c => (ui.tf === 'Todos' || c.tf === ui.tf) && (ui.lado === 'Ambos' || (ui.lado === 'Venta') === (c.lado === 'V')) && (ui.niv === 'Todos' || (ui.niv === 'Titular') === (c.nivel === 'titular'));
+const pasa = c => (ui.est === 'Todas' || estCode(c) === ui.est) && (ui.tf === 'Todos' || c.tf === ui.tf) && (ui.lado === 'Ambos' || (ui.lado === 'Venta') === (c.lado === 'V')) && (ui.niv === 'Todos' || (ui.niv === 'Titular') === (c.nivel === 'titular'));
 function render() {
-  seg($('f-tf'), ['Todos', '5m', '15m', '1H'], 'tf'); seg($('f-lado'), ['Ambos', 'Compra', 'Venta'], 'lado'); seg($('f-niv'), ['Todos', 'Titular', 'Observación'], 'niv');
+  seg($('f-est'), ['Todas', 'P9', 'P6', 'P6M'], 'est'); seg($('f-tf'), ['Todos', '5m', '15m', '1H'], 'tf'); seg($('f-lado'), ['Ambos', 'Compra', 'Venta'], 'lado'); seg($('f-niv'), ['Todos', 'Titular', 'Observación'], 'niv');
+  const mp = $('motor-pill');
+  if (mp) {
+    mp.textContent = connOk ? '● Motor en marcha' : (st ? '● Reintentando…' : '● Sin conexión');
+    mp.style.background = connOk ? '#10261f' : '#2a1616';
+    mp.style.color = connOk ? 'var(--up)' : 'var(--down)';
+    mp.style.borderColor = connOk ? '#1d4a3c' : '#5a2626';
+  }
   if (!st) return;
+  if (st.gastoVertex && $('vertex-pill')) {
+    $('vertex-pill').textContent = `IA hoy: ${num(st.gastoVertex.usdDia)} $ / ${st.gastoVertex.topeDia || 6} $`;
+  }
   $('act').textContent = 'actualizado ' + hIt(st.ahora);
   $('turnos').innerHTML = st.turnos.map(t => `<div class="turno ${st.abiertosAhora.includes(t.id) ? 'on' : ''}"><div style="font-weight:600">${esc(t.nombre)}</div><div style="font-size:12px;opacity:.85">${esc(t.italia)}</div><div style="font-size:11px;margin-top:6px;font-weight:600">${st.abiertosAhora.includes(t.id) ? '● Abierto' : 'Cerrado'}</div></div>`).join('');
   const cas = st.casillas.filter(pasa), ids = new Set(cas.map(c => c.id));
   const cer = st.cerradas.filter(x => ids.has(x.casilla)), ab = st.abiertas.filter(x => ids.has(x.casilla));
   const R = cer.reduce((a, x) => a + x.R, 0), g = cer.filter(x => x.R > 0).length;
-  const k = [['Resultado (fantasma)', sgn(R) + 'R', R >= 0 ? 'up' : 'down', 'desde ' + hIt(st.inicio)], ['En euros (2 € por R)', sgn(R * 2) + ' €', R >= 0 ? 'up' : 'down', 'riesgo 1 % de 200 €'],
-    ['% ganadas', cer.length ? Math.round(g / cer.length * 100) + ' %' : '–', '', cer.length + ' cerradas'], ['Abiertas ahora', String(ab.length), '', 'una por casilla'], ['Casillas', String(cas.length), '', 'de ' + st.casillas.length]];
-  $('kpis').innerHTML = k.map(([t, v, c, n]) => `<div class="card kpi"><div class="mut" style="font-size:12px">${t}</div><div class="v ${c}">${v}</div><div class="mut" style="font-size:12px;margin-top:4px">${n}</div></div>`).join('');
-  $('abiertas').innerHTML = ab.length ? ab.map(p => `<tr><td><b>${esc(p.s)} ${esc(p.tf)}</b></td><td class="${p.dir < 0 ? 'down' : 'up'}">${p.dir < 0 ? 'Venta' : 'Compra'}</td><td>${num(p.entrada)}</td><td>${num(p.sl)}</td><td>${p.tp == null ? 'libre (pescador)' : num(p.tp)}</td><td>${esc(p.salida)}</td><td>${esc(p.score)} · ${esc(p.nivelFamilias)}/6</td><td>${hIt(p.abierta)}</td></tr>`).join('') : '<tr><td colspan="8" class="mut">Ninguna abierta</td></tr>';
+  const retNote = (st.historicoRetiradas && st.historicoRetiradas.ops) ? ` · archivo 5m retirado: ${st.historicoRetiradas.ops} ops (${sgn(st.historicoRetiradas.R)}R)` : '';
+  const k = [['Resultado equipo activo', sgn(R) + 'R', R >= 0 ? 'up' : 'down', 'desde ' + hIt(st.inicio)], ['En euros (2 € por R)', sgn(R * 2) + ' €', R >= 0 ? 'up' : 'down', 'riesgo 1 % de 200 €'],
+    ['% ganadas', cer.length ? Math.round(g / cer.length * 100) + ' %' : '–', '', cer.length + ' cerradas' + retNote], ['Abiertas ahora', String(ab.length), '', 'una por casilla'], ['Casillas', String(cas.length), '', 'de ' + st.casillas.length]];
+  $('kpis').innerHTML = k.map(([t, v, c, n]) => `<div class="card kpi"><div class="mut" style="font-size:12px">${t}</div><div class="v ${c}">${v}</div><div class="mut" style="font-size:12px;margin-top:4px">${esc(n)}</div></div>`).join('');
+  $('abiertas').innerHTML = ab.length ? ab.map(p => `<tr><td><b>${esc(estCode(p))} · ${esc(p.s)} ${esc(p.tf)}</b></td><td class="${p.dir < 0 ? 'down' : 'up'}">${p.dir < 0 ? 'Venta' : 'Compra'}</td><td>${num(p.entrada)}</td><td>${num(p.sl)}</td><td>${p.tp == null ? (p.salida === 'PE' ? 'libre (pescador)' : 'media / señal') : num(p.tp)}</td><td>${esc(p.salida)}</td><td>${esc(p.score)}${p.nivelFamilias && p.nivelFamilias !== '-' ? ' · ' + esc(p.nivelFamilias) + '/6' : ''}</td><td>${hIt(p.abierta)}</td></tr>`).join('') : '<tr><td colspan="8" class="mut">Ninguna abierta</td></tr>';
   $('ncas').textContent = cas.length + ' casillas con estos filtros';
-  $('casillas').innerHTML = cas.map(c => `<tr><td><b>P9 · ${esc(c.tf)} · ${esc(c.s)} · ${c.lado === 'V' ? 'vende' : 'compra'}</b></td><td><span class="tag ${c.nivel === 'titular' ? 'tit' : 'obs'}">${c.nivel === 'titular' ? 'Titular' : 'Observación'}</span></td><td>${esc(c.salida)}</td><td>${c.ops}</td><td>${c.ganadas}</td><td class="${c.R >= 0 ? 'up' : 'down'}">${sgn(c.R)}</td><td class="${c.R >= 0 ? 'up' : 'down'}">${sgn(c.R * 2)} €</td><td>${c.abierta ? 'abierta' : ''}</td></tr>`).join('');
-  $('cerradas').innerHTML = cer.length ? cer.slice(0, 60).map(x => `<tr><td><b>${esc(x.s)} ${esc(x.tf)} ${x.dir < 0 ? 'vende' : 'compra'}</b></td><td>${num(x.entrada)} → ${num(x.salidaPrecio)}</td><td>${esc(x.motivo)}</td><td class="${x.R >= 0 ? 'up' : 'down'}">${sgn(x.R)}</td><td>${hIt(x.abierta)} → ${hIt(x.cerrada)}</td></tr>`).join('') : '<tr><td colspan="5" class="mut">Todavía ninguna</td></tr>';
+  $('casillas').innerHTML = cas.map(c => `<tr><td><b>${esc(estCode(c))} · ${esc(c.tf)} · ${esc(c.s)} · ${c.lado === 'V' ? 'vende' : 'compra'}</b></td><td><span class="tag ${c.nivel === 'titular' ? 'tit' : 'obs'}">${c.nivel === 'titular' ? 'Titular' : 'Observación'}</span></td><td>${esc(c.salida)}</td><td>${c.ops}</td><td>${c.ganadas}</td><td class="${c.R >= 0 ? 'up' : 'down'}">${sgn(c.R)}</td><td class="${c.R >= 0 ? 'up' : 'down'}">${sgn(c.R * 2)} €</td><td>${c.abierta ? '● abierta' : ''}</td></tr>`).join('');
+  $('cerradas').innerHTML = cer.length ? cer.slice(0, 60).map(x => `<tr><td><b>${esc(estCode(x))} · ${esc(x.s)} ${esc(x.tf)} ${x.dir < 0 ? 'vende' : 'compra'}</b></td><td>${num(x.entrada)} → ${num(x.salidaPrecio)}</td><td>${esc(x.motivo)}</td><td class="${x.R >= 0 ? 'up' : 'down'}">${sgn(x.R)}</td><td>${hIt(x.abierta)} → ${hIt(x.cerrada)}</td></tr>`).join('') : '<tr><td colspan="5" class="mut">Todavía ninguna en las casillas seleccionadas</td></tr>';
   $('log').textContent = (st.log || []).join('\n') || 'Sin novedades';
 }
 async function cargar() {
-  try { st = await fetch(API + '/anastasia/estado', { cache: 'no-store' }).then(r => r.json()); } catch (e) { $('act').textContent = 'sin conexión con el motor'; }
+  try {
+    const r = await fetch(API + '/anastasia/estado', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    st = await r.json(); connOk = true;
+  } catch (e) { connOk = false; $('act').textContent = 'sin conexión con el motor'; }
   render();
 }
 render(); cargar(); setInterval(() => { if (!document.hidden) cargar(); }, 60000);

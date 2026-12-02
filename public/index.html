@@ -326,7 +326,7 @@ input[type=text],input[type=password],textarea{font:inherit;font-size:14px;borde
     </div>
   </section>
 
-  <p class="sub" style="text-align:center;margin-top:24px" id="foot">Demo · datos en vivo del motor en Google Cloud · <a href="clasico.html">panel clásico</a></p>
+  <p class="sub" style="text-align:center;margin-top:24px" id="foot">Demo · datos en vivo del motor en Google Cloud · <a href="anastasia.html">Anastasia v1 (app nueva)</a> · <a href="clasico.html">panel clásico</a></p>
 </main>
 
 <nav class="bottomnav" aria-label="Secciones" id="bottomnav"></nav>
@@ -1082,7 +1082,7 @@ input[type=text],input[type=password],textarea{font:inherit;font-size:14px;borde
       if (ui.view === 'grafico') loadChart();
       const pill = $('engine-pill'); const okEng = st.running && st.lastScanAt && (Date.now() - Date.parse(st.lastScanAt)) < 5 * 60 * 1000;
       pill.innerHTML = '<span class="dot" style="background:' + (okEng ? 'var(--green)' : 'var(--red)') + '"></span>' + (okEng ? 'Motor activo' : 'Motor parado');
-      $('side-foot').innerHTML = 'Actualizado ' + romeTime(Date.now()) + '<br>Escaneos: ' + esc(st.totalScans) + '<br><a href="clasico.html">Panel clásico</a>';
+      $('side-foot').innerHTML = 'Actualizado ' + romeTime(Date.now()) + '<br>Escaneos: ' + esc(st.totalScans) + '<br><a href="anastasia.html">Anastasia v1</a> · <a href="clasico.html">Clásico</a>';
     } catch (e) {
       $('engine-pill').innerHTML = '<span class="dot" style="background:var(--amber)"></span>Sin conexión';
       if (!st) $('now-title').textContent = 'No puedo leer el motor ahora mismo (' + e.message + '). Reintento en 30 s.';
