@@ -25,7 +25,11 @@ const ti = require('./technical_indicators');
 const { hermanas, trendX4 } = require('./strategy_signals_v2');
 
 const FROM = process.env.BT_DESDE || '2026-09-01T00:00:00Z';
-const COST_BP = parseFloat(process.env.COSTE_PB || '5');
+// [v3.15] Costes por activo, parecidos a los de Pepperstone (puntos básicos por lado, comisión + medio spread):
+//   acciones de EE. UU. ~1 pb (0,02 $ por acción + spread de 1 céntimo), oro ~2 pb, SOL ~10 pb (spread ancho del CFD).
+//   COSTE_PB fija un valor único para todos (como antes, 5 pb, que era 5-10 veces lo real en acciones de EE. UU.).
+const COST_BP = process.env.COSTE_PB ? parseFloat(process.env.COSTE_PB) : null;
+const costBp = sym => COST_BP != null ? COST_BP : (sym === 'SOLUSD' ? 10 : sym === 'GLD' ? 2 : 1);
 const TFS = { '5m': { api: '5Min', ms: 3e5, warm: 35, hold: 2 * 864e5 }, '15m': { api: '15Min', ms: 9e5, warm: 35, hold: 3 * 864e5 },
     '1H': { api: '1Hour', ms: 36e5, warm: 60, hold: 7 * 864e5 }, '4H': { api: '4Hour', ms: 144e5, warm: 160, hold: 20 * 864e5 } };
 const SYMS = (process.env.BT_ACTIVOS || 'SOLUSD,TSLA,NVDA').split(',');
@@ -83,7 +87,7 @@ function dailyTrend(sym, bars) {
 
 // simula las 3 salidas desde la vela i+1 (entrada en su apertura)
 function outcomes(sym, tf, bars, i, atr, K, p6tp) {   // p6tp: objetivo 'volver a la media' de P6 (precio), si aplica   // K>0: velas en espejo; el coste se calcula sobre el precio real (K - precio)
-    const e = bars[i + 1].o, t0 = Date.parse(bars[i + 1].t), cost = (K ? K - e : e) * COST_BP * 2 / 10000;
+    const e = bars[i + 1].o, t0 = Date.parse(bars[i + 1].t), cost = (K ? K - e : e) * costBp(sym) * 2 / 10000;
     const res = {}; let mfe = 0, mae = 0;
     const specs = { STD: { sl: 1.5, tp: 3 }, T2: { sl: 1.5, tp: 2 }, PESCA: { sl: 1, tp: null } };
     if (p6tp) specs.P6X = { sl: 1, tpAbs: p6tp > e ? p6tp : e + atr * 1.5, maxBars: 12 };   // la salida propia de P6
@@ -114,7 +118,7 @@ function outcomes(sym, tf, bars, i, atr, K, p6tp) {   // p6tp: objetivo 'volver 
 (async () => {
     if (!HEADERS['APCA-API-KEY-ID'] && !process.env.BT_FAKE) { console.error('Falta ALPACA_API_KEY'); process.exit(1); }
     const fromMs = Date.parse(FROM);
-    console.log(`Laboratorio ${ESTRATEGIA.toUpperCase()} por marco (lado ${LADO}) desde ${FROM} (${SYMS.join(', ')}; costes ${COST_BP} pb/lado)…`);
+    console.log(`Laboratorio ${ESTRATEGIA.toUpperCase()} por marco (lado ${LADO}) desde ${FROM} (${SYMS.join(', ')}; costes ${COST_BP != null ? COST_BP + ' pb/lado' : 'por activo: acciones 1 pb, oro 2 pb, SOL 10 pb'})…`);
     const senales = [];
     // [v3.12] BT_MARCOS: marcos a probar (p. ej. "15m,1H,4H"; el 5m ya está descartado y es el más lento)
     const MARCOS = (process.env.BT_MARCOS || Object.keys(TFS).join(',')).split(',').map(x => x.trim()).filter(x => TFS[x]);
@@ -168,6 +172,6 @@ function outcomes(sym, tf, bars, i, atr, K, p6tp) {   // p6tp: objetivo 'volver 
             }
         } catch (e) { console.log('ERROR ' + e.message); }
     }
-    fs.writeFileSync(OUT, JSON.stringify({ estrategia: ESTRATEGIA, lado: LADO, desde: FROM, hasta: new Date().toISOString(), costesPbPorLado: COST_BP, n: senales.length, senales }));
+    fs.writeFileSync(OUT, JSON.stringify({ estrategia: ESTRATEGIA, lado: LADO, desde: FROM, hasta: new Date().toISOString(), costesPbPorLado: COST_BP != null ? COST_BP : 'por activo', n: senales.length, senales }));
     console.log(`Listo: ${senales.length} señales guardadas en ${path.basename(OUT)}`);
 })();
