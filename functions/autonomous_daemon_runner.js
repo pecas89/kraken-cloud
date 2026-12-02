@@ -114,6 +114,12 @@ const server = http.createServer(async (req, res) => {
 
     // [CLAUDE v3.17] RESUMEN DEL EXAMEN (pequeño, legible desde cualquier sitio, sin el PC de Pedro):
     // por casilla activo|marco|lado, señales oficiales de la estrategia, R por mes con cada salida.
+    // [ANASTASIA v1] estado del motor fantasma de la app nueva
+    if (url === '/anastasia/estado') {
+        try { const m = require('../anastasia/motor'); res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }); return res.end(JSON.stringify(m.resumen())); }
+        catch (e) { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: e.message })); }
+    }
+
     if (url === '/backtest/resumen') {
         const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }); res.end(JSON.stringify(obj)); };
         const sc = parsedUrl.searchParams.get('script') === 'p6' ? 'p6' : 'p9';
@@ -392,6 +398,11 @@ DOCTRINA DE VERDAD FACTUAL PURA (CERO SUPOSICIONES):
 server.listen(PORT, '0.0.0.0', () => {
     console.log(`🌐 [Cloud Server] Health HTTP Server escuchando en 0.0.0.0:${PORT}`);
 });
+
+// [ANASTASIA v1] motor fantasma de la app nueva (solo papel: no envía órdenes). Se apaga con ANASTASIA_OFF=1.
+if (process.env.ANASTASIA_OFF !== '1') {
+    try { require('../anastasia/motor').start(); } catch (e) { console.warn('[ANASTASIA] no arrancó:', e.message); }
+}
 
 // ------------------------------------------------------------------------------
 // AUTO-DEPLOY A FIREBASE HOSTING CADA 5 MINUTOS (SI FIREBASE_TOKEN ESTÁ PRESENTE)

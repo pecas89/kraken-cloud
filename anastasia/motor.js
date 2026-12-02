@@ -1,0 +1,175 @@
+/**
+ * ANASTASIA · MOTOR (versión 1, FANTASMA): opera en papel las casillas de P9 que pasaron el examen.
+ *
+ * - Cada minuto mira qué casillas tienen una vela NUEVA ya cerrada (5m, 15m o 1H) y solo entonces baja velas de Alpaca
+ *   (las mismas que usó el examen) y evalúa P9 (26 Hermanas) en la última vela cerrada.
+ * - Ventas: P9 sobre el gráfico espejo, exactamente como en el examen.
+ * - Si P9 da la señal oficial (BUY en su lado) y el mercado de EE. UU. está en horario de entrada (9:30-15:30 NY),
+ *   abre una posición FANTASMA al precio de cierre de esa vela, con la salida de la casilla:
+ *     STD stop 1,5 ATR / objetivo 3 ATR · T2 stop 1,5 / objetivo 2 · PE (pescador) stop 1 ATR, si en 3 velas no
+ *     llega a +0,5R sale, al +1R protege +0,2R y luego sigue a 1,5 ATR del mejor precio.
+ *   5m y 15m se cierran antes del cierre de NY (15:55). Costes: 1 pb por lado (acciones EE. UU. en Pepperstone).
+ * - No envía órdenes a ningún broker. Guarda su estado en anastasia_estado.json y lo sirve en /anastasia/estado.
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const https = require('https');
+const ti = require('../functions/technical_indicators');
+const { hermanas } = require('../functions/strategy_signals_v2');
+const turnos = require('./turnos');
+
+// Equipo v1 (examen sep–nov con costes reales). titular = gana los 3 meses con varias salidas; observacion = 3 meses con una.
+const CASILLAS = [
+    { s: 'NVDA', tf: '1H', lado: 'V', salida: 'STD', nivel: 'titular' },
+    { s: 'GOOGL', tf: '1H', lado: 'V', salida: 'STD', nivel: 'titular' },
+    { s: 'PLTR', tf: '1H', lado: 'V', salida: 'STD', nivel: 'titular' },
+    { s: 'BVN', tf: '5m', lado: 'V', salida: 'T2', nivel: 'titular' },
+    { s: 'ASML', tf: '5m', lado: 'V', salida: 'STD', nivel: 'titular' },
+    { s: 'MSFT', tf: '5m', lado: 'V', salida: 'T2', nivel: 'observacion' },
+    { s: 'SONY', tf: '5m', lado: 'V', salida: 'PE', nivel: 'observacion' },
+    { s: 'META', tf: '5m', lado: 'V', salida: 'PE', nivel: 'observacion' },
+    { s: 'TSM', tf: '5m', lado: 'V', salida: 'PE', nivel: 'observacion' },
+    { s: 'AAPL', tf: '5m', lado: 'V', salida: 'STD', nivel: 'observacion' },
+    { s: 'AMD', tf: '5m', lado: 'C', salida: 'PE', nivel: 'observacion' },
+    { s: 'TSM', tf: '15m', lado: 'C', salida: 'STD', nivel: 'observacion' },
+    { s: 'AAPL', tf: '15m', lado: 'C', salida: 'PE', nivel: 'observacion' },
+    { s: 'BABA', tf: '15m', lado: 'V', salida: 'PE', nivel: 'observacion' },
+    { s: 'TM', tf: '15m', lado: 'V', salida: 'PE', nivel: 'observacion' }
+].map(c => ({ ...c, id: `p9_${c.tf}_${c.s}_${c.lado}` }));
+
+const TF = { '5m': { api: '5Min', ms: 3e5, dias: 12 }, '15m': { api: '15Min', ms: 9e5, dias: 35 }, '1H': { api: '1Hour', ms: 36e5, dias: 120 } };
+const SALIDAS = { STD: { sl: 1.5, tp: 3 }, T2: { sl: 1.5, tp: 2 }, PE: { sl: 1, tp: null } };
+const COSTE_PB = 1;
+const FILE = path.join(__dirname, '..', 'functions', 'anastasia_estado.json');
+const HEADERS = () => ({ 'APCA-API-KEY-ID': process.env.ALPACA_API_KEY || '', 'APCA-API-SECRET-KEY': process.env.ALPACA_SECRET_KEY || '' });
+
+let estado = { version: 1, inicio: new Date().toISOString(), abiertas: [], cerradas: [], ultimaVela: {}, log: [], errores: 0 };
+try { const j = JSON.parse(fs.readFileSync(FILE, 'utf8')); if (j && j.version === 1) estado = { ...estado, ...j }; } catch (e) { }
+const guardar = () => { try { fs.writeFileSync(FILE, JSON.stringify(estado)); } catch (e) { } };
+const nota = t => { estado.log.unshift(`${new Date().toISOString().slice(11, 19)} ${t}`); if (estado.log.length > 120) estado.log.length = 120; };
+
+const nyFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour12: false, hour: '2-digit', minute: '2-digit', weekday: 'short' });
+function ny(ms) { const p = nyFmt.formatToParts(new Date(ms)).reduce((a, x) => (a[x.type] = x.value, a), {}); return { mins: (+p.hour % 24) * 60 + (+p.minute), wd: p.weekday }; }
+const laborable = ms => { const w = ny(ms).wd; return w !== 'Sat' && w !== 'Sun'; };
+const enEntrada = ms => laborable(ms) && ny(ms).mins >= 570 && ny(ms).mins < 930;   // 9:30-15:30 NY
+const enSesion = ms => laborable(ms) && ny(ms).mins >= 570 && ny(ms).mins < 960;
+
+function get(url) {
+    return new Promise(res => {
+        https.get(url, { headers: HEADERS() }, r => { let d = ''; r.on('data', c => d += c); r.on('end', () => { try { res({ status: r.statusCode, data: JSON.parse(d) }); } catch (e) { res({ status: r.statusCode }); } }); })
+            .on('error', e => res({ status: 0, error: e.message }));
+    });
+}
+async function velas(sym, tf) {
+    const start = new Date(Date.now() - TF[tf].dias * 864e5).toISOString();
+    let out = [], token = null;
+    for (let p = 0; p < 10; p++) {
+        const r = await get(`https://data.alpaca.markets/v2/stocks/${sym}/bars?timeframe=${TF[tf].api}&limit=10000&start=${start}&feed=iex&adjustment=raw` + (token ? '&page_token=' + encodeURIComponent(token) : ''));
+        if (r.status !== 200) throw new Error(`${sym} ${tf} HTTP ${r.status}`);
+        out = out.concat((r.data.bars || []).map(b => ({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v })));
+        token = r.data.next_page_token; if (!token) break;
+    }
+    // solo velas cerradas
+    return out.filter(b => Date.parse(b.t) + TF[tf].ms <= Date.now());
+}
+
+// gestiona una posición abierta con una vela real (precios reales); lado +1 compra, -1 venta
+function gestionar(pos, b) {
+    const d = pos.dir, sp = SALIDAS[pos.salida];
+    const adv = d > 0 ? b.l : b.h, fav = d > 0 ? b.h : b.l;      // peor y mejor precio de la vela para la posición
+    const pasa = (precio, nivel) => d > 0 ? precio <= nivel : precio >= nivel;   // ¿tocó el stop?
+    const llega = (precio, nivel) => d > 0 ? precio >= nivel : precio <= nivel; // ¿tocó el objetivo?
+    pos.velas = (pos.velas || 0) + 1;
+    if (pasa(adv, pos.sl)) return cerrar(pos, d > 0 ? Math.min(pos.sl, b.o) : Math.max(pos.sl, b.o), pos.armada ? 'protegida' : 'stop', b.t);
+    if (pos.tp != null && llega(fav, pos.tp)) return cerrar(pos, pos.tp, 'objetivo', b.t);
+    pos.mejor = d > 0 ? Math.max(pos.mejor, b.h) : Math.min(pos.mejor, b.l);
+    if (pos.salida === 'PE') {
+        const ganado = (pos.mejor - pos.entrada) * d;
+        if (!pos.armada && ganado >= pos.riesgo) { pos.armada = true; pos.sl = pos.entrada + d * 0.2 * pos.riesgo; }
+        if (pos.armada) { const tr = pos.mejor - d * pos.atr * 1.5; pos.sl = d > 0 ? Math.max(pos.sl, tr) : Math.min(pos.sl, tr); }
+        if (!pos.armada && pos.velas >= 3 && ganado < 0.5 * pos.riesgo) return cerrar(pos, b.c, 'no picó', b.t);
+    }
+    const fin = Date.parse(b.t) + TF[pos.tf].ms;
+    if (pos.tf !== '1H' && ny(fin).mins >= 955) return cerrar(pos, b.c, 'cierre NY', b.t);
+    if (fin - Date.parse(pos.abierta) > (pos.tf === '1H' ? 7 : pos.tf === '15m' ? 3 : 2) * 864e5) return cerrar(pos, b.c, 'tiempo', b.t);
+    return false;
+}
+function cerrar(pos, salida, motivo, t) {
+    const costeR = (pos.entrada + salida) * COSTE_PB / 10000 / pos.riesgo;
+    const R = (salida - pos.entrada) * pos.dir / pos.riesgo - costeR;
+    estado.abiertas = estado.abiertas.filter(x => x !== pos);
+    estado.cerradas.unshift({ ...pos, salidaPrecio: +salida.toFixed(4), motivo, cerrada: new Date(Date.parse(t) + TF[pos.tf].ms).toISOString(), R: +R.toFixed(2) });
+    if (estado.cerradas.length > 2000) estado.cerradas.length = 2000;
+    nota(`cierra ${pos.casilla} ${motivo} ${R >= 0 ? '+' : ''}${R.toFixed(2)}R`);
+    return true;
+}
+
+async function revisarCasilla(c, bars) {
+    const i = bars.length - 1; if (i < 200) return;
+    const ult = bars[i], tUlt = ult.t;
+    // gestionar posición abierta de la casilla con las velas nuevas
+    for (const pos of estado.abiertas.filter(p => p.casilla === c.id)) {
+        for (const b of bars.filter(b => b.t > (pos.ultVela || pos.abierta))) { pos.ultVela = b.t; if (gestionar(pos, b)) break; }
+    }
+    if (estado.ultimaVela[c.id] === tUlt) return;        // esta vela ya se evaluó
+    estado.ultimaVela[c.id] = tUlt;
+    if (estado.abiertas.some(p => p.casilla === c.id)) return;  // una posición por casilla
+    if (!enEntrada(Date.parse(tUlt) + TF[c.tf].ms)) return;
+    // P9 en su lado (ventas = gráfico espejo)
+    const K = c.lado === 'V' ? 2 * Math.max(...bars.map(b => b.h)) : 0;
+    const serie = K ? bars.map(b => ({ ...b, o: K - b.o, h: K - b.l, l: K - b.h, c: K - b.c })) : bars;
+    const en = ti.enrichBarsWithIndicators(serie);
+    const lo = Math.max(0, i - 400), win = en.slice(lo, i + 1), j = i - lo;
+    let p; try { p = hermanas(c.s, win, j); } catch (e) { return; }
+    if (!p || p.action !== 'BUY') return;
+    const b = en[i]; const atr = Math.max(b.c * 0.0005, b.atr || b.c * 0.01);
+    const sp = SALIDAS[c.salida], dir = c.lado === 'V' ? -1 : 1, entrada = ult.c, riesgo = atr * sp.sl;
+    const pos = { casilla: c.id, s: c.s, tf: c.tf, lado: c.lado, dir, salida: c.salida, nivel: c.nivel, abierta: new Date(Date.parse(tUlt) + TF[c.tf].ms).toISOString(),
+        entrada, atr, riesgo, sl: entrada - dir * riesgo, tp: sp.tp ? entrada + dir * atr * sp.tp : null, mejor: entrada, armada: false, velas: 0, ultVela: tUlt,
+        score: p.score, nivelFamilias: p.nivel, motivoP9: (p.reason || '').slice(0, 160) };
+    estado.abiertas.push(pos);
+    nota(`abre ${c.id} ${c.lado === 'V' ? 'venta' : 'compra'} a ${entrada} (score ${p.score}, ${p.nivel}/6 familias)`);
+}
+
+let corriendo = false;
+async function ciclo() {
+    if (corriendo) return; corriendo = true;
+    try {
+        if (!HEADERS()['APCA-API-KEY-ID']) return;
+        const ahora = Date.now();
+        if (!enSesion(ahora) && !enSesion(ahora - 15 * 60000)) return;      // fuera de la sesión de EE. UU. (y su cierre)
+        const pares = {}; CASILLAS.forEach(c => (pares[c.s + '|' + c.tf] = pares[c.s + '|' + c.tf] || []).push(c));
+        for (const [k, cs] of Object.entries(pares)) {
+            const [sym, tf] = k.split('|');
+            const vela = Math.floor(ahora / TF[tf].ms) * TF[tf].ms;              // inicio de la vela en curso
+            if (estado.ultimaBajada && estado.ultimaBajada[k] === vela && !estado.abiertas.some(p => p.s === sym && p.tf === tf)) continue;
+            try {
+                const bars = await velas(sym, tf);
+                (estado.ultimaBajada = estado.ultimaBajada || {})[k] = vela;
+                for (const c of cs) await revisarCasilla(c, bars);
+            } catch (e) { estado.errores++; nota(`error ${k}: ${e.message}`); }
+        }
+        guardar();
+    } finally { corriendo = false; }
+}
+
+function resumen() {
+    const porCasilla = CASILLAS.map(c => {
+        const cs = estado.cerradas.filter(x => x.casilla === c.id);
+        const R = cs.reduce((a, x) => a + x.R, 0);
+        return { ...c, ops: cs.length, ganadas: cs.filter(x => x.R > 0).length, R: +R.toFixed(2), abierta: estado.abiertas.find(x => x.casilla === c.id) || null };
+    });
+    const R = estado.cerradas.reduce((a, x) => a + x.R, 0);
+    return { motor: 'Anastasia v1 (fantasma, P9)', ahora: new Date().toISOString(), inicio: estado.inicio, turnos: turnos.horarioItalia(), abiertosAhora: turnos.abiertos(),
+        totales: { ops: estado.cerradas.length, ganadas: estado.cerradas.filter(x => x.R > 0).length, R: +R.toFixed(2), riesgoPorOp: '1 % (2 € en la cuenta de 200 €)', euros: +(R * 2).toFixed(2) },
+        casillas: porCasilla, abiertas: estado.abiertas, cerradas: estado.cerradas.slice(0, 200), log: estado.log.slice(0, 60), errores: estado.errores };
+}
+
+function start() {
+    setTimeout(ciclo, 20000);
+    setInterval(ciclo, 60000);
+    console.log(`🟣 [ANASTASIA] Motor fantasma v1 en marcha: ${CASILLAS.length} casillas de P9.`);
+}
+
+module.exports = { start, resumen, CASILLAS, _test: { revisarCasilla, gestionar, estado: () => estado } };
