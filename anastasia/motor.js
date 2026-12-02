@@ -8,7 +8,7 @@
  *   abre una posición FANTASMA al precio de cierre de esa vela, con la salida de la casilla:
  *     STD stop 1,5 ATR / objetivo 3 ATR · T2 stop 1,5 / objetivo 2 · PE (pescador) stop 1 ATR, si en 3 velas no
  *     llega a +0,5R sale, al +1R protege +0,2R y luego sigue a 1,5 ATR del mejor precio.
- *   5m y 15m se cierran antes del cierre de NY (15:55). Costes: 1 pb por lado (acciones EE. UU. en Pepperstone).
+ *   Todas (5m, 15m y 1H) se cierran al cierre de NY: nada abierto de un día para otro (pedido de Pedro). Costes: 1 pb por lado (acciones EE. UU. en Pepperstone).
  * - No envía órdenes a ningún broker. Guarda su estado en anastasia_estado.json y lo sirve en /anastasia/estado.
  */
 'use strict';
@@ -58,7 +58,8 @@ const enSesion = ms => laborable(ms) && ny(ms).mins >= 570 && ny(ms).mins < 960;
 function get(url) {
     return new Promise(res => {
         https.get(url, { headers: HEADERS() }, r => { let d = ''; r.on('data', c => d += c); r.on('end', () => { try { res({ status: r.statusCode, data: JSON.parse(d) }); } catch (e) { res({ status: r.statusCode }); } }); })
-            .on('error', e => res({ status: 0, error: e.message }));
+            .on('error', e => res({ status: 0, error: e.message }))
+            .setTimeout(15000, function () { this.destroy(new Error('timeout 15 s')); });
     });
 }
 async function velas(sym, tf) {
@@ -91,7 +92,7 @@ function gestionar(pos, b) {
         if (!pos.armada && pos.velas >= 3 && ganado < 0.5 * pos.riesgo) return cerrar(pos, b.c, 'no picó', b.t);
     }
     const fin = Date.parse(b.t) + TF[pos.tf].ms;
-    if (pos.tf !== '1H' && ny(fin).mins >= 955) return cerrar(pos, b.c, 'cierre NY', b.t);
+    if (ny(fin).mins >= 955) return cerrar(pos, b.c, 'cierre NY', b.t);
     if (fin - Date.parse(pos.abierta) > (pos.tf === '1H' ? 7 : pos.tf === '15m' ? 3 : 2) * 864e5) return cerrar(pos, b.c, 'tiempo', b.t);
     return false;
 }
