@@ -115,6 +115,11 @@ const server = http.createServer(async (req, res) => {
     // [CLAUDE v3.17] RESUMEN DEL EXAMEN (pequeño, legible desde cualquier sitio, sin el PC de Pedro):
     // por casilla activo|marco|lado, señales oficiales de la estrategia, R por mes con cada salida.
     // [ANASTASIA v1] estado del motor fantasma de la app nueva
+    if (url === '/anastasia' || url === '/anastasia/') {
+        try { const h = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'anastasia.html')); res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(h); }
+        catch (e) { res.writeHead(500, { 'Content-Type': 'text/plain' }); return res.end('panel no disponible: ' + e.message); }
+    }
+
     if (url === '/anastasia/estado') {
         try { const m = require('../anastasia/motor'); res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }); return res.end(JSON.stringify(m.resumen())); }
         catch (e) { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: e.message })); }
