@@ -17,6 +17,7 @@ const path = require('path');
 const https = require('https');
 const ti = require('../functions/technical_indicators');
 const { hermanas } = require('../functions/strategy_signals_v2');
+const { evaluateStrategiesForBar } = require('../functions/strategy_signals');
 const turnos = require('./turnos');
 
 // Equipo v1 (examen sep–nov con costes reales). titular = gana los 3 meses con varias salidas; observacion = 3 meses con una.
@@ -27,11 +28,17 @@ const CASILLAS = [
     { s: 'TSM', tf: '15m', lado: 'C', salida: 'STD', nivel: 'observacion' },
     { s: 'AAPL', tf: '15m', lado: 'C', salida: 'PE', nivel: 'observacion' },
     { s: 'BABA', tf: '15m', lado: 'V', salida: 'PE', nivel: 'observacion' },
-    { s: 'TM', tf: '15m', lado: 'V', salida: 'PE', nivel: 'observacion' }
-].map(c => ({ ...c, id: `p9_${c.tf}_${c.s}_${c.lado}` }));
+    { s: 'TM', tf: '15m', lado: 'V', salida: 'PE', nivel: 'observacion' },
+    // 2-dic (Pedro): P6 y P6M en 5m, las únicas con ventaja en la cancha del Kraken (22-nov a 2-dic). Solo compras,
+    // con su propia salida (la de la señal): stop 1 ATR, objetivo = volver a la media (EMA20/VWAP) o +1,5 ATR,
+    // breakeven a +0,7 ATR; P6 además sale por tiempo a las 12 velas.
+    ...['NVDA', 'TSLA', 'GLD'].flatMap(s => [
+        { est: 'p6', s, tf: '5m', lado: 'C', salida: 'P6X', nivel: 'observacion' },
+        { est: 'p6m', s, tf: '5m', lado: 'C', salida: 'P6M', nivel: 'observacion' }])
+].map(c => ({ est: 'p9', ...c })).map(c => ({ ...c, id: `${c.est}_${c.tf}_${c.s}_${c.lado}` }));
 
 const TF = { '5m': { api: '5Min', ms: 3e5, dias: 12 }, '15m': { api: '15Min', ms: 9e5, dias: 35 }, '1H': { api: '1Hour', ms: 36e5, dias: 120 } };
-const SALIDAS = { STD: { sl: 1.5, tp: 3 }, T2: { sl: 1.5, tp: 2 }, PE: { sl: 1, tp: null } };
+const SALIDAS = { STD: { sl: 1.5, tp: 3 }, T2: { sl: 1.5, tp: 2 }, PE: { sl: 1, tp: null }, P6X: { sl: 1, tp: null }, P6M: { sl: 1, tp: null } };
 const COSTE_PB = 1;
 const FILE = path.join(__dirname, '..', 'functions', 'anastasia_estado.json');
 const HEADERS = () => ({ 'APCA-API-KEY-ID': process.env.ALPACA_API_KEY || '', 'APCA-API-SECRET-KEY': process.env.ALPACA_SECRET_KEY || '' });
@@ -77,6 +84,8 @@ function gestionar(pos, b) {
     if (pasa(adv, pos.sl)) return cerrar(pos, d > 0 ? Math.min(pos.sl, b.o) : Math.max(pos.sl, b.o), pos.armada ? 'protegida' : 'stop', b.t);
     if (pos.tp != null && llega(fav, pos.tp)) return cerrar(pos, pos.tp, 'objetivo', b.t);
     pos.mejor = d > 0 ? Math.max(pos.mejor, b.h) : Math.min(pos.mejor, b.l);
+    if (pos.be != null && !pos.armada && llega(fav, pos.be)) { pos.armada = true; pos.sl = d > 0 ? Math.max(pos.sl, pos.entrada) : Math.min(pos.sl, pos.entrada); }
+    if (pos.salida === 'P6X' && pos.velas >= 12) return cerrar(pos, b.c, 'tiempo (12 velas)', b.t);
     if (pos.salida === 'PE') {
         const ganado = (pos.mejor - pos.entrada) * d;
         if (!pos.armada && ganado >= pos.riesgo) { pos.armada = true; pos.sl = pos.entrada + d * 0.2 * pos.riesgo; }
@@ -109,6 +118,20 @@ async function revisarCasilla(c, bars) {
     estado.ultimaVela[c.id] = tUlt;
     if (estado.abiertas.some(p => p.casilla === c.id)) return;  // una posición por casilla
     if (!enEntrada(Date.parse(tUlt) + TF[c.tf].ms)) return;
+    if (c.est !== 'p9') {   // P6 / P6M: compras sobre el gráfico normal, con la señal del Kraken
+        const en = ti.enrichBarsWithIndicators(bars);
+        const lo = Math.max(0, i - 400), win = en.slice(lo, i + 1), j = i - lo;
+        let sg; try { sg = (evaluateStrategiesForBar(c.s, win, j) || []).find(x => x.stratCode === c.est); } catch (e) { return; }
+        if (!sg || sg.action !== 'BUY') return;
+        const entrada = ult.c, riesgo = entrada - sg.sl;
+        if (!(riesgo > 0) || !(sg.tp > entrada)) return;
+        const pos = { casilla: c.id, s: c.s, tf: c.tf, lado: 'C', dir: 1, salida: c.salida, nivel: c.nivel, abierta: new Date(Date.parse(tUlt) + TF[c.tf].ms).toISOString(),
+            entrada, atr: sg.atr, riesgo, sl: sg.sl, tp: sg.tp, be: sg.breakevenTrigger, mejor: entrada, armada: false, velas: 0, ultVela: tUlt,
+            score: sg.score, nivelFamilias: '-', motivoP9: (sg.signalReason || '').slice(0, 160) };
+        estado.abiertas.push(pos);
+        nota(`abre ${c.id} compra a ${entrada} (score ${sg.score}, objetivo ${sg.tp})`);
+        return;
+    }
     // P9 en su lado (ventas = gráfico espejo)
     const K = c.lado === 'V' ? 2 * Math.max(...bars.map(b => b.h)) : 0;
     const serie = K ? bars.map(b => ({ ...b, o: K - b.o, h: K - b.l, l: K - b.h, c: K - b.c })) : bars;
@@ -154,7 +177,7 @@ function resumen() {
         return { ...c, ops: cs.length, ganadas: cs.filter(x => x.R > 0).length, R: +R.toFixed(2), abierta: estado.abiertas.find(x => x.casilla === c.id) || null };
     });
     const R = estado.cerradas.reduce((a, x) => a + x.R, 0);
-    return { motor: 'Anastasia v1 (fantasma, P9)', ahora: new Date().toISOString(), inicio: estado.inicio, turnos: turnos.horarioItalia(), abiertosAhora: turnos.abiertos(),
+    return { motor: 'Anastasia v1 (fantasma, P9 + P6)', ahora: new Date().toISOString(), inicio: estado.inicio, turnos: turnos.horarioItalia(), abiertosAhora: turnos.abiertos(),
         totales: { ops: estado.cerradas.length, ganadas: estado.cerradas.filter(x => x.R > 0).length, R: +R.toFixed(2), riesgoPorOp: '1 % (2 € en la cuenta de 200 €)', euros: +(R * 2).toFixed(2) },
         casillas: porCasilla, abiertas: estado.abiertas, cerradas: estado.cerradas.slice(0, 200), log: estado.log.slice(0, 60), errores: estado.errores };
 }
