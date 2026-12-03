@@ -113,7 +113,7 @@ function render() {
   if (st.gastoVertex && $('vertex-pill')) {
     $('vertex-pill').textContent = `IA hoy: ${num(st.gastoVertex.usdDia)} $ / ${st.gastoVertex.topeDia || 6} $`;
   }
-  $('act').textContent = 'actualizado ' + hIt(st.ahora);
+  $('act').textContent = 'actualizado ' + hIt(st.ahora) + (st.latido ? ' · latido del motor ' + hIt(st.latido) + ' · ' + Object.keys(st.revisiones || {}).length + ' casillas revisadas' : '');
   $('turnos').innerHTML = st.turnos.map(t => `<div class="turno ${st.abiertosAhora.includes(t.id) ? 'on' : ''}"><div style="font-weight:600">${esc(t.nombre)}</div><div style="font-size:12px;opacity:.85">${esc(t.italia)}</div><div style="font-size:11px;margin-top:6px;font-weight:600">${st.abiertosAhora.includes(t.id) ? '● Abierto' : 'Cerrado'}</div></div>`).join('');
   const cas = st.casillas.filter(pasa), ids = new Set(cas.map(c => c.id));
   const cer = st.cerradas.filter(x => ids.has(x.casilla)), ab = st.abiertas.filter(x => ids.has(x.casilla));

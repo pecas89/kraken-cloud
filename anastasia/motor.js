@@ -36,7 +36,10 @@ const CASILLAS = [
     // breakeven a +0,7 ATR; P6 además sale por tiempo a las 12 velas.
     ...['NVDA', 'TSLA', 'GLD'].flatMap(s => [
         { est: 'p6', s, tf: '5m', lado: 'C', salida: 'P6X', nivel: 'observacion' },
-        { est: 'p6m', s, tf: '5m', lado: 'C', salida: 'P6M', nivel: 'observacion' }])
+        { est: 'p6m', s, tf: '5m', lado: 'C', salida: 'P6M', nivel: 'observacion' },
+        // 3-dic (Pedro): P6/P6M también venden (espejo: "vender la euforia" en un activo que en el fondo baja).
+        { est: 'p6', s, tf: '5m', lado: 'V', salida: 'P6X', nivel: 'observacion' },
+        { est: 'p6m', s, tf: '5m', lado: 'V', salida: 'P6M', nivel: 'observacion' }])
 ].map(c => ({ est: 'p9', ...c })).map(c => ({ ...c, id: `${c.est}_${c.tf}_${c.s}_${c.lado}` }));
 
 const TF = { '5m': { api: '5Min', ms: 3e5, dias: 12 }, '15m': { api: '15Min', ms: 9e5, dias: 35 }, '1H': { api: '1Hour', ms: 36e5, dias: 120 } };
@@ -122,6 +125,8 @@ function gestionar(pos, b) {
     return false;
 }
 let huboCambioCiclo = false;
+// Latido: última vela revisada por casilla y qué dijo la estrategia (para saber si el motor trabaja aunque no opere)
+function apuntar(c, t, que) { (estado.revisiones = estado.revisiones || {})[c.id] = { vela: t, que, a: new Date().toISOString() }; }
 function cerrar(pos, salida, motivo, t) {
     const costeR = (pos.entrada + salida) * COSTE_PB / 10000 / pos.riesgo;
     const R = (salida - pos.entrada) * pos.dir / pos.riesgo - costeR;
@@ -145,19 +150,24 @@ async function revisarCasilla(c, bars) {
     estado.ultimaVela[c.id] = tUlt;
     if (estado.abiertas.some(p => p.casilla === c.id)) return;  // una posición por casilla
     if (!enEntrada(Date.parse(tUlt) + TF[c.tf].ms)) return;
-    if (c.est !== 'p9') {   // P6 / P6M: compras sobre el gráfico normal, con la señal del Kraken
-        const en = ti.enrichBarsWithIndicators(bars);
+    if (c.est !== 'p9') {   // P6 / P6M con la señal del Kraken; ventas = la misma señal sobre el gráfico espejo
+        const K6 = c.lado === 'V' ? 2 * Math.max(...bars.map(b => b.h)) : 0;
+        const m = x => K6 ? K6 - x : x;                       // precio espejo <-> real
+        const serie6 = K6 ? bars.map(b => ({ ...b, o: K6 - b.o, h: K6 - b.l, l: K6 - b.h, c: K6 - b.c })) : bars;
+        const en = ti.enrichBarsWithIndicators(serie6);
         const lo = Math.max(0, i - 400), win = en.slice(lo, i + 1), j = i - lo;
         let sg; try { sg = (evaluateStrategiesForBar(c.s, win, j) || []).find(x => x.stratCode === c.est); } catch (e) { return; }
+        apuntar(c, tUlt, sg ? (sg.action === 'BUY' ? 'señal' : 'sin señal: ' + String(sg.blockedReason || '').slice(0, 90)) : 'sin señal');
         if (!sg || sg.action !== 'BUY') return;
-        const entrada = ult.c, riesgo = entrada - sg.sl;
-        if (!(riesgo > 0) || !(sg.tp > entrada)) return;
-        const pos = { est: c.est, casilla: c.id, s: c.s, tf: c.tf, lado: 'C', dir: 1, salida: c.salida, nivel: c.nivel, abierta: new Date(Date.parse(tUlt) + TF[c.tf].ms).toISOString(),
-            entrada, atr: sg.atr, riesgo, sl: sg.sl, tp: sg.tp, be: sg.breakevenTrigger, mejor: entrada, armada: false, velas: 0, ultVela: tUlt,
+        const mEntrada = serie6[i].c, riesgo = mEntrada - sg.sl;           // en el espejo todo es una compra
+        if (!(riesgo > 0) || !(sg.tp > mEntrada)) return;
+        const dir = K6 ? -1 : 1, entrada = ult.c;
+        const pos = { est: c.est, casilla: c.id, s: c.s, tf: c.tf, lado: c.lado, dir, salida: c.salida, nivel: c.nivel, abierta: new Date(Date.parse(tUlt) + TF[c.tf].ms).toISOString(),
+            entrada, atr: sg.atr, riesgo, sl: m(sg.sl), tp: m(sg.tp), be: m(sg.breakevenTrigger), mejor: entrada, armada: false, velas: 0, ultVela: tUlt,
             score: sg.score, nivelFamilias: '-', motivoP9: (sg.signalReason || '').slice(0, 160) };
         estado.abiertas.push(pos);
         huboCambioCiclo = true;
-        nota(`abre ${c.id} compra a ${entrada} (score ${sg.score}, objetivo ${sg.tp})`);
+        nota(`abre ${c.id} ${dir < 0 ? 'venta' : 'compra'} a ${entrada} (score ${sg.score}, objetivo ${+pos.tp.toFixed(2)})`);
         return;
     }
     // P9 en su lado (ventas = gráfico espejo)
@@ -166,6 +176,7 @@ async function revisarCasilla(c, bars) {
     const en = ti.enrichBarsWithIndicators(serie);
     const lo = Math.max(0, i - 400), win = en.slice(lo, i + 1), j = i - lo;
     let p; try { p = hermanas(c.s, win, j); } catch (e) { return; }
+    apuntar(c, tUlt, p && p.action === 'BUY' ? 'señal' : 'sin señal');
     if (!p || p.action !== 'BUY') return;
     const b = en[i]; const atr = Math.max(ult.c * 0.0005, b.atr || ult.c * 0.01);
     const sp = SALIDAS[c.salida], dir = c.lado === 'V' ? -1 : 1, entrada = ult.c, riesgo = atr * sp.sl;
@@ -181,6 +192,7 @@ let corriendo = false;
 async function ciclo() {
     if (corriendo) return; corriendo = true;
     huboCambioCiclo = false;
+    estado.latido = new Date().toISOString();
     try {
         if (!HEADERS()['APCA-API-KEY-ID']) return;
         const ahora = Date.now();
@@ -227,7 +239,7 @@ function resumen() {
     return { motor: 'Anastasia v1 (fantasma, P9 + P6/P6M)', ahora: new Date().toISOString(), inicio: estado.inicio, turnos: turnos.horarioItalia(), abiertosAhora: turnos.abiertos(),
         totales: { ops: cerradasEquipo.length, ganadas: cerradasEquipo.filter(x => x.R > 0).length, R: +R.toFixed(2), riesgoPorOp: '1 % (2 € en la cuenta de 200 €)', euros: +(R * 2).toFixed(2) },
         historicoRetiradas: { ops: cerradasRetiradas.length, ganadas: cerradasRetiradas.filter(x => x.R > 0).length, R: +Rret.toFixed(2) },
-        gastoVertex: vertex.estadoGasto(),
+        gastoVertex: vertex.estadoGasto(), latido: estado.latido || null, revisiones: estado.revisiones || {},
         casillas: porCasilla, abiertas: estado.abiertas, cerradas: cerradasEquipo.slice(0, 200), cerradasRetiradas: cerradasRetiradas.slice(0, 60), log: estado.log.slice(0, 60), errores: estado.errores };
 }
 
