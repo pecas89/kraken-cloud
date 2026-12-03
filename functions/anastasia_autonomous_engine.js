@@ -78,7 +78,11 @@ const ENGINE_VERSION = 'v2-2026-11-18';
 const LAB_EPOCH = process.env.KRAKEN_LAB_EPOCH || '2026-11-22T23:00:00Z'; // lunes 23-nov 00:00 hora de Roma
 // [CLAUDE v2.7] Estrategias que no abren en los brokers (solo fantasma). Env KRAKEN_REAL_OFF="p4,p10,p7,p11" (1-dic: Pedro quita P7 y P11; 2-dic: P9 y P9T en 5m solo fantasma); vacío = ninguna.
 // [CLAUDE v3.10] También casillas concretas estrategia_marco, p. ej. 'p1_5m' (1-dic: Pedro quita P1 en 5m).
-const realOff = a => { const c = String((a && a.stratCode) || '').toLowerCase(); return REAL_OFF.has(c) || REAL_OFF.has(c + '_' + String((a && a.timeframe) || '').toLowerCase()); };
+// [CLAUDE v3.20] 3-dic (Pedro): en real el Kraken solo deja las que valen la pena; el resto sigue en fantasma. Env KRAKEN_SOLO (vacío = sin filtro).
+const KRAKEN_SOLO = new Set((process.env.KRAKEN_SOLO !== undefined ? process.env.KRAKEN_SOLO : 'p6,p6m,p9,p9t,p5_1h,p3_1h').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
+const realOff = a => { const c = String((a && a.stratCode) || '').toLowerCase(); const k = c + '_' + String((a && a.timeframe) || '').toLowerCase();
+    if (KRAKEN_SOLO.size && !KRAKEN_SOLO.has(c) && !KRAKEN_SOLO.has(k)) return true;
+    return REAL_OFF.has(c) || REAL_OFF.has(k); };
 const REAL_OFF = new Set((process.env.KRAKEN_REAL_OFF !== undefined ? process.env.KRAKEN_REAL_OFF : 'p4,p10,p7,p11,p1_5m,p9_5m,p9t_5m').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
 // [CLAUDE v3.1] Pepperstone ejecuta todas las señales (laboratorio real). KRAKEN_PEP_ALL=off para volver al turno justo único.
 const PEP_ALL_SIGNALS = process.env.KRAKEN_PEP_ALL !== 'off';
@@ -1161,10 +1165,14 @@ async function syncBrokerReality() {
             340: 'T.US (legacy)'
         };
 
+        // [CLAUDE v3.20] 3-dic (Pedro): cerrar UNA VEZ todo lo del Kraken en Pepperstone; la cuenta pasa a Anastasia.
+        if (!engineState.purgaPep3dic) { engineState.purgaPep3dic = new Date().toISOString(); engineState.pendingBrokerPurge = true; }
+        // La purga solo cierra posiciones del Kraken (comentario KRAKEN_…), nunca las de Anastasia.
+        const pepKraken = pepRealPositions.filter(p => String(((p.tradeData || {}).comment) || '').toUpperCase().startsWith('KRAKEN'));
         // 🧹 PURGA AUTORIZADA POR PEDRO (12-NOV)
-        if (engineState.pendingBrokerPurge && pepRealPositions.length > 0) {
+        if (engineState.pendingBrokerPurge && pepKraken.length > 0) {
             let purged = 0, failed = 0;
-            for (const p of pepRealPositions) {
+            for (const p of pepKraken) {
                 try {
                     const vol = (p.tradeData && p.tradeData.volume) || 10;
                     const res = await pepperstoneService.closeOrderViaOpenAPI(p.positionId, vol);
@@ -1178,7 +1186,7 @@ async function syncBrokerReality() {
                 engineState.pendingBrokerPurge = false;
                 await notifyPedro('🧹👑 <b>[LABORATORIO RESETEADO]</b>\nTodas las posiciones reales de cTrader han sido cerradas a mercado.\nEl duelo Alpaca vs Pepperstone empieza limpio: libreta = broker en cero.\nDesde ahora, cada cierre es 100% real. 🇵🇪✨');
             }
-        } else if (engineState.pendingBrokerPurge && pepRealPositions.length === 0 && pepReconOk) {
+        } else if (engineState.pendingBrokerPurge && pepKraken.length === 0 && pepReconOk) {
             engineState.pendingBrokerPurge = false;
             await notifyPedro('🧹👑 <b>[LABORATORIO RESETEADO]</b>\ncTrader ya está en cero. Duelo limpio activado.');
         }
