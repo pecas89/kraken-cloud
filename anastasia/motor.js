@@ -25,23 +25,16 @@ const broker = require('./pepperstone');
 const pep = require('../functions/pepperstone_centinela');
 
 // Equipo v1 (examen sep–nov con costes reales). titular = gana los 3 meses con varias salidas; observacion = 3 meses con una.
-const CASILLAS = [
-    { s: 'NVDA', tf: '1H', lado: 'V', salida: 'STD', nivel: 'titular' },
-    { s: 'GOOGL', tf: '1H', lado: 'V', salida: 'STD', nivel: 'titular' },
-    { s: 'PLTR', tf: '1H', lado: 'V', salida: 'STD', nivel: 'titular' },
-    { s: 'TSM', tf: '15m', lado: 'C', salida: 'STD', nivel: 'observacion' },
-    { s: 'AAPL', tf: '15m', lado: 'C', salida: 'PE', nivel: 'observacion' },
-    { s: 'BABA', tf: '15m', lado: 'V', salida: 'PE', nivel: 'observacion' },
-    // 2-dic (Pedro): P6 y P6M en 5m, las únicas con ventaja en la cancha del Kraken (22-nov a 2-dic). Solo compras,
-    // con su propia salida (la de la señal): stop 1 ATR, objetivo = volver a la media (EMA20/VWAP) o +1,5 ATR,
-    // breakeven a +0,7 ATR; P6 además sale por tiempo a las 12 velas.
-    ...['NVDA', 'TSLA', 'XAUUSD'].flatMap(s => [
-        { est: 'p6', s, tf: '5m', lado: 'C', salida: 'P6X', nivel: 'observacion' },
-        { est: 'p6m', s, tf: '5m', lado: 'C', salida: 'P6M', nivel: 'observacion' },
-        // 3-dic (Pedro): P6/P6M también venden (espejo: "vender la euforia" en un activo que en el fondo baja).
-        { est: 'p6', s, tf: '5m', lado: 'V', salida: 'P6X', nivel: 'observacion' },
-        { est: 'p6m', s, tf: '5m', lado: 'V', salida: 'P6M', nivel: 'observacion' }])
-].map(c => ({ est: 'p9', ...c })).map(c => ({ ...c, id: `${c.est}_${c.tf}_${c.s}_${c.lado}` }));
+// 3-dic (Pedro): análisis real de DOS estrategias en varios activos, simétricas (compra y venta), con sus marcos fijos:
+//   P9 (26 Hermanas) en 15m y 1H, salida STD · P6 y P6M (reversión a la media) en 5m, con su salida propia.
+// Solo cambian los activos. Todo en Pepperstone (gráfico, órdenes y resultados).
+const ACTIVOS = ['NVDA', 'TSLA', 'GOOGL', 'AMZN', 'PLTR', 'TSM', 'AAPL', 'BABA', 'XAUUSD', 'SOLUSD'];
+const CASILLAS = ACTIVOS.flatMap(s => ['C', 'V'].flatMap(lado => [
+    { est: 'p9', s, tf: '15m', lado, salida: 'STD', nivel: 'prueba' },
+    { est: 'p9', s, tf: '1H', lado, salida: 'STD', nivel: 'prueba' },
+    { est: 'p6', s, tf: '5m', lado, salida: 'P6X', nivel: 'prueba' },
+    { est: 'p6m', s, tf: '5m', lado, salida: 'P6M', nivel: 'prueba' }
+])).map(c => ({ ...c, id: `${c.est}_${c.tf}_${c.s}_${c.lado}` }));
 
 const TF = { '5m': { api: '5Min', ms: 3e5, dias: 12 }, '15m': { api: '15Min', ms: 9e5, dias: 35 }, '1H': { api: '1Hour', ms: 36e5, dias: 120 } };
 const SALIDAS = { STD: { sl: 1.5, tp: 3 }, T2: { sl: 1.5, tp: 2 }, PE: { sl: 1, tp: null }, P6X: { sl: 1, tp: null }, P6M: { sl: 1, tp: null } };
@@ -123,6 +116,16 @@ function gestionar(pos, b) {
     return false;
 }
 let huboCambioCiclo = false;
+// Cache por ciclo: la misma serie (activo, marco, lado) se enriquece una sola vez aunque la usen varias casillas
+const memo = new Map();
+function serieEnriquecida(c, bars, lado) {
+    const k = `${c.s}|${c.tf}|${lado}|${bars.length}|${bars[bars.length - 1].t}`;
+    if (memo.has(k)) return memo.get(k);
+    const K = lado === 'V' ? 2 * Math.max(...bars.map(b => b.h)) : 0;
+    const serie = K ? bars.map(b => ({ ...b, o: K - b.o, h: K - b.l, l: K - b.h, c: K - b.c })) : bars;
+    const r = { K, serie, en: ti.enrichBarsWithIndicators(serie) };
+    memo.set(k, r); return r;
+}
 // Latido: última vela revisada por casilla y qué dijo la estrategia (para saber si el motor trabaja aunque no opere)
 function apuntar(c, t, que) { (estado.revisiones = estado.revisiones || {})[c.id] = { vela: t, que, a: new Date().toISOString() }; }
 // Cierre: el motor decide salir y lo ejecuta en Pepperstone. El resultado NO lo calcula el motor:
@@ -161,12 +164,11 @@ async function revisarCasilla(c, bars) {
     if (estado.abiertas.some(p => p.casilla === c.id)) return;  // una posición por casilla
     if (!enEntrada(Date.parse(tUlt) + TF[c.tf].ms)) return;
     if (c.est !== 'p9') {   // P6 / P6M con la señal del Kraken; ventas = la misma señal sobre el gráfico espejo
-        const K6 = c.lado === 'V' ? 2 * Math.max(...bars.map(b => b.h)) : 0;
+        const { K: K6, serie: serie6, en } = serieEnriquecida(c, bars, c.lado);
         const m = x => K6 ? K6 - x : x;                       // precio espejo <-> real
-        const serie6 = K6 ? bars.map(b => ({ ...b, o: K6 - b.o, h: K6 - b.l, l: K6 - b.h, c: K6 - b.c })) : bars;
-        const en = ti.enrichBarsWithIndicators(serie6);
         const lo = Math.max(0, i - 400), win = en.slice(lo, i + 1), j = i - lo;
-        let sg; try { sg = (evaluateStrategiesForBar(c.s, win, j) || []).find(x => x.stratCode === c.est); } catch (e) { return; }
+        // P6 en el Kraken solo se habilitó para NVDA/TSLA/oro: aquí la misma lógica se aplica a todos los activos (alias de activo habilitado)
+        let sg; try { sg = (evaluateStrategiesForBar(c.s === 'XAUUSD' ? 'XAUUSD' : 'NVDA', win, j) || []).find(x => x.stratCode === c.est); } catch (e) { return; }
         apuntar(c, tUlt, sg ? (sg.action === 'BUY' ? 'señal' : 'sin señal: ' + String(sg.blockedReason || '').slice(0, 90)) : 'sin señal');
         if (!sg || sg.action !== 'BUY') return;
         const mEntrada = serie6[i].c, riesgo = mEntrada - sg.sl;           // en el espejo todo es una compra
@@ -177,15 +179,13 @@ async function revisarCasilla(c, bars) {
             score: sg.score, nivelFamilias: '-', motivoP9: (sg.signalReason || '').slice(0, 160) };
         estado.abiertas.push(pos);
         huboCambioCiclo = true;
-        nota(`abre ${c.id} ${dir < 0 ? 'venta' : 'compra'} a ${entrada} (score ${sg.score}, objetivo ${+pos.tp.toFixed(2)})`);
+        nota(`señal ${c.id} ${dir < 0 ? 'venta' : 'compra'} a ${entrada} (score ${sg.score}, objetivo ${+pos.tp.toFixed(2)})`);
         if (!(await broker.abrir(pos, estado, nota))) { estado.abiertas = estado.abiertas.filter(x => x !== pos); return; }
         pos.slInicial = pos.sl;
         return;
     }
     // P9 en su lado (ventas = gráfico espejo)
-    const K = c.lado === 'V' ? 2 * Math.max(...bars.map(b => b.h)) : 0;
-    const serie = K ? bars.map(b => ({ ...b, o: K - b.o, h: K - b.l, l: K - b.h, c: K - b.c })) : bars;
-    const en = ti.enrichBarsWithIndicators(serie);
+    const { en } = serieEnriquecida(c, bars, c.lado);
     const lo = Math.max(0, i - 400), win = en.slice(lo, i + 1), j = i - lo;
     let p; try { p = hermanas(c.s, win, j); } catch (e) { return; }
     apuntar(c, tUlt, p && p.action === 'BUY' ? 'señal' : 'sin señal');
@@ -197,7 +197,7 @@ async function revisarCasilla(c, bars) {
         score: p.score, nivelFamilias: p.nivel, motivoP9: (p.reason || '').slice(0, 160) };
     estado.abiertas.push(pos);
     huboCambioCiclo = true;
-    nota(`abre ${c.id} ${c.lado === 'V' ? 'venta' : 'compra'} a ${entrada} (score ${p.score}, ${p.nivel}/6 familias)`);
+    nota(`señal ${c.id} ${c.lado === 'V' ? 'venta' : 'compra'} a ${entrada} (score ${p.score}, ${p.nivel}/6 familias)`);
     if (!(await broker.abrir(pos, estado, nota))) { estado.abiertas = estado.abiertas.filter(x => x !== pos); return; }
     pos.slInicial = pos.sl;
 }
@@ -206,6 +206,7 @@ let corriendo = false;
 async function ciclo() {
     if (corriendo) return; corriendo = true;
     huboCambioCiclo = false;
+    memo.clear();
     estado.latido = new Date().toISOString();
     try {
         const ahora = Date.now();
