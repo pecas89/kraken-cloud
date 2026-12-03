@@ -695,6 +695,10 @@ async function executeAutonomousOpen(ticker, price, analysis, opts = {}) { // [C
     const pepGoldOff = ticker === 'XAUUSD' && process.env.KRAKEN_PEP_GOLD === 'off';
     const pepGoldOpen = engineState.openPositions.filter(p => p.symbol === 'XAUUSD' && (p.broker || '').includes('Pepperstone')).length;
     const pepGoldFull = ticker === 'XAUUSD' && pepGoldOpen >= (parseInt(process.env.KRAKEN_PEP_GOLD_MAX || '4', 10));
+    // [CLAUDE v3.20] 3-dic (Pedro): la cuenta de Pepperstone pasa a Anastasia. El Kraken ya no abre en Pepperstone
+    // (sigue gestionando lo que tenga abierto hasta que cierre). Volver a abrir con KRAKEN_PEP_ENTRADAS=on.
+    const pepEntradasOff = process.env.KRAKEN_PEP_ENTRADAS !== 'on';
+    if (pepEntradasOff) { /* solo Alpaca */ } else {
     const gatePep = (pepGoldOff || pepGoldFull) ? { ok: true, skip: true }
         : riskGate.check(engineState, { brokerKey: 'pepperstone', symbol: ticker, qty: config.pepperstoneQty, price: liveRefPrice, sl: analysis.sl, equity: pepEquity });
     if (!gatePep.skip) riskGate.record(engineState, { ok: gatePep.ok, broker: 'Pepperstone', symbol: ticker, stratCode: analysis.stratCode, timeframe: analysis.timeframe, reason: gatePep.reason || null });
@@ -771,6 +775,7 @@ async function executeAutonomousOpen(ticker, price, analysis, opts = {}) { // [C
     } catch(err) {
         console.error(`❌ [PEPPERSTONE ERROR] No se pudo enviar orden en ${ticker} (${config.pepperstoneSymbol}):`, err.message);
     }
+    } // fin pepEntradasOff
 
     if (executedOrders.length > 0) {
         saveState();
@@ -925,6 +930,8 @@ function adoptUnmanagedBrokerPositions(alpPositions, pepRealPositions) {
         const td = p.tradeData || {};
         const ticker = SYMBOL_ID_MAP[td.symbolId];
         if (!ticker || !ASSETS_CONFIG[ticker]) return; // Respeta T.US (legacy) u otros externos
+        // [CLAUDE v3.20] Solo adopta posiciones que abrió el Kraken (comentario KRAKEN_…). Las de Anastasia u otras no se tocan.
+        if (!String(td.comment || '').toUpperCase().startsWith('KRAKEN')) return;
         const pid = p.positionId;
         const alreadyTracked = engineState.openPositions.some(op =>
             String(op.positionId || op.id) === String(pid)
