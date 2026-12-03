@@ -492,6 +492,30 @@ function openApiRead(payloadType, payload, timeoutMs = 20000) {
         setTimeout(() => finish({ error: 'timeout' }), timeoutMs);
     });
 }
+// Cuentas que la autorización actual (access token) puede usar. Solo lectura: no muestra el token.
+function listAccountsViaOpenAPI(timeoutMs = 20000) {
+    return new Promise((resolve) => {
+        let isDone = false, ws = null;
+        const finish = (r) => { if (isDone) return; isDone = true; if (ws) { try { ws.onerror = null; ws.onclose = null; ws.onmessage = null; if (ws.readyState === 1 || ws.readyState === 0) ws.close(); } catch (e) { } } resolve(r); };
+        try { ws = new WebSocket('wss://demo.ctraderapi.com:5036'); } catch (e) { return resolve({ error: e.message }); }
+        ws.onopen = () => { try { ws.send(JSON.stringify({ clientMsgId: 'auth_app', payloadType: 2100, payload: { clientId: PEPPERSTONE_CONFIG.clientId, clientSecret: PEPPERSTONE_CONFIG.clientSecret } })); } catch (e) { finish({ error: e.message }); } };
+        ws.onmessage = (event) => {
+            if (isDone) return;
+            try {
+                const res = JSON.parse(event.data);
+                if (res.clientMsgId === 'auth_app') ws.send(JSON.stringify({ clientMsgId: 'cuentas', payloadType: 2149, payload: { accessToken: PEPPERSTONE_CONFIG.accessToken } }));
+                else if (res.clientMsgId === 'cuentas') {
+                    if (res.payload && res.payload.errorCode) return finish({ error: res.payload.errorCode, description: res.payload.description });
+                    const p = res.payload || {};
+                    finish({ permiso: p.permissionScope || null, cuentas: (p.ctidTraderAccount || []).map(a => ({ ctidTraderAccountId: a.ctidTraderAccountId, login: a.traderLogin, real: !!a.isLive, broker: a.brokerTitleShort || null })) });
+                }
+            } catch (e) { finish({ error: e.message }); }
+        };
+        ws.onerror = (err) => finish({ error: err ? err.message : 'WS Error' });
+        ws.onclose = () => finish({ error: 'WS closed' });
+        setTimeout(() => finish({ error: 'timeout' }), timeoutMs);
+    });
+}
 // Lista de símbolos de la cuenta (id, nombre, descripción)
 async function getSymbolsViaOpenAPI() {
     const r = await openApiRead(2114, { includeArchivedSymbols: false }, 30000);
@@ -514,6 +538,7 @@ async function getTrendbarsViaOpenAPI(symbolId, tf, fromMs, toMs, count) {
 
 module.exports = {
     getSymbolsViaOpenAPI,
+    listAccountsViaOpenAPI,
     getTrendbarsViaOpenAPI,
     getDealListViaOpenAPI,
     syncOpenPositions,

@@ -138,6 +138,11 @@ const server = http.createServer(async (req, res) => {
         catch (e) { res.writeHead(500, { 'Content-Type': 'text/plain' }); return res.end('panel no disponible: ' + e.message); }
     }
 
+    if (url === '/pep/cuentas') {   // solo lectura: qué cuentas de Pepperstone puede usar la autorización actual
+        try { const r = await require('./pepperstone_centinela').listAccountsViaOpenAPI(); res.writeHead(r.error ? 502 : 200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }); return res.end(JSON.stringify(r)); }
+        catch (e) { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: e.message })); }
+    }
+
     if (url === '/anastasia/estado') {
         try { const m = require('../anastasia/motor'); return sendJsonGzip(200, m.resumen()); }
         catch (e) { return sendJsonGzip(500, { error: e.message }); }
