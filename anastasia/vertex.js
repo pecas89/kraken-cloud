@@ -179,39 +179,17 @@ async function pregunta({ sistema, usuario, historial = [], tipo = 'rapido', jso
         contents,
         generationConfig: {
             temperature: temperatura,
-            maxOutputTokens: maxTokens,
+            maxOutputTokens: Math.max(maxTokens || 0, tipo === 'profundo' ? 8192 : 4096),
             ...(json ? { responseMimeType: 'application/json' } : {})
         }
     };
 
     let ultimo = null;
+    const p = proyecto();
     const studioKey = process.env.GEMINI_AI_STUDIO_KEY || process.env.GEMINI_API_KEY || '';
 
-    // 1. Intentar API oficial de Gemini (AI Studio / Gemini API Key) si no se fuerza Vertex primero
-    if (studioKey && process.env.PREFERIR_VERTEX !== '1') {
-        for (const modelo of MODELOS_STUDIO[tipo] || MODELOS_STUDIO.rapido) {
-            try {
-                const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo.trim()}:generateContent?key=${studioKey}`;
-                const r = await fetch(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body)
-                });
-                const j = await r.json().catch(() => ({}));
-                if (r.ok && j.candidates && j.candidates.length) {
-                    return extraerRespuesta(j, tipo, json, modelo.trim());
-                }
-                ultimo = `${modelo}: ${r.status} ${(j.error && j.error.message) || ''}`.slice(0, 260);
-                if (r.status === 401 || r.status === 402 || r.status === 403) break;
-            } catch (e) {
-                ultimo = e.message;
-            }
-        }
-    }
-
-    // 2. Respaldo en Vertex AI (cuenta de servicio Firebase o identidad nativa de la VM Compute Engine)
-    const p = proyecto();
-    if (p) {
+    // 1. Intentar primero Vertex AI (créditos de Google Cloud via cuenta de servicio Firebase o identidad GCE)
+    if (p && process.env.PREFERIR_STUDIO !== '1') {
         const host = REGION === 'global' ? 'aiplatform.googleapis.com' : `${REGION}-aiplatform.googleapis.com`;
         const proveedoresToken = [
             ['vertex', () => getToken()],
@@ -243,6 +221,28 @@ async function pregunta({ sistema, usuario, historial = [], tipo = 'rapido', jso
                 }
             }
             if (!permisoDenegado) break;
+        }
+    }
+
+    // 2. Respaldo automático en API de AI Studio (GEMINI_AI_STUDIO_KEY / GEMINI_API_KEY) si Vertex falla o PREFERIR_STUDIO=1
+    if (studioKey) {
+        for (const modelo of MODELOS_STUDIO[tipo] || MODELOS_STUDIO.rapido) {
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo.trim()}:generateContent?key=${studioKey}`;
+                const r = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const j = await r.json().catch(() => ({}));
+                if (r.ok && j.candidates && j.candidates.length) {
+                    return extraerRespuesta(j, tipo, json, modelo.trim());
+                }
+                ultimo = `${modelo}: ${r.status} ${(j.error && j.error.message) || ''}`.slice(0, 260);
+                if (r.status === 401 || r.status === 402 || r.status === 403) break;
+            } catch (e) {
+                ultimo = e.message;
+            }
         }
     }
 

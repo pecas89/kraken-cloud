@@ -35,7 +35,7 @@ function anotar(x) {
 
 async function veto(senal, contexto) {
     const usuario = `SEÑAL DEL MOTOR:\n${JSON.stringify(senal)}\n\nCONTEXTO:\n${JSON.stringify(contexto).slice(0, 12000)}\n\nDecide. Devuelve JSON: {"aprobar": true|false, "confianza": "baja"|"media"|"alta", "motivo": "una frase"}`;
-    const r = await vertex.pregunta({ sistema: SISTEMA_JSON, usuario, tipo: 'rapido', json: true, maxTokens: 300 });
+    const r = await vertex.pregunta({ sistema: SISTEMA_JSON, usuario, tipo: 'rapido', json: true, maxTokens: 1500 });
     const d = r.ok && r.datos ? r.datos : null;
     const out = {
         aprobar: d ? d.aprobar !== false : true,
@@ -50,7 +50,7 @@ async function veto(senal, contexto) {
 
 async function semaforo(contexto) {
     const usuario = `CONTEXTO DE LA HORA:\n${JSON.stringify(contexto).slice(0, 16000)}\n\nDecide qué pausar durante la próxima hora (solo frenar, nunca encender). Devuelve JSON:\n{"pausar": [{"activo": "...", "casilla": "... o *", "motivo": "...", "hasta": "HH:MM"}], "riesgo": "normal"|"reducido", "resumen": "2 frases"}`;
-    const r = await vertex.pregunta({ sistema: SISTEMA_JSON, usuario, tipo: 'rapido', json: true, maxTokens: 600 });
+    const r = await vertex.pregunta({ sistema: SISTEMA_JSON, usuario, tipo: 'rapido', json: true, maxTokens: 2000 });
     const d = r.ok && r.datos ? r.datos : { pausar: [], riesgo: 'normal', resumen: r.ok ? 'sin cambios' : 'sin respuesta de IA' };
     anotar({ tipo: 'semaforo', ...d, usd: r.usd || 0 });
     return d;
@@ -58,7 +58,7 @@ async function semaforo(contexto) {
 
 async function informe(contexto, titulo = 'Parte del día') {
     const usuario = `${titulo}. Con estos datos reales de Pepperstone, escribe para Pedro un parte breve (máx. 12 líneas): qué operó, cuánto ganó o perdió en euros y R del bróker, y qué vigilar en el próximo turno. Datos:\n${JSON.stringify(contexto).slice(0, 20000)}\nDevuelve JSON: {"texto": "..."}`;
-    const r = await vertex.pregunta({ sistema: SISTEMA_JSON, usuario, tipo: 'rapido', json: true, maxTokens: 900 });
+    const r = await vertex.pregunta({ sistema: SISTEMA_JSON, usuario, tipo: 'rapido', json: true, maxTokens: 2500 });
     const texto = r.ok && r.datos && r.datos.texto ? r.datos.texto : (r.ok ? r.texto : 'Anastasia no pudo escribir el parte: ' + r.error);
     anotar({ tipo: 'informe', titulo, texto, usd: r.usd || 0 });
     return texto;
@@ -66,7 +66,7 @@ async function informe(contexto, titulo = 'Parte del día') {
 
 async function mineria(operaciones) {
     const usuario = `Operaciones cerradas confirmadas por Pepperstone:\n${JSON.stringify(operaciones).slice(0, 120000)}\n\nBusca patrones que separen ganadoras de perdedoras (estrategia, marco, activo, turno, compra vs venta). No propongas cambios sin al menos 15 operaciones de muestra.\nDevuelve JSON: {"hallazgos": ["..."], "propuestas": [{"cambio": "...", "evidencia": "...", "riesgo": "..."}]}`;
-    const r = await vertex.pregunta({ sistema: SISTEMA_JSON, usuario, tipo: 'profundo', json: true, maxTokens: 2000 });
+    const r = await vertex.pregunta({ sistema: SISTEMA_JSON, usuario, tipo: 'profundo', json: true, maxTokens: 8192 });
     anotar({ tipo: 'mineria', ok: r.ok, usd: r.usd || 0 });
     return r.ok ? r.datos : { error: r.error };
 }
@@ -119,7 +119,7 @@ async function conversar(mensajeUsuario, st = {}) {
         historial: st.chatHistorial || [],
         tipo: 'rapido',
         json: false,
-        maxTokens: 1100,
+        maxTokens: 4096,
         temperatura: 0.35
     });
     anotar({ tipo: 'chat', ok: r.ok, modelo: r.modelo || null, usd: r.usd || 0 });
