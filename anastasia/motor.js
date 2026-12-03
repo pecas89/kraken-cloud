@@ -22,6 +22,7 @@ const store = require('../functions/firestore_store');
 const turnos = require('./turnos');
 const vertex = require('./vertex');
 const broker = require('./pepperstone');
+const pep = require('../functions/pepperstone_centinela');
 
 // Equipo v1 (examen sep–nov con costes reales). titular = gana los 3 meses con varias salidas; observacion = 3 meses con una.
 const CASILLAS = [
@@ -31,11 +32,10 @@ const CASILLAS = [
     { s: 'TSM', tf: '15m', lado: 'C', salida: 'STD', nivel: 'observacion' },
     { s: 'AAPL', tf: '15m', lado: 'C', salida: 'PE', nivel: 'observacion' },
     { s: 'BABA', tf: '15m', lado: 'V', salida: 'PE', nivel: 'observacion' },
-    { s: 'TM', tf: '15m', lado: 'V', salida: 'PE', nivel: 'observacion' },
     // 2-dic (Pedro): P6 y P6M en 5m, las únicas con ventaja en la cancha del Kraken (22-nov a 2-dic). Solo compras,
     // con su propia salida (la de la señal): stop 1 ATR, objetivo = volver a la media (EMA20/VWAP) o +1,5 ATR,
     // breakeven a +0,7 ATR; P6 además sale por tiempo a las 12 velas.
-    ...['NVDA', 'TSLA', 'GLD'].flatMap(s => [
+    ...['NVDA', 'TSLA', 'XAUUSD'].flatMap(s => [
         { est: 'p6', s, tf: '5m', lado: 'C', salida: 'P6X', nivel: 'observacion' },
         { est: 'p6m', s, tf: '5m', lado: 'C', salida: 'P6M', nivel: 'observacion' },
         // 3-dic (Pedro): P6/P6M también venden (espejo: "vender la euforia" en un activo que en el fondo baja).
@@ -89,17 +89,14 @@ function get(url) {
             .setTimeout(15000, function () { this.destroy(new Error('timeout 15 s')); });
     });
 }
+// 3-dic (Pedro): TODO sale de Pepperstone. Las velas son las del gráfico de Pepperstone (cTrader), no de Alpaca.
 async function velas(sym, tf) {
-    const start = new Date(Date.now() - TF[tf].dias * 864e5).toISOString();
-    let out = [], token = null;
-    for (let p = 0; p < 10; p++) {
-        const r = await get(`https://data.alpaca.markets/v2/stocks/${sym}/bars?timeframe=${TF[tf].api}&limit=10000&start=${start}&feed=iex&adjustment=raw` + (token ? '&page_token=' + encodeURIComponent(token) : ''));
-        if (r.status !== 200) throw new Error(`${sym} ${tf} HTTP ${r.status}`);
-        out = out.concat((r.data.bars || []).map(b => ({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v })));
-        token = r.data.next_page_token; if (!token) break;
-    }
+    const id = broker.SIMBOLOS[sym] && broker.SIMBOLOS[sym].id;
+    if (!id) throw new Error(`${sym} no está en Pepperstone`);
+    const r = await pep.getTrendbarsViaOpenAPI(id, tf, Date.now() - TF[tf].dias * 864e5, Date.now());
+    if (!r || r.error || !r.bars) throw new Error(`velas Pepperstone ${sym} ${tf}: ${(r && (r.error || r.description)) || 'sin respuesta'}`);
     // solo velas cerradas
-    return out.filter(b => Date.parse(b.t) + TF[tf].ms <= Date.now());
+    return r.bars.filter(b => Date.parse(b.t) + TF[tf].ms <= Date.now());
 }
 
 // gestiona una posición abierta con una vela real (precios reales); lado +1 compra, -1 venta
@@ -128,16 +125,27 @@ function gestionar(pos, b) {
 let huboCambioCiclo = false;
 // Latido: última vela revisada por casilla y qué dijo la estrategia (para saber si el motor trabaja aunque no opere)
 function apuntar(c, t, que) { (estado.revisiones = estado.revisiones || {})[c.id] = { vela: t, que, a: new Date().toISOString() }; }
-function cerrar(pos, salida, motivo, t) {
-    const costeR = (pos.entrada + salida) * COSTE_PB / 10000 / pos.riesgo;
-    const R = (salida - pos.entrada) * pos.dir / pos.riesgo - costeR;
+// Cierre: el motor decide salir y lo ejecuta en Pepperstone. El resultado NO lo calcula el motor:
+// queda "pendiente" hasta leerlo del historial de Pepperstone (conciliar()).
+function cerrar(pos, salida, motivo, t, yaCerradaEnBroker = false) {
     estado.abiertas = estado.abiertas.filter(x => x !== pos);
-    estado.cerradas.unshift({ ...pos, salidaPrecio: +salida.toFixed(4), motivo, cerrada: new Date(Date.parse(t) + TF[pos.tf].ms).toISOString(), R: +R.toFixed(2) });
+    estado.cerradas.unshift({ ...pos, motivo, cerrada: new Date(t ? Date.parse(t) + TF[pos.tf].ms : Date.now()).toISOString(), R: null, euros: null, confirmada: false });
     if (estado.cerradas.length > 2000) estado.cerradas.length = 2000;
     huboCambioCiclo = true;
-    nota(`cierra ${pos.casilla} ${motivo} ${R >= 0 ? '+' : ''}${R.toFixed(2)}R`);
-    if (pos.real && pos.real.positionId) { const reg = estado.cerradas[0]; broker.cerrar(pos, reg, nota).then(() => guardar(true)).catch(() => { }); }
+    nota(`cierra ${pos.casilla} (${motivo}); resultado pendiente de Pepperstone`);
+    if (!yaCerradaEnBroker) broker.cerrar(pos, nota).then(() => guardar(true)).catch(() => { });
     return true;
+}
+
+// Lee de Pepperstone el resultado real de cada cierre pendiente
+async function conciliar() {
+    for (const x of estado.cerradas.filter(x => !x.confirmada && x.real && x.real.positionId).slice(0, 10)) {
+        let r = null; try { r = await broker.resultado(x); } catch (e) { }
+        if (!r) { if (Date.now() - Date.parse(x.cerrada) > 6 * 3600e3) { x.confirmada = true; x.sinDato = true; nota(`sin resultado de Pepperstone para ${x.casilla} tras 6 h`); } continue; }
+        Object.assign(x, { entrada: r.entrada, salidaPrecio: r.salida, R: r.R, euros: r.euros, cerradaBroker: r.cerradaBroker, dealId: r.dealId, confirmada: true });
+        huboCambioCiclo = true;
+        nota(`pepperstone confirma ${x.casilla}: ${r.R >= 0 ? '+' : ''}${r.R}R (${r.euros >= 0 ? '+' : ''}${r.euros} €)`);
+    }
 }
 
 async function revisarCasilla(c, bars) {
@@ -170,7 +178,8 @@ async function revisarCasilla(c, bars) {
         estado.abiertas.push(pos);
         huboCambioCiclo = true;
         nota(`abre ${c.id} ${dir < 0 ? 'venta' : 'compra'} a ${entrada} (score ${sg.score}, objetivo ${+pos.tp.toFixed(2)})`);
-        await broker.abrir(pos, estado, nota);
+        if (!(await broker.abrir(pos, estado, nota))) { estado.abiertas = estado.abiertas.filter(x => x !== pos); return; }
+        pos.slInicial = pos.sl;
         return;
     }
     // P9 en su lado (ventas = gráfico espejo)
@@ -189,7 +198,8 @@ async function revisarCasilla(c, bars) {
     estado.abiertas.push(pos);
     huboCambioCiclo = true;
     nota(`abre ${c.id} ${c.lado === 'V' ? 'venta' : 'compra'} a ${entrada} (score ${p.score}, ${p.nivel}/6 familias)`);
-    await broker.abrir(pos, estado, nota);
+    if (!(await broker.abrir(pos, estado, nota))) { estado.abiertas = estado.abiertas.filter(x => x !== pos); return; }
+    pos.slInicial = pos.sl;
 }
 
 let corriendo = false;
@@ -198,10 +208,11 @@ async function ciclo() {
     huboCambioCiclo = false;
     estado.latido = new Date().toISOString();
     try {
-        if (!HEADERS()['APCA-API-KEY-ID']) return;
         const ahora = Date.now();
-        if (!enSesion(ahora) && !enSesion(ahora - 15 * 60000) && !estado.abiertas.length) return;      // fuera de la sesión de EE. UU. (salvo posiciones abiertas)
+        if (!enSesion(ahora) && !enSesion(ahora - 15 * 60000) && !estado.abiertas.length) { if (estado.cerradas.some(x => !x.confirmada)) { await conciliar().catch(() => { }); guardar(huboCambioCiclo); } return; }      // fuera de la sesión de EE. UU. (salvo posiciones abiertas)
         await refrescarRelojUS().catch(() => { });
+        // Posiciones que Pepperstone cerró por su cuenta (su stop/objetivo)
+        try { for (const p of await broker.cerradasPorBroker(estado)) cerrar(p, null, 'cerrada por Pepperstone (stop/objetivo del bróker)', null, true); } catch (e) { }
         const pares = {};
         CASILLAS.forEach(c => (pares[c.s + '|' + c.tf] = pares[c.s + '|' + c.tf] || []).push(c));
         const idsActivas = new Set(CASILLAS.map(c => c.id));
@@ -225,6 +236,7 @@ async function ciclo() {
                 for (const c of cs) await revisarCasilla(c, bars);
             } catch (e) { estado.errores++; nota(`error ${k}: ${e.message}`); }
         }
+        await conciliar().catch(() => { });
         guardar(huboCambioCiclo);
     } finally { corriendo = false; }
 }
@@ -243,7 +255,7 @@ function historialKraken() {
             abierta: x.openedAt, cerrada: x.closedAt, motivo: x.closeReason }));
         const g = {};
         ops.forEach(o => { const k = `${o.est} ${o.tf} ${o.s} ${o.lado}`; const a = g[k] = g[k] || { grupo: k, ops: 0, ganadas: 0, R: 0 }; a.ops++; a.R += o.R; if (o.R > 0) a.ganadas++; });
-        histCache = { nota: 'Kraken en Pepperstone (22-nov → 3-dic), sin Custodia ni sucias. Aparte de los resultados de Anastasia.',
+        histCache = { nota: 'Kraken en Pepperstone (22-nov → 3-dic), sin Custodia ni sucias. R calculada por el Kraken: SIN VERIFICAR con el bróker. Nunca se suma a Anastasia.',
             grupos: Object.values(g).map(a => ({ ...a, R: +a.R.toFixed(2) })).sort((a, b) => b.R - a.R), ops: ops.sort((a, b) => (b.cerrada || '').localeCompare(a.cerrada || '')).slice(0, 150) };
         histAt = Date.now();
     } catch (e) { histCache = { error: e.message, grupos: [], ops: [] }; }
@@ -258,12 +270,11 @@ function tarjetas() {
     CASILLAS.forEach(c => { const k = c.est + '|' + c.tf; (g[k] = g[k] || []).push(c); });
     return Object.entries(g).map(([k, cs]) => {
         const [est, tf] = k.split('|'); const ids = new Set(cs.map(c => c.id));
-        const cer = estado.cerradas.filter(x => ids.has(x.casilla)), reales = cer.filter(x => x.real && x.real.positionId);
-        return { estrategia: est.toUpperCase(), marco: tf, broker: 'Pepperstone demo 4285238 (+ fantasma)', horario: 'sesión de Nueva York 15:30–22:00 (Roma); todo se cierra al cierre',
-            casillas: cs.map(c => ({ id: c.id, activo: c.s, lado: c.lado === 'V' ? 'venta' : 'compra', salida: c.salida, nivel: c.nivel })),
+        const cer = estado.cerradas.filter(x => ids.has(x.casilla) && x.confirmada && !x.sinDato);
+        return { estrategia: est.toUpperCase(), marco: tf, broker: 'Pepperstone demo 4285238 · gráfico y resultados de Pepperstone', horario: 'sesión de Nueva York 15:30–22:00 (Roma); todo se cierra al cierre',
+            casillas: cs.map(c => ({ id: c.id, activo: (broker.SIMBOLOS[c.s] || {}).nombre || c.s, lado: c.lado === 'V' ? 'venta' : 'compra', salida: c.salida, nivel: c.nivel })),
             salidas: [...new Set(cs.map(c => c.salida))].map(x => x + ': ' + (TXT_SALIDA[x] || '')),
-            fantasma: { ops: cer.length, ganadas: cer.filter(x => x.R > 0).length, R: +cer.reduce((a, x) => a + x.R, 0).toFixed(2) },
-            pepperstone: { ops: reales.length },
+            pepperstone: { ops: cer.length, ganadas: cer.filter(x => x.R > 0).length, R: +cer.reduce((a, x) => a + x.R, 0).toFixed(2), euros: +cer.reduce((a, x) => a + (x.euros || 0), 0).toFixed(2) },
             abiertas: estado.abiertas.filter(p => ids.has(p.casilla)).length };
     });
 }
@@ -271,16 +282,17 @@ function tarjetas() {
 function resumen() {
     const idsActivas = new Set(CASILLAS.map(c => c.id));
     const porCasilla = CASILLAS.map(c => {
-        const cs = estado.cerradas.filter(x => x.casilla === c.id);
+        const cs = estado.cerradas.filter(x => x.casilla === c.id && x.confirmada && !x.sinDato);
         const R = cs.reduce((a, x) => a + x.R, 0);
         return { ...c, ops: cs.length, ganadas: cs.filter(x => x.R > 0).length, R: +R.toFixed(2), abierta: estado.abiertas.find(x => x.casilla === c.id) || null };
     });
     const cerradasEquipo = estado.cerradas.filter(x => idsActivas.has(x.casilla));
     const cerradasRetiradas = estado.cerradas.filter(x => !idsActivas.has(x.casilla));
-    const R = cerradasEquipo.reduce((a, x) => a + x.R, 0);
+    const conf = cerradasEquipo.filter(x => x.confirmada && !x.sinDato);
+    const R = conf.reduce((a, x) => a + x.R, 0), eur = conf.reduce((a, x) => a + (x.euros || 0), 0);
     const Rret = cerradasRetiradas.reduce((a, x) => a + x.R, 0);
-    return { motor: 'Anastasia v1 (P9 + P6/P6M · fantasma + Pepperstone demo)', ahora: new Date().toISOString(), inicio: estado.inicio, turnos: turnos.horarioItalia(), abiertosAhora: turnos.abiertos(),
-        totales: { ops: cerradasEquipo.length, ganadas: cerradasEquipo.filter(x => x.R > 0).length, R: +R.toFixed(2), riesgoPorOp: '1 % (2 € en la cuenta de 200 €)', euros: +(R * 2).toFixed(2) },
+    return { motor: 'Anastasia v1 (P9 + P6/P6M · solo Pepperstone: gráfico, órdenes y resultados)', ahora: new Date().toISOString(), inicio: estado.inicio, turnos: turnos.horarioItalia(), abiertosAhora: turnos.abiertos(),
+        totales: { ops: conf.length, ganadas: conf.filter(x => x.R > 0).length, R: +R.toFixed(2), eurosPepperstone: +eur.toFixed(2), pendientes: cerradasEquipo.filter(x => !x.confirmada).length, fuente: 'historial de operaciones de Pepperstone (demo 4285238)' }, archivoFantasma: estado.archivoFantasma || null,
         historicoRetiradas: { ops: cerradasRetiradas.length, ganadas: cerradasRetiradas.filter(x => x.R > 0).length, R: +Rret.toFixed(2) },
         gastoVertex: vertex.estadoGasto(), latido: estado.latido || null, revisiones: estado.revisiones || {}, tarjetas: tarjetas(), historialKraken: historialKraken(),
         casillas: porCasilla, abiertas: estado.abiertas, cerradas: cerradasEquipo.slice(0, 200), cerradasRetiradas: cerradasRetiradas.slice(0, 60), log: estado.log.slice(0, 60), errores: estado.errores };
@@ -299,10 +311,20 @@ async function start() {
             guardar(true);
         }
     } catch (e) { }
+    // 3-dic (Pedro): desde ahora solo cuenta lo real. Lo fantasma de antes se archiva (solo el recuento) y se borra del libro.
+    if (!estado.soloReal) {
+        const fa = estado.abiertas.filter(p => !(p.real && p.real.positionId)), fc = estado.cerradas.filter(x => !(x.real && x.real.positionId));
+        estado.archivoFantasma = { hasta: new Date().toISOString(), cerradas: fc.length, R: +fc.reduce((a, x) => a + (+x.R || 0), 0).toFixed(2), abiertasDescartadas: fa.length };
+        estado.abiertas = estado.abiertas.filter(p => p.real && p.real.positionId);
+        estado.cerradas = estado.cerradas.filter(x => x.real && x.real.positionId);
+        estado.soloReal = new Date().toISOString(); estado.inicio = estado.soloReal;
+        nota(`solo real: se archivan ${fc.length} cerradas y ${fa.length} abiertas fantasma; desde ahora todo sale de Pepperstone`);
+        guardar(true);
+    }
     setTimeout(ciclo, 20000);
     setInterval(ciclo, 60000);
     const nP9 = CASILLAS.filter(c => c.est === 'p9').length, nP6 = CASILLAS.length - nP9;
     console.log(`🟣 [ANASTASIA] Motor fantasma v1 en marcha: ${CASILLAS.length} casillas (${nP9} P9 + ${nP6} P6/P6M).`);
 }
 
-module.exports = { start, resumen, CASILLAS, _test: { revisarCasilla, gestionar, estado: () => estado } };
+module.exports = { start, resumen, CASILLAS, _test: { revisarCasilla, gestionar, conciliar, cerrar, estado: () => estado } };

@@ -41,12 +41,12 @@
   <header class="row">
     <div>
       <h1>Anastasia · Laboratorio 24 h</h1>
-      <div class="mut">Motor fantasma v1 · P9 + P6/P6M en las casillas aprobadas · sin dinero real · <span id="act">cargando…</span> · <a href="index.html" style="color:#8ab4f8;text-decoration:none">← Panel Kraken</a></div>
+      <div class="mut">Solo Pepperstone (demo 4285238): gráfico, órdenes y resultados del bróker · <span id="act">cargando…</span> · <a href="index.html" style="color:#8ab4f8;text-decoration:none">← Panel Kraken</a></div>
     </div>
     <div class="row" style="gap:8px">
       <span class="pill" id="motor-pill" style="background:#10261f;color:var(--up);border-color:#1d4a3c">● Conectando…</span>
       <span class="pill" id="vertex-pill" style="background:#0c1626;color:#9fb0c6;border-color:var(--line)">IA: 0,00 $</span>
-      <span class="pill" style="background:#1d1a10;color:#ffcf70;border-color:#4a3d1d">Fantasma</span>
+      <span class="pill" style="background:#10261f;color:var(--up);border-color:#1d4a3c">Real · Pepperstone demo</span>
     </div>
   </header>
 
@@ -75,7 +75,7 @@
   </section>
 
   <section class="card" aria-label="Abiertas">
-    <h2>Posiciones abiertas (fantasma)</h2>
+    <h2>Posiciones abiertas en Pepperstone</h2>
     <div class="tbl"><table><thead><tr><th>Casilla</th><th>Lado</th><th>Entrada</th><th>Stop</th><th>Objetivo</th><th>Salida</th><th>Score · familias</th><th>Abierta (Italia)</th></tr></thead><tbody id="abiertas"></tbody></table></div>
   </section>
 
@@ -126,21 +126,21 @@ function render() {
   $('act').textContent = 'actualizado ' + hIt(st.ahora) + (st.latido ? ' · latido del motor ' + hIt(st.latido) + ' · ' + Object.keys(st.revisiones || {}).length + ' casillas revisadas' : '');
   $('turnos').innerHTML = st.turnos.map(t => `<div class="turno ${st.abiertosAhora.includes(t.id) ? 'on' : ''}"><div style="font-weight:600">${esc(t.nombre)}</div><div style="font-size:12px;opacity:.85">${esc(t.italia)}</div><div style="font-size:11px;margin-top:6px;font-weight:600">${st.abiertosAhora.includes(t.id) ? '● Abierto' : 'Cerrado'}</div></div>`).join('');
   const cas = st.casillas.filter(pasa), ids = new Set(cas.map(c => c.id));
-  const cer = st.cerradas.filter(x => ids.has(x.casilla)), ab = st.abiertas.filter(x => ids.has(x.casilla));
-  const R = cer.reduce((a, x) => a + x.R, 0), g = cer.filter(x => x.R > 0).length;
+  const cerT = st.cerradas.filter(x => ids.has(x.casilla)), cer = cerT.filter(x => x.confirmada && !x.sinDato), ab = st.abiertas.filter(x => ids.has(x.casilla));
+  const R = cer.reduce((a, x) => a + x.R, 0), EUR = cer.reduce((a, x) => a + (x.euros || 0), 0), g = cer.filter(x => x.R > 0).length, pend = cerT.length - cer.length;
   const retNote = (st.historicoRetiradas && st.historicoRetiradas.ops) ? ` · archivo 5m retirado: ${st.historicoRetiradas.ops} ops (${sgn(st.historicoRetiradas.R)}R)` : '';
-  const k = [['Resultado equipo activo', sgn(R) + 'R', R >= 0 ? 'up' : 'down', 'desde ' + hIt(st.inicio)], ['En euros (2 € por R)', sgn(R * 2) + ' €', R >= 0 ? 'up' : 'down', 'riesgo 1 % de 200 €'],
-    ['% ganadas', cer.length ? Math.round(g / cer.length * 100) + ' %' : '–', '', cer.length + ' cerradas' + retNote], ['Abiertas ahora', String(ab.length), '', 'una por casilla'], ['Casillas', String(cas.length), '', 'de ' + st.casillas.length]];
+  const k = [['Resultado real (Pepperstone)', sgn(R) + 'R', R >= 0 ? 'up' : 'down', 'desde ' + hIt(st.inicio)], ['Euros (Pepperstone)', sgn(EUR) + ' €', EUR >= 0 ? 'up' : 'down', 'neto del bróker: spread y comisión incluidos'],
+    ['% ganadas', cer.length ? Math.round(g / cer.length * 100) + ' %' : '–', '', cer.length + ' confirmadas' + (pend ? ' · ' + pend + ' pendientes' : '')], ['Abiertas ahora', String(ab.length), '', 'una por casilla'], ['Casillas', String(cas.length), '', 'de ' + st.casillas.length]];
   $('kpis').innerHTML = k.map(([t, v, c, n]) => `<div class="card kpi"><div class="mut" style="font-size:12px">${t}</div><div class="v ${c}">${v}</div><div class="mut" style="font-size:12px;margin-top:4px">${esc(n)}</div></div>`).join('');
   $('abiertas').innerHTML = ab.length ? ab.map(p => `<tr><td><b>${esc(estCode(p))} · ${esc(p.s)} ${esc(p.tf)}</b></td><td class="${p.dir < 0 ? 'down' : 'up'}">${p.dir < 0 ? 'Venta' : 'Compra'}</td><td>${num(p.entrada)}</td><td>${num(p.sl)}</td><td>${p.tp == null ? (p.salida === 'PE' ? 'libre (pescador)' : 'media / señal') : num(p.tp)}</td><td>${esc(p.salida)}</td><td>${esc(p.score)}${p.nivelFamilias && p.nivelFamilias !== '-' ? ' · ' + esc(p.nivelFamilias) + '/6' : ''}</td><td>${hIt(p.abierta)}</td></tr>`).join('') : '<tr><td colspan="8" class="mut">Ninguna abierta</td></tr>';
   $('ncas').textContent = cas.length + ' casillas con estos filtros';
   $('casillas').innerHTML = cas.map(c => `<tr><td><b>${esc(estCode(c))} · ${esc(c.tf)} · ${esc(c.s)} · ${c.lado === 'V' ? 'vende' : 'compra'}</b></td><td><span class="tag ${c.nivel === 'titular' ? 'tit' : 'obs'}">${c.nivel === 'titular' ? 'Titular' : 'Observación'}</span></td><td>${esc(c.salida)}</td><td>${c.ops}</td><td>${c.ganadas}</td><td class="${c.R >= 0 ? 'up' : 'down'}">${sgn(c.R)}</td><td class="${c.R >= 0 ? 'up' : 'down'}">${sgn(c.R * 2)} €</td><td>${c.abierta ? '● abierta' : ''}</td></tr>`).join('');
-  $('cerradas').innerHTML = cer.length ? cer.slice(0, 60).map(x => `<tr><td><b>${esc(estCode(x))} · ${esc(x.s)} ${esc(x.tf)} ${x.dir < 0 ? 'vende' : 'compra'}</b></td><td>${num(x.entrada)} → ${num(x.salidaPrecio)}</td><td>${esc(x.motivo)}</td><td class="${x.R >= 0 ? 'up' : 'down'}">${sgn(x.R)}</td><td>${hIt(x.abierta)} → ${hIt(x.cerrada)}</td></tr>`).join('') : '<tr><td colspan="5" class="mut">Todavía ninguna en las casillas seleccionadas</td></tr>';
+  $('cerradas').innerHTML = cerT.length ? cerT.slice(0, 60).map(x => `<tr><td><b>${esc(estCode(x))} · ${esc(x.s)} ${esc(x.tf)} ${x.dir < 0 ? 'vende' : 'compra'}</b></td><td>${num(x.entrada)} → ${x.confirmada ? num(x.salidaPrecio) : '…'}</td><td>${esc(x.motivo)}</td><td class="${!x.confirmada ? 'mut' : x.R >= 0 ? 'up' : 'down'}">${x.confirmada ? (x.sinDato ? 'sin dato del bróker' : sgn(x.R) + 'R · ' + sgn(x.euros) + ' €') : 'pendiente de Pepperstone'}</td><td>${hIt(x.abierta)} → ${hIt(x.cerrada)}</td></tr>`).join('') : '<tr><td colspan="5" class="mut">Todavía ninguna en las casillas seleccionadas</td></tr>';
   $('tarjetas').innerHTML = (st.tarjetas || []).map(k => `<div class="card" style="background:#0c1626"><div style="font-weight:700;font-size:15px">${esc(k.estrategia)} · ${esc(k.marco)}</div>
     <div class="mut" style="margin:4px 0 8px">${esc(k.broker)} · ${esc(k.horario)}</div>
     <div style="font-size:13px">${k.casillas.map(c => `${esc(c.activo)} ${esc(c.lado)} (${esc(c.salida)}${c.nivel === 'titular' ? ', titular' : ''})`).join(' · ')}</div>
     <div class="mut" style="font-size:12px;margin-top:6px">${k.salidas.map(esc).join('<br>')}</div>
-    <div style="margin-top:8px;font-size:13px">Fantasma: ${k.fantasma.ops} ops · ${k.fantasma.ganadas} ganadas · <b class="${k.fantasma.R >= 0 ? 'up' : 'down'}">${sgn(k.fantasma.R)}R</b> · Pepperstone: ${k.pepperstone.ops} ops · abiertas ${k.abiertas}</div></div>`).join('');
+    <div style="margin-top:8px;font-size:13px">Pepperstone: ${k.pepperstone.ops} ops · ${k.pepperstone.ganadas} ganadas · <b class="${k.pepperstone.R >= 0 ? 'up' : 'down'}">${sgn(k.pepperstone.R)}R</b> · ${sgn(k.pepperstone.euros)} € · abiertas ${k.abiertas}</div></div>`).join('');
   const hk = st.historialKraken || {}; $('histnota').textContent = hk.nota || hk.error || '';
   $('hist').innerHTML = (hk.grupos || []).map(g => `<tr><td>${esc(g.grupo)}</td><td>${g.ops}</td><td>${g.ganadas}</td><td class="${g.R >= 0 ? 'up' : 'down'}">${sgn(g.R)}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Sin datos</td></tr>';
   $('log').textContent = (st.log || []).join('\n') || 'Sin novedades';
