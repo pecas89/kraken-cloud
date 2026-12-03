@@ -38,10 +38,23 @@ async function abrir(pos, estado, nota) {
     if (!sym) { nota(`${pos.s} no está en Pepperstone: ${pos.casilla} no se abre`); return false; }
     if (enBroker(estado) >= MAX()) { nota(`máximo ${MAX()} posiciones en Pepperstone: ${pos.casilla} no se abre`); return false; }
     const lado = pos.dir < 0 ? 'SELL' : 'BUY';
-    let r; try { r = await pep.executeOrderViaOpenAPI(sym.id, lado, sym.vol, ('ANASTASIA_' + pos.casilla).slice(0, 40)); } catch (e) { r = { error: e.message }; }
-    const position = (r && r.position) || {};
-    const positionId = position.positionId || (r && r.order && r.order.positionId);
-    const fill = +position.price || +((r && r.deal && r.deal.executionPrice) || 0);
+    const comentario = ('ANASTASIA_' + pos.casilla).slice(0, 40);
+    let r; try { r = await pep.executeOrderViaOpenAPI(sym.id, lado, sym.vol, comentario); } catch (e) { r = { error: e.message }; }
+    let position = (r && r.position) || {};
+    let positionId = position.positionId || (r && r.order && r.order.positionId);
+    let fill = +position.price || +((r && r.deal && r.deal.executionPrice) || 0);
+    // 3-dic: la respuesta de cTrader a veces llega sin la posición aunque la orden SÍ se ejecutó.
+    // Antes eso dejaba posiciones huérfanas en el bróker. Ahora se busca en las posiciones abiertas por su comentario.
+    if (!positionId || !(fill > 0)) {
+        for (let k = 0; k < 3 && (!positionId || !(fill > 0)); k++) {
+            await new Promise(res => setTimeout(res, 1500));
+            const vivas = await pep.getOpenPositionsViaOpenAPI().catch(() => null);
+            const mia = vivas && Array.isArray(vivas.positions) && vivas.positions
+                .filter(x => ((x.tradeData || {}).comment || '') === comentario && !estado.abiertas.some(p => p.real && String(p.real.positionId) === String(x.positionId)))
+                .sort((a, b) => (+(b.tradeData || {}).openTimestamp || 0) - (+(a.tradeData || {}).openTimestamp || 0))[0];
+            if (mia) { positionId = mia.positionId; fill = +mia.price || fill; }
+        }
+    }
     if (!positionId || !(fill > 0)) {
         nota(`pepperstone NO abrió ${pos.casilla}: ${(r && (r.errorCode || r.description || r.error)) || (r && r.timeout ? 'timeout' : 'sin respuesta')} → descartada`);
         // si hubo positionId pero sin precio, intentar cerrarla para no dejar nada suelto
@@ -83,10 +96,11 @@ async function resultado(pos) {
     const cp = cierre.closePositionDetail, md = Math.pow(10, cp.moneyDigits || cierre.moneyDigits || 2);
     const entrada = +cp.entryPrice || (apertura && +apertura.executionPrice) || pos.real.precio;
     const salida = +cierre.executionPrice;
-    const riesgo = Math.abs(entrada - (pos.slInicial != null ? pos.slInicial : pos.sl)) || pos.riesgo;
+    const slRef = pos.slInicial != null ? pos.slInicial : pos.sl;
+    const riesgo = slRef != null ? Math.abs(entrada - slRef) : (pos.riesgo || null);
     const neto = ((+cp.grossProfit || 0) + (+cp.swap || 0) + (+cp.commission || 0) + (apertura ? (+apertura.commission || 0) : 0)) / md;
-    const Rbruto = (salida - entrada) * pos.dir / riesgo;
-    return { entrada, salida, R: +Rbruto.toFixed(2), euros: +neto.toFixed(2), cerradaBroker: new Date(+cierre.executionTimestamp).toISOString(), dealId: cierre.dealId };
+    const Rbruto = riesgo ? (salida - entrada) * pos.dir / riesgo : null;
+    return { entrada, salida, R: Rbruto == null ? null : +Rbruto.toFixed(2), euros: +neto.toFixed(2), cerradaBroker: new Date(+cierre.executionTimestamp).toISOString(), dealId: cierre.dealId };
 }
 
 // ¿Qué posiciones de Anastasia ya no están abiertas en Pepperstone? (las cerró el bróker por su stop/objetivo)
@@ -99,4 +113,26 @@ async function cerradasPorBroker(estado) {
     return mias.filter(p => !vivas.has(String(p.real.positionId)));
 }
 
-module.exports = { abrir, cerrar, resultado, cerradasPorBroker, SIMBOLOS, ON };
+// Posiciones ANASTASIA_ abiertas en Pepperstone que el motor no tiene registradas (huérfanas): se cierran
+// y se devuelven para apuntarlas en el libro con su resultado real.
+async function barrerHuerfanas(estado, nota) {
+    const r = await pep.getOpenPositionsViaOpenAPI().catch(() => null);
+    if (!r || !Array.isArray(r.positions)) return [];
+    const conocidas = new Set(estado.abiertas.filter(p => p.real).map(p => String(p.real.positionId)));
+    const huer = r.positions.filter(x => String(((x.tradeData || {}).comment) || '').startsWith('ANASTASIA_') && !conocidas.has(String(x.positionId)));
+    const out = [];
+    for (const x of huer) {
+        const td = x.tradeData || {}, casilla = String(td.comment).slice('ANASTASIA_'.length);
+        const s = Object.keys(SIMBOLOS).find(k => SIMBOLOS[k].id === +td.symbolId) || String(td.symbolId);
+        const vol = +td.volume || (SIMBOLOS[s] || {}).vol || 10;
+        let c; try { c = await pep.closeOrderViaOpenAPI(x.positionId, vol); } catch (e) { c = { error: e.message }; }
+        const err = c && (c.errorCode || c.error || (c.timeout ? 'timeout' : null));
+        nota(err ? `huérfana ${casilla} (pos ${x.positionId}): no se pudo cerrar → ${err}` : `huérfana ${casilla} (pos ${x.positionId}) cerrada en Pepperstone`);
+        if (!err) out.push({ casilla, s, tf: casilla.split('_')[1] || '?', est: casilla.split('_')[0], lado: (td.tradeSide === 2 || td.tradeSide === 'SELL') ? 'V' : 'C',
+            dir: (td.tradeSide === 2 || td.tradeSide === 'SELL') ? -1 : 1, entrada: +x.price || null, sl: null, riesgo: null, huerfana: true,
+            abierta: new Date(+td.openTimestamp || Date.now()).toISOString(), real: { positionId: x.positionId, volumen: vol, simbolo: (SIMBOLOS[s] || {}).nombre || s, precio: +x.price || null, abierta: new Date(+td.openTimestamp || Date.now()).toISOString() } });
+    }
+    return out;
+}
+
+module.exports = { abrir, cerrar, resultado, cerradasPorBroker, barrerHuerfanas, SIMBOLOS, ON };
