@@ -147,7 +147,7 @@ async function conciliar() {
         if (!r) { if (Date.now() - Date.parse(x.cerrada) > 6 * 3600e3) { x.confirmada = true; x.sinDato = true; nota(`sin resultado de Pepperstone para ${x.casilla} tras 6 h`); } continue; }
         Object.assign(x, { entrada: r.entrada, salidaPrecio: r.salida, R: r.R, euros: r.euros, cerradaBroker: r.cerradaBroker, dealId: r.dealId, confirmada: true });
         huboCambioCiclo = true;
-        nota(`pepperstone confirma ${x.casilla}: ${r.R >= 0 ? '+' : ''}${r.R}R (${r.euros >= 0 ? '+' : ''}${r.euros} €)`);
+        nota(`pepperstone confirma ${x.casilla}: ${r.R == null ? 'sin R (huérfana)' : (r.R >= 0 ? '+' : '') + r.R + 'R'} (${r.euros >= 0 ? '+' : ''}${r.euros} €)`);
     }
 }
 
@@ -212,6 +212,8 @@ async function ciclo() {
         const ahora = Date.now();
         if (!enSesion(ahora) && !enSesion(ahora - 15 * 60000) && !estado.abiertas.length) { if (estado.cerradas.some(x => !x.confirmada)) { await conciliar().catch(() => { }); guardar(huboCambioCiclo); } return; }      // fuera de la sesión de EE. UU. (salvo posiciones abiertas)
         await refrescarRelojUS().catch(() => { });
+        // Huérfanas: posiciones ANASTASIA_ en el bróker que el motor no tiene (se cierran y se apuntan con su resultado real)
+        try { for (const h of await broker.barrerHuerfanas(estado, nota)) { estado.cerradas.unshift({ ...h, motivo: 'huérfana cerrada (fallo de registro al abrir)', cerrada: new Date().toISOString(), R: null, euros: null, confirmada: false }); huboCambioCiclo = true; } } catch (e) { }
         // Posiciones que Pepperstone cerró por su cuenta (su stop/objetivo)
         try { for (const p of await broker.cerradasPorBroker(estado)) cerrar(p, null, 'cerrada por Pepperstone (stop/objetivo del bróker)', null, true); } catch (e) { }
         const pares = {};
@@ -290,7 +292,7 @@ function resumen() {
     const cerradasEquipo = estado.cerradas.filter(x => idsActivas.has(x.casilla));
     const cerradasRetiradas = estado.cerradas.filter(x => !idsActivas.has(x.casilla));
     const conf = cerradasEquipo.filter(x => x.confirmada && !x.sinDato);
-    const R = conf.reduce((a, x) => a + x.R, 0), eur = conf.reduce((a, x) => a + (x.euros || 0), 0);
+    const R = conf.reduce((a, x) => a + (x.R || 0), 0), eur = conf.reduce((a, x) => a + (x.euros || 0), 0);
     const Rret = cerradasRetiradas.reduce((a, x) => a + x.R, 0);
     return { motor: 'Anastasia v1 (P9 + P6/P6M · solo Pepperstone: gráfico, órdenes y resultados)', ahora: new Date().toISOString(), inicio: estado.inicio, turnos: turnos.horarioItalia(), abiertosAhora: turnos.abiertos(),
         totales: { ops: conf.length, ganadas: conf.filter(x => x.R > 0).length, R: +R.toFixed(2), eurosPepperstone: +eur.toFixed(2), pendientes: cerradasEquipo.filter(x => !x.confirmada).length, fuente: 'historial de operaciones de Pepperstone (demo 4285238)' }, archivoFantasma: estado.archivoFantasma || null,
