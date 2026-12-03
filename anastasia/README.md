@@ -1,38 +1,29 @@
-# Anastasia · la app nueva (diseño)
+# Anastasia · Laboratorio Global 24 h (Pepperstone cTrader #4285238 + Firebase Firestore)
 
-Pedro y Claude son los arquitectos. Anastasia es la gerente. El motor es el obrero que mira cada vela.
-El Kraken (Piso 2) se queda como está; esta app es nueva, limpia y solo con lo que pasó los exámenes.
+Anastasia es la aplicación independiente de Pedro para operar y auditar estrategias cuantitativas **100 % sobre Pepperstone cTrader Demo `#4285238`** (`ctidTraderAccountId: 49442058`, cuenta Hedging con cierre personal por operación), separada del Kraken (que quedó exclusivamente en Alpaca).
 
-## Principios
-1. **Solo Pepperstone** (permite vender en corto). Las estrategias ven el **mismo precio que ejecuta el broker**
-   (velas de cTrader; en EE. UU. también Alpaca, que coincide).
-2. **Solo casillas aprobadas** (estrategia × marco × activo × lado) que ganaron en sep–oct **y** en el examen de noviembre.
-3. **Sigue al sol**: Australia → Japón (índice) → Hong Kong → Europa → EE. UU. → cripto 24 h (`turnos.js`).
-4. **Fantasma primero**, luego cuenta demo nueva de Pepperstone (separada del Kraken), luego los €200 con reglas de riesgo.
-5. **El dinero que cuenta es el del broker** (euros con comisiones y swaps), no el R que calcula el motor.
+## Reglas del sistema
 
-## Piezas
-| Archivo | Qué hace |
-|---|---|
-| `turnos.js` | Mapa de mercados abiertos por hora (Italia). |
-| `vertex.js` | Gemini en **Vertex AI** (pagado con los créditos de Google Cloud), con contador de gasto y tope diario. |
-| `gerente.js` | Anastasia: **veto** antes de cada entrada (15m/1H/4H), **semáforo** cada hora, **parte** del día, **minería** semanal. |
-| *(siguiente)* `casillas.js` | Las casillas aprobadas por el examen, con su configuración y su salida. |
-| *(siguiente)* `motor.js` | Lazo vela a vela: velas → estrategias → veto → fantasma/broker → gestión → registro. |
-| *(siguiente)* `public/` | Panel nuevo: turnos, casillas, posiciones, euros del broker, decisiones de Anastasia, gasto de créditos. |
+1. **Fuente única (Pepperstone cTrader Open API)**:
+   - Velas históricas y en vivo (`2137`), especificaciones exactas de decimales y horarios (`2116`), ejecución de órdenes de mercado en `BUY` y `SELL` esperando `ORDER_FILLED` (`2106`/`2126`), fijación y actualización de `SL/TP` personal en servidor (`2110`), cierre individual por `positionId` (`2111`) y conciliación contable oficial en euros y `R` desde el libro de deals (`2133`).
+2. **Las 4 estrategias activas en Compra (`C`) y Venta (`V`) sin censura previa**:
+   - **`P9`** (`26 Hermanas`) en `15m` y `1H` · salida `STD` (`SL 1,5 ATR`, `TP 3,0 ATR`).
+   - **`P9T`** (`26 Hermanas` + filtro de tendencia `×4`) en `15m` y `1H` · salida `STD`.
+   - **`P6`** (`RSI-2` + bandas de Bollinger con filtro `EMA200`) en `5m` · salida `P6X` (`SL 1,0 ATR`, `TP` media `EMA20/VWAP` o `1,5 ATR`, breakeven en servidor a `+0,7 ATR`, corte a las `12` velas).
+   - **`P6M`** (como `P6` pero bloquea entradas si el objetivo queda a `> 3R`, sin corte por `12` velas) en `5m` · salida `P6M`.
+3. **24 h "Sigue al sol" + Catálogo ampliable en caliente**:
+   - Opera cada activo en su sesión bursátil real: Oceanía/Asia (`AUS200`, `JPN225`, `HK50`), Europa (`GER40`, `UK100`, `SAP`, `SAN`), EE. UU. (`NAS100`, `US500`, `NVDA`, `TSLA`, `GOOGL`, `AMZN`, `PLTR`, `TSM`, `AAPL`, `BABA`), Metales 23 h (`XAUUSD`) y Cripto 24/7 (`SOLUSD`).
+   - Permite buscar y agregar cualquier símbolo nuevo de Pepperstone desde `/anastasia` (`POST /anastasia/activos`), persistido en Firestore.
+4. **Archivo permanente en Firebase Firestore + IA Gemini**:
+   - Estado vivo e historial de conversación en `anastasia_v1/estado` y archivo individual permanente de operaciones cerradas en `anastasia_operaciones/<positionId>`.
+   - Chat directo con Anastasia impulsado por Gemini API (`GEMINI_AI_STUDIO_KEY` / `GEMINI_API_KEY` + respaldo Vertex AI) en `POST /anastasia/chat`.
 
-## Reglas de Anastasia
-- **Puede frenar sola**: vetar una entrada, pausar una casilla una hora, bajar el riesgo.
-- **No puede acelerar sola**: prender casillas o subir riesgo lo decide Pedro.
-- **Se examina**: cada operación vetada se sigue en el fantasma; si sus vetos no ahorran dinero en un mes, pasa a solo consejera.
-- Si Vertex no responde, el motor sigue sus reglas (nunca se bloquea por un fallo técnico).
+## Estructura de archivos
 
-## Riesgo (para la cuenta real de €200)
-1 % por operación (2 €), máx. 3 posiciones a la vez, −3 % en el día = pausa hasta mañana, −10 % en el mes = todo parado y revisión.
-
-## Costes de Google Cloud (créditos de 300 $ / 90 días)
-Tope diario de Vertex configurable (`VERTEX_TOPE_DIA_USD`, 6 $ por defecto). El panel muestra el gasto acumulado y lo que devuelve la app.
-Antes del día 90: pasar la cuenta a pago (la VM pequeña sigue gratis) o todo se detiene.
-
-## Requisito único en la consola de Google Cloud
-Dar a la cuenta de servicio del motor el rol **Vertex AI User** (`roles/aiplatform.user`) en el proyecto `kraken-trading-cloud`.
+- `anastasia/catalogo.js` — Catálogo global 24 h, horarios locales + verificación de tramos cTrader e inferencia automática para nuevos activos.
+- `anastasia/pepperstone.js` — Cliente WebSocket multiplexado cTrader con freno de 260 ms para históricos, espera a `ORDER_FILLED`, `SL/TP` personal con `digits` exactos y saldo en vivo.
+- `anastasia/motor.js` — Motor autónomo 24 h (`P9`, `P9T`, `P6`, `P6M` en compra y venta) + persistencia Firestore.
+- `anastasia/turnos.js` — Mapa de los 7 turnos globales en hora de Italia (`Europe/Rome`).
+- `anastasia/vertex.js` — Cliente Gemini API (AI Studio + Vertex AI) con control de presupuesto diario.
+- `anastasia/gerente.js` — Supervisora cuantitativa y chat directo con Pedro.
+- `public/anastasia.html` — Cabina web en vivo (`/anastasia`).

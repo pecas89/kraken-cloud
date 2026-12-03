@@ -251,8 +251,21 @@ function executeOrderViaOpenAPI(symbolId, action, volume = 100, comment = 'KRAKE
                             comment: comment
                         }
                     }));
+                } else if (res.payloadType === 2142 || res.payloadType === 2132 || (res.payload && res.payload.errorCode)) {
+                    finish(res.payload || { errorCode: 'ORDER_ERROR' });
                 } else if (res.clientMsgId === 'order_exec' || res.payloadType === 2126) {
-                    finish(res.payload);
+                    const p = res.payload || {};
+                    const et = p.executionType;
+                    const posId = (p.position && p.position.positionId) || (p.deal && p.deal.positionId) || (p.order && p.order.positionId);
+                    const fill = +(p.deal && p.deal.executionPrice) || +(p.position && p.position.price) || +(p.order && p.order.executionPrice) || 0;
+                    if (posId) ws.__acceptedPosId = posId;
+                    if (et === 7 || et === 'ORDER_REJECTED' || et === 5 || et === 'ORDER_CANCELLED' || et === 6 || et === 'ORDER_EXPIRED') {
+                        finish(p);
+                    } else if (et === 3 || et === 'ORDER_FILLED' || et === 11 || et === 'ORDER_PARTIAL_FILL' || (ws.__acceptedPosId && fill > 0)) {
+                        if (ws.__acceptedPosId && p.position && !p.position.positionId) p.position.positionId = ws.__acceptedPosId;
+                        finish(p);
+                    }
+                    // Si es ORDER_ACCEPTED (2) sin precio aún, esperar al evento ORDER_FILLED (3)
                 }
             } catch(e) {
                 finish({ error: e.message });

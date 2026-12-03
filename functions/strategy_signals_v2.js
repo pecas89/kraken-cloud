@@ -30,6 +30,14 @@ function linregLast(a, n, i) { if (i < n - 1) return NaN; let sx = 0, sy = 0, sx
 const nyFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 function nyInfo(t) { const p = nyFmt.formatToParts(new Date(t)).reduce((a, x) => (a[x.type] = x.value, a), {}); return { date: `${p.year}-${p.month}-${p.day}`, mins: (+p.hour % 24) * 60 + (+p.minute) }; }
 function hourIn(t, tz) { return +new Intl.DateTimeFormat('en-US', { timeZone: tz, hour12: false, hour: '2-digit' }).format(new Date(t)) % 24; }
+const dateFmtCache = new Map();
+function dateInTz(t, tz) {
+    if (!tz || tz === 'America/New_York') return nyInfo(t).date;
+    let f = dateFmtCache.get(tz);
+    if (!f) { f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit' }); dateFmtCache.set(tz, f); }
+    const p = f.formatToParts(new Date(t)).reduce((a, x) => (a[x.type] = x.value, a), {});
+    return `${p.year}-${p.month}-${p.day}`;
+}
 
 // Datos de sesión de Wall Street para la vela idx: cierre de ayer, apertura de hoy, VWAP regular, primera vela de 15 min
 function sessionContext(bars, idx) {
@@ -51,7 +59,7 @@ function sessionContext(bars, idx) {
 }
 
 // ------------------------------------------------------------------ P9: 26 HERMANAS (lado comprador)
-function hermanas(ticker, bars, idx) {
+function hermanas(ticker, bars, idx, opts = null) {
     const o = bars.map(b => b.o), h = bars.map(b => b.h), l = bars.map(b => b.l), c = bars.map(b => b.c), v = bars.map(b => b.v || 0);
     const i = idx; if (i < 160) return { action: 'HOLD', reason: 'Faltan velas para EMA 144 (mínimo 160)', score: 0 };
     const hlc3 = bars.map(b => (b.h + b.l + b.c) / 3);
@@ -144,9 +152,10 @@ function hermanas(ticker, bars, idx) {
     // H17 EQL
     let b17 = 0; const eqlLvl = lowest(l, 5, i - 1), tol = atr * 0.05;
     if (Math.abs(l[i] - eqlLvl) <= tol) { let n = 0; for (let k = 1; k <= 5; k++) if (Math.abs(l[i - k] - eqlLvl) <= tol) n++; b17 += n * 3; b17 += v[i] > vm * 1.3 ? 5 : v[i] > vm ? 2 : 0; if (c[i] > l[i] && l[i] <= eqlLvl + tol) b17 += 4; } b17 = Math.min(b17, 20);
-    // H18 mínimo de ayer
-    const curD = nyInfo(bars[i].t).date; let dLow = Infinity, prevD = null;
-    for (let k = i; k >= 0; k--) { const d = nyInfo(bars[k].t).date; if (d < curD) { if (prevD === null) prevD = d; if (d !== prevD) break; dLow = Math.min(dLow, l[k]); } }
+    // H18 mínimo de ayer (en el huso horario real del mercado si se pasa opts.tz)
+    const refTz = (opts && opts.tz) || 'America/New_York';
+    const curD = dateInTz(bars[i].t, refTz); let dLow = Infinity, prevD = null;
+    for (let k = i; k >= 0; k--) { const d = dateInTz(bars[k].t, refTz); if (d < curD) { if (prevD === null) prevD = d; if (d !== prevD) break; dLow = Math.min(dLow, l[k]); } }
     let b18 = 0; if (isFinite(dLow)) { const dd = atr > 0 ? Math.abs(c[i] - dLow) / atr : 0; b18 += dd < 0.3 ? 12 : dd < 0.6 ? 8 : dd < 1 ? 4 : 0; if (l[i] <= dLow && c[i] > dLow) b18 += 6; } b18 = Math.min(b18, 20);
     // H19 explosión de volumen
     const rv = v[i] / vm; let h19 = rv > 3 ? 20 : rv > 2.5 ? 18 : rv > 2 ? 15 : rv > 1.5 ? 12 : rv > 1.2 ? 8 : rv > 0.9 ? 5 : rv > 0.7 ? 3 : rv > 0.5 ? 1 : 0;
@@ -156,12 +165,13 @@ function hermanas(ticker, bars, idx) {
     // H21 barrida de mínimos
     const sombInf = Math.min(c[i], o[i]) - l[i]; const l20p = lowest(l, 20, i - 1); let h21 = 2;
     if (l[i] < l20p && sombInf > cuerpo * 1.5) { const ds = atr > 0 ? (l20p - l[i]) / atr : 0; h21 = ds > 1 ? 20 : ds > 0.6 ? 16 : ds > 0.3 ? 12 : 8; if (v[i] > vm * 1.5) h21 = Math.min(h21 + 4, 20); else if (v[i] > vm * 1.2) h21 = Math.min(h21 + 2, 20); h21 = Math.min(h21 + 3, 20); }
-    // H22 horario
-    const esCrypto = ticker.includes('SOL'), esForex = !esCrypto && (ticker.includes('XAU') || ticker.includes('USD'));
-    const hr = hourIn(bars[i].t, esCrypto ? 'UTC' : esForex ? 'Europe/London' : 'America/New_York');
+    // H22 horario (usa opts.tz si viene de Anastasia global; mantiene NY/London/UTC intacto para Kraken)
+    const esCrypto = ticker.includes('SOL') || ticker.includes('BTC') || ticker.includes('ETH'), esForex = !esCrypto && (ticker.includes('XAU') || ticker.includes('USD'));
+    const tzH22 = esCrypto ? 'UTC' : esForex ? 'Europe/London' : ((opts && opts.tz) || 'America/New_York');
+    const hr = hourIn(bars[i].t, tzH22);
     const h22 = esCrypto ? (((hr >= 12 && hr <= 16) || hr <= 2) ? 20 : ((hr >= 8 && hr <= 11) || (hr >= 17 && hr <= 19)) ? 14 : 8)
         : esForex ? (((hr >= 8 && hr <= 11) || (hr >= 13 && hr <= 16)) ? 20 : ((hr >= 6 && hr <= 7) || hr === 12) ? 14 : 6)
-        : (((hr >= 9 && hr <= 10) || (hr >= 14 && hr <= 15)) ? 20 : (hr >= 10 && hr <= 13) ? 14 : (hr >= 6 && hr <= 8) ? 10 : 4);
+        : (((hr >= 9 && hr <= 10) || (hr >= 14 && hr <= 16)) ? 20 : (hr >= 10 && hr <= 13) ? 14 : (hr >= 8 && hr <= 17) ? 12 : 4);
     // H23 presión
     let h23; const acum = c[i] > o[i] && v[i] > vm * 1.2 && c[i] > c[i - 1];
     if (acum) { const bp = v[i] * (c[i] - l[i]) / (rango + 0.001), sp = v[i] * (h[i] - c[i]) / (rango + 0.001), pr = bp / (sp + 0.001); h23 = pr > 1.5 ? 18 : pr > 1.2 ? 14 : pr > 1 ? 10 : 6; if (rising(c, 3, i)) h23 = Math.min(h23 + 4, 20); }

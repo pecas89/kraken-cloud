@@ -3,205 +3,612 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Anastasia · Laboratorio 24 h</title>
+<title>Anastasia · Laboratorio Global 24 h (Pepperstone #4285238)</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#0b1220; --card:#0f1a2c; --line:#1c2b44; --txt:#e6edf6; --mut:#9fb0c6; --up:#5fe0b5; --down:#ff9a62; --acc:#1f6feb; }
+  :root { --bg:#0b1220; --card:#0f1a2c; --card2:#0c1626; --line:#1c2b44; --txt:#e6edf6; --mut:#9fb0c6; --up:#5fe0b5; --down:#ff9a62; --acc:#1f6feb; --warn:#ffcf70; }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--txt); font-family:Inter,system-ui,sans-serif; font-size:14px; }
-  .wrap { max-width:1360px; margin:0 auto; padding:20px 20px 48px; display:flex; flex-direction:column; gap:16px; }
+  body { margin:0; background:var(--bg); color:var(--txt); font-family:Inter,system-ui,sans-serif; font-size:14px; line-height:1.45; }
+  .wrap { max-width:1420px; margin:0 auto; padding:20px 20px 56px; display:flex; flex-direction:column; gap:16px; }
   h1 { margin:0; font-family:'Space Grotesk',sans-serif; font-size:24px; }
   h2 { margin:0 0 10px; font-size:15px; font-weight:600; }
   .mut { color:var(--mut); font-size:13px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
   .row { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
-  .pill { padding:5px 12px; border-radius:999px; font-weight:600; font-size:12px; border:1px solid var(--line); }
-  .grid6 { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
-  .turno { border-radius:10px; padding:10px 12px; border:1px solid var(--line); background:#0c1626; color:#8296ae; }
+  .pill { padding:5px 12px; border-radius:999px; font-weight:600; font-size:12px; border:1px solid var(--line); background:var(--card2); color:var(--txt); }
+  .btn { min-height:36px; padding:0 14px; border-radius:9px; border:1px solid var(--line); background:#16243d; color:#e6edf6; font:600 13px Inter,sans-serif; cursor:pointer; }
+  .btn:hover { background:#1e3152; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .btn.pri:hover { filter:brightness(1.08); }
+  .btn.sm { min-height:30px; padding:0 10px; font-size:12px; }
+  .inp { min-height:36px; padding:0 12px; border-radius:9px; border:1px solid var(--line); background:var(--card2); color:var(--txt); font:13px Inter,sans-serif; }
+  .grid7 { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:8px; }
+  .turno { border-radius:10px; padding:10px 12px; border:1px solid var(--line); background:var(--card2); color:#8296ae; }
   .turno.on { background:#10261f; border-color:#1d4a3c; color:#bff3df; }
-  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
-  .kpi .v { font-family:'Space Grotesk',sans-serif; font-size:26px; font-weight:700; margin-top:4px; }
-  .filtros { display:flex; flex-wrap:wrap; gap:10px 18px; }
-  .seg { display:flex; gap:4px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:3px; }
-  .seg button { min-height:36px; padding:0 12px; border:0; border-radius:8px; background:transparent; color:#cfe0f5; font:600 13px Inter,sans-serif; cursor:pointer; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(185px,1fr)); gap:12px; }
+  .kpi .v { font-family:'Space Grotesk',sans-serif; font-size:25px; font-weight:700; margin-top:4px; }
+  .filtros { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; }
+  .seg { display:flex; flex-wrap:wrap; gap:4px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:3px; }
+  .seg button { min-height:34px; padding:0 11px; border:0; border-radius:8px; background:transparent; color:#cfe0f5; font:600 12.5px Inter,sans-serif; cursor:pointer; }
   .seg button.sel { background:var(--acc); color:#fff; }
-  .lbl { color:var(--mut); font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; }
+  .lbl { color:var(--mut); font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; }
   .tbl { overflow-x:auto; }
-  table { width:100%; border-collapse:collapse; font-size:13px; min-width:760px; }
-  th { text-align:left; color:var(--mut); font-weight:600; padding:8px 10px; }
-  td { padding:9px 10px; border-top:1px solid var(--line); }
-  .up { color:var(--up); } .down { color:var(--down); }
-  .tag { padding:3px 8px; border-radius:6px; font-weight:600; font-size:12px; }
-  .tit { background:#10261f; color:var(--up); } .obs { background:#1d1a10; color:#ffcf70; }
-  .log { font-family:ui-monospace,Menlo,monospace; font-size:12px; color:#cfe0f5; max-height:260px; overflow:auto; white-space:pre-wrap; }
+  table { width:100%; border-collapse:collapse; font-size:13px; min-width:820px; }
+  th { text-align:left; color:var(--mut); font-weight:600; padding:8px 10px; white-space:nowrap; }
+  td { padding:8px 10px; border-top:1px solid var(--line); vertical-align:middle; }
+  .up { color:var(--up); } .down { color:var(--down); } .neu { color:var(--mut); }
+  .tag { display:inline-block; padding:2px 8px; border-radius:6px; font-weight:600; font-size:11.5px; }
+  .tit { background:#10261f; color:var(--up); } .obs { background:#2a2110; color:var(--warn); } .pau { background:#2a1616; color:var(--down); }
+  .log { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; color:#cfe0f5; max-height:260px; overflow:auto; white-space:pre-wrap; background:var(--card2); padding:12px; border-radius:10px; border:1px solid var(--line); }
+  .split2 { display:grid; grid-template-columns:1.15fr 0.85fr; gap:16px; }
+  @media (max-width: 980px) { .split2 { grid-template-columns:1fr; } }
+  .chat-box { background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:12px; height:290px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
+  .msg { padding:9px 12px; border-radius:10px; font-size:13px; max-width:92%; white-space:pre-wrap; }
+  .msg.pedro { align-self:flex-end; background:#19355e; border:1px solid #29528f; }
+  .msg.ana { align-self:flex-start; background:#112236; border:1px solid var(--line); }
+  .act-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(205px,1fr)); gap:8px; max-height:290px; overflow-y:auto; padding-right:4px; }
+  .act-item { background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:9px 11px; display:flex; flex-direction:column; gap:4px; }
+  .act-item.open { border-color:#1d4a3c; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="row">
     <div>
-      <h1>Anastasia · Laboratorio 24 h</h1>
-      <div class="mut">Solo Pepperstone (demo 4285238): gráfico, órdenes y resultados del bróker · <span id="act">cargando…</span> · <a href="index.html" style="color:#8ab4f8;text-decoration:none">← Panel Kraken</a></div>
+      <h1>Anastasia · Laboratorio Global 24 h</h1>
+      <div class="mut">100 % Pepperstone cTrader Demo #4285238 (velas, compra/venta, cierre personal por posición y deals reales) · <span id="act">conectando…</span> · <a href="index.html" style="color:#8ab4f8;text-decoration:none">← Panel Kraken (Alpaca)</a></div>
     </div>
     <div class="row" style="gap:8px">
       <span class="pill" id="motor-pill" style="background:#10261f;color:var(--up);border-color:#1d4a3c">● Conectando…</span>
-      <span class="pill" id="vertex-pill" style="background:#0c1626;color:#9fb0c6;border-color:var(--line)">IA: 0,00 $</span>
-      <span class="pill" style="background:#10261f;color:var(--up);border-color:#1d4a3c">Real · Pepperstone demo</span>
+      <span class="pill" id="pep-pill">Pepperstone #4285238</span>
+      <span class="pill" id="fs-pill">🔥 Firestore</span>
+      <span class="pill" id="vertex-pill">IA: 0,00 $</span>
+      <button class="btn sm" type="button" id="btn-clave" title="Guardar clave de mando en este navegador">🔑 Clave</button>
     </div>
   </header>
 
   <section class="card" aria-label="Turnos">
-    <div class="row"><h2>Turnos · sigue al sol (hora de Italia)</h2><span class="mut">v1 opera EE. UU. (9:30–16:00 NY, cierre diario obligatorio); Asia y Europa llegan con velas de Pepperstone</span></div>
-    <div class="grid6" id="turnos"></div>
-  </section>
-
-  <section class="filtros" aria-label="Filtros">
-    <div class="row" style="gap:8px"><span class="lbl">Estrategia</span><div class="seg" id="f-est"></div></div>
-    <div class="row" style="gap:8px"><span class="lbl">Marco</span><div class="seg" id="f-tf"></div></div>
-    <div class="row" style="gap:8px"><span class="lbl">Lado</span><div class="seg" id="f-lado"></div></div>
-    <div class="row" style="gap:8px"><span class="lbl">Nivel</span><div class="seg" id="f-niv"></div></div>
+    <div class="row">
+      <h2>Turnos 24 h · sigue al sol (hora de Italia)</h2>
+      <span class="mut">P9 y P9T (15m · 1H) + P6 y P6M (5m) en Compra y Venta · Cierre personal por operación</span>
+    </div>
+    <div class="grid7" id="turnos"></div>
   </section>
 
   <section class="kpis" id="kpis" aria-label="Resumen"></section>
 
   <section class="card" aria-label="Gráficos">
-    <div class="row"><h2>Gráficos · Pepperstone</h2><span class="mut" id="g-info"></span></div>
+    <div class="row">
+      <h2>Gráfico en vivo · Pepperstone cTrader</h2>
+      <span class="mut" id="g-info"></span>
+    </div>
     <div class="filtros" style="margin-bottom:10px">
-      <div class="seg" id="g-sym"></div>
+      <div class="seg" id="g-sym" style="max-width:100%"></div>
       <div class="seg" id="g-tf"></div>
     </div>
-    <canvas id="g-cv" style="width:100%;height:380px;display:block;background:#0c1626;border-radius:10px"></canvas>
-    <div class="mut" style="font-size:12px;margin-top:6px">Velas del gráfico de Pepperstone. Línea azul: entrada · roja: stop · verde: objetivo · ▲ compra / ▼ venta de Anastasia.</div>
+    <canvas id="g-cv" style="width:100%;height:370px;display:block;background:#0c1626;border-radius:10px;border:1px solid var(--line)"></canvas>
+    <div class="mut" style="font-size:12px;margin-top:6px">Velas directas de Pepperstone Open API · Línea azul: entrada · roja: stop personal · verde: objetivo personal · ▲ compra / ▼ venta de Anastasia.</div>
+  </section>
+
+  <div class="split2">
+    <section class="card" aria-label="Activos y Catálogo">
+      <div class="row">
+        <h2>Catálogo de activos en Pepperstone (<span id="n-activos">0</span>)</h2>
+        <span class="mut">Agregar o pausar acciones / índices sin tocar código</span>
+      </div>
+      <div class="row" style="gap:8px;margin-bottom:10px;justify-content:flex-start">
+        <input class="inp" id="q-sym" type="text" placeholder="Buscar en Pepperstone (ej. MSFT, META, ASML, BTCUSD, SPA35…)" style="flex:1;min-width:220px">
+        <button class="btn pri" type="button" id="btn-buscar">Buscar símbolo</button>
+      </div>
+      <div id="res-busqueda" style="margin-bottom:10px;display:none"></div>
+      <div class="act-grid" id="lista-activos"></div>
+    </section>
+
+    <section class="card" aria-label="Chat con Anastasia">
+      <div class="row">
+        <h2>Hablar con Anastasia · Gemini API</h2>
+        <span class="mut" id="chat-sub">Conversación guardada en Firebase Firestore</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+        <button class="btn sm" type="button" data-q="¿Cómo ves ahora mismo los turnos abiertos, el saldo de Pepperstone y nuestras posiciones?">Resumen ahora</button>
+        <button class="btn sm" type="button" data-q="Analiza cómo están configuradas y rindiendo P9, P9T, P6 y P6M en compra y venta.">Evaluar P9/P9T y P6/P6M</button>
+        <button class="btn sm" type="button" data-q="¿Qué mercados están operando esta noche y cuáles abren en las próximas horas?">Mapa de turnos</button>
+      </div>
+      <div class="chat-box" id="chat-box"></div>
+      <form id="chat-form" style="display:flex;gap:8px;margin-top:10px">
+        <input class="inp" id="chat-inp" type="text" placeholder="Pregúntale a Anastasia sobre estrategias, operaciones o mercados…" style="flex:1">
+        <button class="btn pri" type="submit" id="chat-send">Enviar</button>
+      </form>
+    </section>
+  </div>
+
+  <section class="card" aria-label="Abiertas">
+    <div class="row">
+      <h2>Posiciones abiertas en Pepperstone (cierre personal e independiente)</h2>
+      <span class="mut" id="ab-nota">Cada operación tiene su propio positionId y su propio SL/TP en el servidor cTrader</span>
+    </div>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Casilla</th><th>Activo</th><th>Lado</th><th>Entrada</th><th>Precio ahora</th><th>Flotante</th><th>Stop personal</th><th>Objetivo personal</th><th>Salida</th><th>Score · detalle</th><th>Abierta (Italia)</th></tr></thead>
+        <tbody id="abiertas"></tbody>
+      </table>
+    </div>
   </section>
 
   <section class="card" aria-label="Tarjetas">
-    <h2>Tarjetas de estrategia</h2>
-    <div id="tarjetas" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px"></div>
-  </section>
-
-  <section class="card" aria-label="Historial Kraken">
-    <div class="row"><h2>Libro: historial del Kraken en Pepperstone</h2><span class="mut" id="histnota"></span></div>
-    <div class="tbl"><table><thead><tr><th>Grupo</th><th>Ops</th><th>Ganadas</th><th>R</th></tr></thead><tbody id="hist"></tbody></table></div>
-  </section>
-
-  <section class="card" aria-label="Abiertas">
-    <h2>Posiciones abiertas en Pepperstone</h2>
-    <div class="tbl"><table><thead><tr><th>Casilla</th><th>Lado</th><th>Entrada</th><th>Stop</th><th>Objetivo</th><th>Salida</th><th>Score · familias</th><th>Abierta (Italia)</th></tr></thead><tbody id="abiertas"></tbody></table></div>
+    <h2>Tarjetas de las 4 estrategias (P9 · P9T · P6 · P6M)</h2>
+    <div id="tarjetas" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px"></div>
   </section>
 
   <section class="card" aria-label="Casillas">
-    <div class="row"><h2>Casillas del equipo</h2><span class="mut" id="ncas"></span></div>
-    <div class="tbl"><table><thead><tr><th>Casilla</th><th>Nivel</th><th>Salida</th><th>Ops</th><th>Ganadas</th><th>R</th><th>€ (2 € por R)</th><th>Ahora</th></tr></thead><tbody id="casillas"></tbody></table></div>
+    <div class="row" style="margin-bottom:10px">
+      <h2>Casillas del laboratorio</h2>
+      <span class="mut" id="ncas"></span>
+    </div>
+    <div class="filtros" style="margin-bottom:12px">
+      <div class="row" style="gap:6px"><span class="lbl">Estrategia</span><div class="seg" id="f-est"></div></div>
+      <div class="row" style="gap:6px"><span class="lbl">Turno</span><div class="seg" id="f-turno"></div></div>
+      <div class="row" style="gap:6px"><span class="lbl">Marco</span><div class="seg" id="f-tf"></div></div>
+      <div class="row" style="gap:6px"><span class="lbl">Lado</span><div class="seg" id="f-lado"></div></div>
+      <input class="inp" id="f-q" type="text" placeholder="Filtrar activo (ej. NVDA, GER40, AUS200…)" style="min-width:190px">
+    </div>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Casilla</th><th>Turno</th><th>Salida</th><th>Ops</th><th>Ganadas</th><th>R (bróker)</th><th>€ netos (bróker)</th><th>Lectura en vivo (Pepperstone)</th></tr></thead>
+        <tbody id="casillas"></tbody>
+      </table>
+    </div>
   </section>
 
   <section class="card" aria-label="Cerradas">
-    <h2>Últimas operaciones cerradas</h2>
-    <div class="tbl"><table><thead><tr><th>Casilla</th><th>Entrada → salida</th><th>Motivo</th><th>R</th><th>Abierta → cerrada (Italia)</th></tr></thead><tbody id="cerradas"></tbody></table></div>
+    <h2>Operaciones cerradas en Anastasia (confirmadas con deals de Pepperstone + archivadas en Firestore)</h2>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Casilla</th><th>Lado</th><th>Entrada → salida</th><th>Motivo de cierre personal</th><th>Resultado oficial (R · €)</th><th>Abierta → cerrada (Italia)</th></tr></thead>
+        <tbody id="cerradas"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Historial Kraken">
+    <div class="row"><h2>Archivo separado: historial previo del Kraken en Pepperstone</h2><span class="mut" id="histnota"></span></div>
+    <div class="tbl"><table><thead><tr><th>Grupo</th><th>Ops</th><th>Ganadas</th><th>R</th></tr></thead><tbody id="hist"></tbody></table></div>
   </section>
 
   <section class="card" aria-label="Registro">
-    <h2>Registro del motor</h2>
+    <h2>Registro en vivo del motor Anastasia</h2>
     <div class="log" id="log"></div>
   </section>
 </div>
+
 <script>
 const API = (new URLSearchParams(location.search).get('api')) || 'https://34-24-255-179.sslip.io';
-const ui = { est: 'Todas', tf: 'Todos', lado: 'Ambos', niv: 'Todos' };
-let st = null, connOk = false;
+const ui = { est: 'Todas', turno: 'Todos', tf: 'Todos', lado: 'Ambos', q: '' };
+let st = null, connOk = false, chatOcupado = false;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hIt = iso => iso ? new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '';
-const num = (x, d = 2) => (x == null || isNaN(x)) ? '' : (+x).toFixed(d);
-const sgn = x => (x > 0 ? '+' : '') + num(x);
+const num = (x, d = 2) => (x == null || isNaN(x)) ? '–' : (+x).toFixed(d);
+const sgn = (x, d = 2) => (x == null || isNaN(x)) ? '–' : ((+x > 0 ? '+' : '') + (+x).toFixed(d));
 const estCode = x => String((x && x.est) || String((x && (x.casilla || x.id)) || 'p9').split('_')[0] || 'p9').toUpperCase();
+const clsVal = (x, ops = 1) => (!ops || x === 0 || x == null) ? 'neu' : (x > 0 ? 'up' : 'down');
+
+function getTok() { return localStorage.getItem('kraken_token') || ''; }
+function actualizarBotonClave() {
+  const tiene = !!getTok();
+  $('btn-clave').textContent = tiene ? '🔑 Clave activa' : '🔑 Poner clave';
+  $('btn-clave').style.borderColor = tiene ? '#1d4a3c' : 'var(--line)';
+}
+$('btn-clave').onclick = () => {
+  const actual = getTok();
+  const v = prompt('Introduce tu clave de mando (KRAKEN_CEREBRO_TOKEN) para hablar con Anastasia y agregar activos. Se guarda solo en este navegador:', actual);
+  if (v === null) return;
+  if (v.trim()) localStorage.setItem('kraken_token', v.trim());
+  else localStorage.removeItem('kraken_token');
+  actualizarBotonClave();
+};
+actualizarBotonClave();
+
 function seg(el, ops, key) {
   el.innerHTML = '';
-  ops.forEach(o => { const b = document.createElement('button'); b.type = 'button'; b.textContent = o; if (ui[key] === o) b.className = 'sel';
-    b.onclick = () => { ui[key] = o; render(); }; el.appendChild(b); });
+  ops.forEach(o => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = o;
+    if (ui[key] === o) b.className = 'sel';
+    b.onclick = () => { ui[key] = o; render(); };
+    el.appendChild(b);
+  });
 }
-const pasa = c => (ui.est === 'Todas' || estCode(c) === ui.est) && (ui.tf === 'Todos' || c.tf === ui.tf) && (ui.lado === 'Ambos' || (ui.lado === 'Venta') === (c.lado === 'V')) && (ui.niv === 'Todos' || (ui.niv === 'Titular') === (c.nivel === 'titular'));
+$('f-q').oninput = e => { ui.q = (e.target.value || '').trim().toUpperCase(); render(); };
+
+const pasa = c =>
+  (ui.est === 'Todas' || estCode(c) === ui.est) &&
+  (ui.turno === 'Todos' || c.turno === ui.turno) &&
+  (ui.tf === 'Todos' || c.tf === ui.tf) &&
+  (ui.lado === 'Ambos' || (ui.lado === 'Venta') === (c.lado === 'V')) &&
+  (!ui.q || (c.s + ' ' + (c.simboloBroker || '')).toUpperCase().includes(ui.q));
+
+function renderChat() {
+  const box = $('chat-box');
+  const hist = (st && Array.isArray(st.chatHistorial)) ? st.chatHistorial : [];
+  if (!hist.length) {
+    box.innerHTML = `<div class="mut" style="margin:auto;text-align:center;max-width:360px">Anastasia está conectada a Pepperstone #4285238 y Firebase Firestore.<br>Escríbele abajo o usa uno de los botones rápidos.</div>`;
+    return;
+  }
+  box.innerHTML = hist.map(m => `<div class="msg ${m.rol === 'pedro' ? 'pedro' : 'ana'}"><div style="font-size:11px;opacity:.7;margin-bottom:3px"><b>${m.rol === 'pedro' ? 'Pedro' : 'Anastasia'}</b> · ${hIt(m.a)}${m.modelo ? ' · ' + esc(m.modelo) : ''}</div>${esc(m.texto)}</div>`).join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+function renderActivos() {
+  const acts = (st && st.activos) || [];
+  $('n-activos').textContent = String(acts.length);
+  $('lista-activos').innerHTML = acts.map(a => {
+    const estadoLbl = a.pausado ? '<span class="tag pau">Pausado</span>' : (a.enSesion ? '<span class="tag tit">● En sesión</span>' : '<span class="tag obs">Cerrado</span>');
+    return `<div class="act-item ${a.enSesion && !a.pausado ? 'open' : ''}">
+      <div class="row" style="gap:4px"><b>${esc(a.clave)}</b> <span class="mut" style="font-size:11.5px">${esc(a.turno)} · ${esc(a.nombre)}</span></div>
+      <div class="row" style="gap:4px">${estadoLbl}<span style="font-weight:600">${a.precio != null ? num(a.precio, a.digits ?? 2) : '–'}</span></div>
+      <div class="row" style="gap:4px;margin-top:2px">
+        <span class="mut" style="font-size:11.5px">${a.abiertas ? a.abiertas + ' abierta(s)' : '0 abiertas'}</span>
+        <button class="btn sm" type="button" onclick="toggleActivo('${esc(a.clave)}', ${!a.pausado})">${a.pausado ? 'Activar' : 'Pausar'}</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+window.toggleActivo = async (clave, pausar) => {
+  const tok = getTok();
+  if (!tok) { $('btn-clave').click(); return; }
+  try {
+    const r = await fetch(API + '/anastasia/activos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-kraken-token': tok },
+      body: JSON.stringify({ accion: 'pausar', clave, pausar })
+    }).then(x => x.json());
+    if (!r.ok) alert(r.error || 'No se pudo cambiar el activo');
+    await cargar();
+  } catch (e) { alert('Error de red: ' + e.message); }
+};
+
 function render() {
-  seg($('f-est'), ['Todas', 'P9', 'P6', 'P6M'], 'est'); seg($('f-tf'), ['Todos', '5m', '15m', '1H'], 'tf'); seg($('f-lado'), ['Ambos', 'Compra', 'Venta'], 'lado'); seg($('f-niv'), ['Todos', 'Titular', 'Observación'], 'niv');
+  seg($('f-est'), ['Todas', 'P9', 'P9T', 'P6', 'P6M'], 'est');
+  seg($('f-turno'), ['Todos', 'AU', 'JP', 'HK', 'EU', 'US', 'METAL', 'CRYPTO'], 'turno');
+  seg($('f-tf'), ['Todos', '5m', '15m', '1H'], 'tf');
+  seg($('f-lado'), ['Ambos', 'Compra', 'Venta'], 'lado');
+
   const mp = $('motor-pill');
   if (mp) {
-    mp.textContent = connOk ? '● Motor en marcha' : (st ? '● Reintentando…' : '● Sin conexión');
+    mp.textContent = connOk ? '● Motor 24 h activo' : (st ? '● Reintentando…' : '● Sin conexión');
     mp.style.background = connOk ? '#10261f' : '#2a1616';
     mp.style.color = connOk ? 'var(--up)' : 'var(--down)';
     mp.style.borderColor = connOk ? '#1d4a3c' : '#5a2626';
   }
   if (!st) return;
+
+  const cp = st.cuentaPepperstone;
+  if ($('pep-pill')) {
+    $('pep-pill').textContent = cp && cp.balanceEur != null
+      ? `Pepperstone #${cp.accountNumber}: €${cp.balanceEur.toFixed(2)} · Hedging`
+      : 'Pepperstone #4285238 · Hedging';
+  }
+  if ($('fs-pill')) {
+    $('fs-pill').textContent = st.firestoreActivo ? '🔥 Firestore: Activo' : 'Firestore: Pendiente';
+    $('fs-pill').style.color = st.firestoreActivo ? 'var(--up)' : 'var(--warn)';
+  }
   if (st.gastoVertex && $('vertex-pill')) {
     $('vertex-pill').textContent = `IA hoy: ${num(st.gastoVertex.usdDia)} $ / ${st.gastoVertex.topeDia || 6} $`;
   }
-  $('act').textContent = 'actualizado ' + hIt(st.ahora) + (st.latido ? ' · latido del motor ' + hIt(st.latido) + ' · ' + Object.keys(st.revisiones || {}).length + ' casillas revisadas' : '');
-  $('turnos').innerHTML = st.turnos.map(t => `<div class="turno ${st.abiertosAhora.includes(t.id) ? 'on' : ''}"><div style="font-weight:600">${esc(t.nombre)}</div><div style="font-size:12px;opacity:.85">${esc(t.italia)}</div><div style="font-size:11px;margin-top:6px;font-weight:600">${st.abiertosAhora.includes(t.id) ? '● Abierto' : 'Cerrado'}</div></div>`).join('');
-  const cas = st.casillas.filter(pasa), ids = new Set(cas.map(c => c.id));
-  const cerT = st.cerradas.filter(x => ids.has(x.casilla)), cer = cerT.filter(x => x.confirmada && !x.sinDato), ab = st.abiertas.filter(x => ids.has(x.casilla));
-  const R = cer.reduce((a, x) => a + x.R, 0), EUR = cer.reduce((a, x) => a + (x.euros || 0), 0), g = cer.filter(x => x.R > 0).length, pend = cerT.length - cer.length;
-  const retNote = (st.historicoRetiradas && st.historicoRetiradas.ops) ? ` · archivo 5m retirado: ${st.historicoRetiradas.ops} ops (${sgn(st.historicoRetiradas.R)}R)` : '';
-  const k = [['Resultado real (Pepperstone)', sgn(R) + 'R', R >= 0 ? 'up' : 'down', 'desde ' + hIt(st.inicio)], ['Euros (Pepperstone)', sgn(EUR) + ' €', EUR >= 0 ? 'up' : 'down', 'neto del bróker: spread y comisión incluidos'],
-    ['% ganadas', cer.length ? Math.round(g / cer.length * 100) + ' %' : '–', '', cer.length + ' confirmadas' + (pend ? ' · ' + pend + ' pendientes' : '')], ['Abiertas ahora', String(ab.length), '', 'una por casilla'], ['Casillas', String(cas.length), '', 'de ' + st.casillas.length]];
-  $('kpis').innerHTML = k.map(([t, v, c, n]) => `<div class="card kpi"><div class="mut" style="font-size:12px">${t}</div><div class="v ${c}">${v}</div><div class="mut" style="font-size:12px;margin-top:4px">${esc(n)}</div></div>`).join('');
-  $('abiertas').innerHTML = ab.length ? ab.map(p => `<tr><td><b>${esc(estCode(p))} · ${esc(p.s)} ${esc(p.tf)}</b></td><td class="${p.dir < 0 ? 'down' : 'up'}">${p.dir < 0 ? 'Venta' : 'Compra'}</td><td>${num(p.entrada)}</td><td>${num(p.sl)}</td><td>${p.tp == null ? (p.salida === 'PE' ? 'libre (pescador)' : 'media / señal') : num(p.tp)}</td><td>${esc(p.salida)}</td><td>${esc(p.score)}${p.nivelFamilias && p.nivelFamilias !== '-' ? ' · ' + esc(p.nivelFamilias) + '/6' : ''}</td><td>${hIt(p.abierta)}</td></tr>`).join('') : '<tr><td colspan="8" class="mut">Ninguna abierta</td></tr>';
-  $('ncas').textContent = cas.length + ' casillas con estos filtros';
-  $('casillas').innerHTML = cas.map(c => `<tr><td><b>${esc(estCode(c))} · ${esc(c.tf)} · ${esc(c.s)} · ${c.lado === 'V' ? 'vende' : 'compra'}</b></td><td><span class="tag ${c.nivel === 'titular' ? 'tit' : 'obs'}">${c.nivel === 'titular' ? 'Titular' : 'Observación'}</span></td><td>${esc(c.salida)}</td><td>${c.ops}</td><td>${c.ganadas}</td><td class="${c.R >= 0 ? 'up' : 'down'}">${sgn(c.R)}</td><td class="${c.R >= 0 ? 'up' : 'down'}">${sgn(c.R * 2)} €</td><td>${c.abierta ? '● abierta' : ''}</td></tr>`).join('');
-  $('cerradas').innerHTML = cerT.length ? cerT.slice(0, 60).map(x => `<tr><td><b>${esc(estCode(x))} · ${esc(x.s)} ${esc(x.tf)} ${x.dir < 0 ? 'vende' : 'compra'}</b></td><td>${num(x.entrada)} → ${x.confirmada ? num(x.salidaPrecio) : '…'}</td><td>${esc(x.motivo)}</td><td class="${!x.confirmada ? 'mut' : x.R >= 0 ? 'up' : 'down'}">${x.confirmada ? (x.sinDato ? 'sin dato del bróker' : sgn(x.R) + 'R · ' + sgn(x.euros) + ' €') : 'pendiente de Pepperstone'}</td><td>${hIt(x.abierta)} → ${hIt(x.cerrada)}</td></tr>`).join('') : '<tr><td colspan="5" class="mut">Todavía ninguna en las casillas seleccionadas</td></tr>';
-  $('tarjetas').innerHTML = (st.tarjetas || []).map(k => `<div class="card" style="background:#0c1626"><div style="font-weight:700;font-size:15px">${esc(k.estrategia)} · ${esc(k.marco)}</div>
-    <div class="mut" style="margin:4px 0 8px">${esc(k.broker)} · ${esc(k.horario)}</div>
-    <div style="font-size:13px">${k.casillas.map(c => `${esc(c.activo)} ${esc(c.lado)} (${esc(c.salida)}${c.nivel === 'titular' ? ', titular' : ''})`).join(' · ')}</div>
-    <div class="mut" style="font-size:12px;margin-top:6px">${k.salidas.map(esc).join('<br>')}</div>
-    <div style="margin-top:8px;font-size:13px">Pepperstone: ${k.pepperstone.ops} ops · ${k.pepperstone.ganadas} ganadas · <b class="${k.pepperstone.R >= 0 ? 'up' : 'down'}">${sgn(k.pepperstone.R)}R</b> · ${sgn(k.pepperstone.euros)} € · abiertas ${k.abiertas}</div></div>`).join('');
-  const hk = st.historialKraken || {}; $('histnota').textContent = hk.nota || hk.error || '';
-  $('hist').innerHTML = (hk.grupos || []).map(g => `<tr><td>${esc(g.grupo)}</td><td>${g.ops}</td><td>${g.ganadas}</td><td class="${g.R >= 0 ? 'up' : 'down'}">${sgn(g.R)}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Sin datos</td></tr>';
+
+  $('act').textContent = 'actualizado ' + hIt(st.ahora) + (st.latido ? ' · latido ' + hIt(st.latido) + ' · ' + Object.keys(st.revisiones || {}).length + ' casillas leídas' : '');
+  $('turnos').innerHTML = (st.turnos || []).map(t => {
+    const on = (st.abiertosAhora || []).includes(t.id);
+    return `<div class="turno ${on ? 'on' : ''}"><div style="font-weight:600">${esc(t.nombre)}</div><div style="font-size:12px;opacity:.85">${esc(t.italia)}</div><div style="font-size:11px;margin-top:5px;font-weight:600">${on ? '● Abierto ahora' : 'Cerrado'}</div></div>`;
+  }).join('');
+
+  const cas = (st.casillas || []).filter(pasa), ids = new Set(cas.map(c => c.id));
+  const cerT = (st.cerradas || []).filter(x => ids.has(x.casilla));
+  const cer = cerT.filter(x => x.confirmada && !x.sinDato);
+  const ab = (st.abiertas || []).filter(x => ids.has(x.casilla));
+  const R = cer.reduce((a, x) => a + (x.R || 0), 0);
+  const EUR = cer.reduce((a, x) => a + (x.euros || 0), 0);
+  const gan = cer.filter(x => x.R > 0).length;
+  const pend = cerT.length - cer.length;
+
+  const k = [
+    ['Resultado real (Pepperstone)', sgn(R) + 'R', clsVal(R, cer.length), cer.length ? `${cer.length} operaciones liquidadas` : '0 cerradas aún · acumulando muestra'],
+    ['Euros netos (Pepperstone)', sgn(EUR) + ' €', clsVal(EUR, cer.length), 'incluye spread, swap y comisión real cTrader'],
+    ['Saldo Demo #4285238', cp && cp.balanceEur != null ? num(cp.balanceEur) + ' €' : '–', 'up', cp ? `${cp.modoCuenta} · ${cp.leverage}` : 'cuenta exclusiva de Anastasia'],
+    ['% ganadas', cer.length ? Math.round(gan / cer.length * 100) + ' %' : '–', '', cer.length + ' confirmadas' + (pend ? ' · ' + pend + ' conciliando' : '')],
+    ['Abiertas ahora', String(ab.length), ab.length ? 'up' : 'neu', 'SL/TP personal en servidor Pepperstone'],
+    ['Alcance activo', `${(st.activos || []).length} activos`, '', `${cas.length} de ${(st.casillas || []).length} casillas visibles`]
+  ];
+  $('kpis').innerHTML = k.map(([t, v, c, n]) => `<div class="card kpi"><div class="mut" style="font-size:12px">${esc(t)}</div><div class="v ${c}">${esc(v)}</div><div class="mut" style="font-size:12px;margin-top:4px">${esc(n)}</div></div>`).join('');
+
+  $('abiertas').innerHTML = ab.length ? ab.map(p => {
+    const d = p.digits ?? 2;
+    const fl = p.flotanteR;
+    return `<tr>
+      <td><b>${esc(estCode(p))} · ${esc(p.tf)}</b><div class="mut" style="font-size:11px">#${esc(p.real && p.real.positionId)}</div></td>
+      <td><b>${esc(p.s)}</b> <span class="mut" style="font-size:11.5px">${esc(p.simboloBroker || '')}</span></td>
+      <td class="${p.dir < 0 ? 'down' : 'up'}"><b>${p.dir < 0 ? '▼ Venta' : '▲ Compra'}</b></td>
+      <td>${num(p.entrada, d)}</td>
+      <td>${num(p.precioActual, d)}</td>
+      <td class="${clsVal(fl, fl != null ? 1 : 0)}"><b>${fl != null ? sgn(fl) + 'R' : '–'}</b></td>
+      <td>${num(p.sl, d)}${p.armada ? ' <span class="tag tit">BE</span>' : ''}</td>
+      <td>${p.tp == null ? 'dinámico' : num(p.tp, d)}</td>
+      <td>${esc(p.salida)}</td>
+      <td>${esc(p.score)}${p.nivelFamilias && p.nivelFamilias !== '-' ? ' · ' + esc(p.nivelFamilias) + '/6' : ''}</td>
+      <td>${hIt(p.abierta)}</td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="11" class="mut">Ninguna posición abierta con los filtros actuales. El motor vigila cada cierre de vela en los turnos abiertos.</td></tr>';
+
+  $('tarjetas').innerHTML = (st.tarjetas || []).map(k => `<div class="card" style="background:var(--card2)">
+    <div class="row"><div style="font-weight:700;font-size:15px">${esc(k.estrategia)} · ${esc(k.marco)}</div><span class="tag ${k.abiertas ? 'tit' : 'obs'}">${k.abiertas} abierta(s)</span></div>
+    <div class="mut" style="margin:4px 0 6px;font-size:12px">${esc(k.broker)}</div>
+    <div style="font-size:12.5px;color:#cfe0f5">${k.activosCount || ''} activos (${k.casillasCount || ''} casillas C+V): <span class="mut">${esc(k.activosResumen || '')}</span></div>
+    <div class="mut" style="font-size:11.5px;margin-top:6px">${(k.salidas || []).map(esc).join('<br>')}</div>
+    <div style="margin-top:8px;font-size:13px">Cerradas: <b>${k.pepperstone.ops}</b> · Ganadas: ${k.pepperstone.ganadas} · <b class="${clsVal(k.pepperstone.R, k.pepperstone.ops)}">${sgn(k.pepperstone.R)}R</b> · <span class="${clsVal(k.pepperstone.euros, k.pepperstone.ops)}">${sgn(k.pepperstone.euros)} €</span></div>
+  </div>`).join('');
+
+  $('ncas').textContent = `${cas.length} casillas mostradas (de ${(st.casillas || []).length} totales)`;
+  $('casillas').innerHTML = cas.map(c => {
+    const rev = c.revision || {};
+    const d = c.digits ?? 2;
+    const estadoAhora = c.abierta
+      ? `<span class="tag tit">● Abierta @ ${num(c.abierta.entrada, d)}</span> `
+      : (rev.precio != null ? `<b>${num(rev.precio, d)}</b> · ` : '');
+    const det = rev.que ? `<span class="mut" style="font-size:12px">${esc(rev.que)}</span>` : '<span class="mut" style="font-size:12px">esperando primera lectura…</span>';
+    return `<tr>
+      <td><b>${esc(estCode(c))} · ${esc(c.tf)} · ${esc(c.s)} · <span class="${c.lado === 'V' ? 'down' : 'up'}">${c.lado === 'V' ? 'vende' : 'compra'}</span></b></td>
+      <td><span class="tag ${rev.enTurno ? 'tit' : 'obs'}">${esc(c.turno || '')}</span></td>
+      <td>${esc(c.salida)}</td>
+      <td>${c.ops}</td>
+      <td>${c.ganadas}</td>
+      <td class="${clsVal(c.R, c.ops)}">${c.ops ? sgn(c.R) + 'R' : '0,00R'}</td>
+      <td class="${clsVal(c.euros, c.ops)}">${c.ops ? sgn(c.euros) + ' €' : '0,00 €'}</td>
+      <td>${estadoAhora}${det}</td>
+    </tr>`;
+  }).join('');
+
+  $('cerradas').innerHTML = cerT.length ? cerT.slice(0, 80).map(x => {
+    const d = x.digits ?? 2;
+    return `<tr>
+      <td><b>${esc(estCode(x))} · ${esc(x.s)} ${esc(x.tf)}</b></td>
+      <td class="${x.dir < 0 ? 'down' : 'up'}">${x.dir < 0 ? '▼ Venta' : '▲ Compra'}</td>
+      <td>${num(x.entrada, d)} → ${x.confirmada ? num(x.salidaPrecio, d) : '…'}</td>
+      <td>${esc(x.motivo)}</td>
+      <td class="${!x.confirmada ? 'mut' : clsVal(x.R, 1)}">${x.confirmada ? (x.sinDato ? 'sin deal en bróker' : `${sgn(x.R)}R · ${sgn(x.euros)} €`) : 'conciliando con Pepperstone…'}</td>
+      <td>${hIt(x.abierta)} → ${hIt(x.cerrada)}</td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="6" class="mut">Todavía no hay operaciones cerradas en Anastasia con estos filtros.</td></tr>';
+
+  const hk = st.historialKraken || {};
+  $('histnota').textContent = hk.nota || hk.error || '';
+  $('hist').innerHTML = (hk.grupos || []).map(g => `<tr><td>${esc(g.grupo)}</td><td>${g.ops}</td><td>${g.ganadas}</td><td class="${clsVal(g.R, g.ops)}">${sgn(g.R)}R</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Sin datos</td></tr>';
   $('log').textContent = (st.log || []).join('\n') || 'Sin novedades';
+
+  renderActivos();
+  if (!chatOcupado) renderChat();
+  gBotones();
 }
+
 async function cargar() {
   try {
     const r = await fetch(API + '/anastasia/estado', { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    st = await r.json(); connOk = true;
-  } catch (e) { connOk = false; $('act').textContent = 'sin conexión con el motor'; }
+    st = await r.json();
+    connOk = true;
+  } catch (e) {
+    connOk = false;
+    $('act').textContent = 'reintentando conexión con el motor…';
+  }
   render();
 }
-render(); cargar(); setInterval(() => { if (!document.hidden) cargar(); }, 60000);
 
-// ---- Gráficos de Pepperstone ----
-const GSYM = [['NVDA', 338, 'NVDA'], ['TSLA', 339, 'TSLA'], ['GOOG', 335, 'GOOGL'], ['AMZN', 332, 'AMZN'], ['PLTR', 416, 'PLTR'], ['TSM', 7168, 'TSM'], ['AAPL', 333, 'AAPL'], ['BABA', 330, 'BABA'], ['Oro', 41, 'XAUUSD'], ['Solana', 1614, 'SOLUSD']];
-const GDIAS = { '5m': 2, '15m': 5, '1H': 20 };
-const g = { sym: 'NVDA', tf: '5m', bars: [] };
-function gSeg(el, ops, cur, fn) { el.innerHTML = ''; ops.forEach(o => { const b = document.createElement('button'); b.type = 'button'; b.textContent = o; if (o === cur) b.className = 'sel'; b.onclick = () => fn(o); el.appendChild(b); }); }
-function gBotones() { gSeg($('g-sym'), GSYM.map(x => x[0]), g.sym, o => { g.sym = o; gCargar(); }); gSeg($('g-tf'), ['5m', '15m', '1H'], g.tf, o => { g.tf = o; gCargar(); }); }
+// ---- Buscador para agregar símbolos de Pepperstone ----
+async function buscarSimbolos() {
+  const q = ($('q-sym').value || '').trim();
+  const box = $('res-busqueda');
+  if (!q) { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  box.innerHTML = '<span class="mut">Buscando en los 6.472 símbolos de Pepperstone…</span>';
+  try {
+    const r = await fetch(`${API}/pep/simbolos?q=${encodeURIComponent(q)}`, { cache: 'no-store' }).then(x => x.json());
+    const yaIds = new Set(((st && st.activos) || []).map(a => +a.id));
+    const lista = (r.symbols || []).filter(s => s.enabled !== false).slice(0, 12);
+    if (!lista.length) { box.innerHTML = '<span class="mut">Ningún símbolo coincide con esa búsqueda.</span>'; return; }
+    box.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:6px;background:var(--card2);padding:10px;border-radius:10px;border:1px solid var(--line)">` +
+      lista.map(s => yaIds.has(+s.id)
+        ? `<span class="pill" style="opacity:.65">${esc(s.name)} · ya en catálogo</span>`
+        : `<button class="btn sm pri" type="button" onclick="agregarSimbolo(${+s.id}, '${esc(s.name)}')">+ ${esc(s.name)} <span style="opacity:.8;font-weight:400">(${esc((s.desc || '').slice(0, 26))})</span></button>`
+      ).join('') + `</div>`;
+  } catch (e) {
+    box.innerHTML = `<span class="down">Error buscando símbolos: ${esc(e.message)}</span>`;
+  }
+}
+$('btn-buscar').onclick = buscarSimbolos;
+$('q-sym').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); buscarSimbolos(); } };
+
+window.agregarSimbolo = async (id, name) => {
+  const tok = getTok();
+  if (!tok) { $('btn-clave').click(); return; }
+  try {
+    const r = await fetch(API + '/anastasia/activos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-kraken-token': tok },
+      body: JSON.stringify({ accion: 'agregar', id })
+    }).then(x => x.json());
+    if (!r.ok) { alert(r.error || 'No se pudo agregar'); return; }
+    $('res-busqueda').style.display = 'none';
+    $('q-sym').value = '';
+    await cargar();
+    g.sym = r.clave;
+    gCargar();
+  } catch (e) { alert('Error: ' + e.message); }
+};
+
+// ---- Chat con Anastasia (Gemini API + Firestore) ----
+async function enviarChat(texto) {
+  const msg = String(texto || '').trim();
+  if (!msg || chatOcupado) return;
+  const tok = getTok();
+  if (!tok) { $('btn-clave').click(); return; }
+  chatOcupado = true;
+  $('chat-send').disabled = true;
+  $('chat-sub').textContent = 'Anastasia está analizando…';
+  st = st || { chatHistorial: [] };
+  st.chatHistorial = (st.chatHistorial || []).concat([{ rol: 'pedro', texto: msg, a: new Date().toISOString() }]);
+  renderChat();
+  try {
+    const r = await fetch(API + '/anastasia/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-kraken-token': tok },
+      body: JSON.stringify({ mensaje: msg })
+    }).then(x => x.json());
+    if (!r.ok) {
+      st.chatHistorial.push({ rol: 'anastasia', texto: '⚠️ ' + (r.error || 'Error consultando Gemini'), a: new Date().toISOString() });
+    } else {
+      st.chatHistorial.push({ rol: 'anastasia', texto: r.respuesta, modelo: r.modelo, a: new Date().toISOString() });
+    }
+  } catch (e) {
+    st.chatHistorial.push({ rol: 'anastasia', texto: '⚠️ Error de conexión: ' + e.message, a: new Date().toISOString() });
+  } finally {
+    chatOcupado = false;
+    $('chat-send').disabled = false;
+    $('chat-sub').textContent = 'Conversación guardada en Firebase Firestore';
+    renderChat();
+  }
+}
+
+$('chat-form').onsubmit = e => {
+  e.preventDefault();
+  const v = $('chat-inp').value;
+  $('chat-inp').value = '';
+  enviarChat(v);
+};
+document.querySelectorAll('[data-q]').forEach(b => { b.onclick = () => enviarChat(b.getAttribute('data-q')); });
+
+// ---- Gráfico de velas de Pepperstone (todos los activos del catálogo) ----
+const GDIAS = { '5m': 3, '15m': 8, '1H': 25 };
+const g = { sym: 'SOLUSD', tf: '5m', bars: [], digits: 2 };
+
+function listaGrafico() {
+  if (st && Array.isArray(st.activos) && st.activos.length) {
+    return st.activos.map(a => ({ clave: a.clave, id: a.id, nombre: a.nombre, digits: a.digits ?? 2, enSesion: a.enSesion }));
+  }
+  return [
+    { clave: 'SOLUSD', id: 1614, nombre: 'SOLUSD', digits: 2, enSesion: true },
+    { clave: 'XAUUSD', id: 41, nombre: 'XAUUSD', digits: 2, enSesion: true },
+    { clave: 'AUS200', id: 123, nombre: 'AUS200', digits: 1, enSesion: false },
+    { clave: 'JPN225', id: 112, nombre: 'JPN225', digits: 1, enSesion: false },
+    { clave: 'HK50', id: 118, nombre: 'HK50', digits: 1, enSesion: false },
+    { clave: 'GER40', id: 110, nombre: 'GER40', digits: 1, enSesion: false },
+    { clave: 'NVDA', id: 338, nombre: 'NVDA.US', digits: 2, enSesion: false },
+    { clave: 'TSLA', id: 339, nombre: 'TSLA.US', digits: 2, enSesion: false }
+  ];
+}
+
+function gSeg(el, ops, cur, fn) {
+  el.innerHTML = '';
+  ops.forEach(o => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = o.label;
+    if (o.val === cur) b.className = 'sel';
+    b.onclick = () => fn(o.val);
+    el.appendChild(b);
+  });
+}
+
+function gBotones() {
+  const ls = listaGrafico();
+  if (!ls.some(x => x.clave === g.sym) && ls.length) g.sym = ls[0].clave;
+  gSeg($('g-sym'), ls.map(x => ({ val: x.clave, label: (x.enSesion ? '● ' : '') + x.clave })), g.sym, v => { g.sym = v; gCargar(); });
+  gSeg($('g-tf'), ['5m', '15m', '1H'].map(x => ({ val: x, label: x })), g.tf, v => { g.tf = v; gCargar(); });
+}
+
 async function gCargar() {
-  gBotones(); const s = GSYM.find(x => x[0] === g.sym);
-  $('g-info').textContent = 'cargando…';
-  try { const r = await fetch(`${API}/pep/velas?id=${s[1]}&tf=${g.tf}&dias=${GDIAS[g.tf]}`, { cache: 'no-store' }).then(r => r.json()); g.bars = (r.bars || []).slice(-160); $('g-info').textContent = g.bars.length ? `${s[0]} ${g.tf} · último ${num(g.bars[g.bars.length - 1].c)} · ${hIt(g.bars[g.bars.length - 1].t)}` : (r.error || 'sin velas'); }
-  catch (e) { $('g-info').textContent = 'sin conexión'; g.bars = []; }
+  gBotones();
+  const s = listaGrafico().find(x => x.clave === g.sym);
+  if (!s) return;
+  g.digits = s.digits ?? 2;
+  $('g-info').textContent = `cargando ${s.nombre} (${g.tf})…`;
+  try {
+    const r = await fetch(`${API}/pep/velas?id=${s.id}&tf=${g.tf}&dias=${GDIAS[g.tf]}`, { cache: 'no-store' }).then(x => x.json());
+    g.bars = (r.bars || []).slice(-160);
+    $('g-info').textContent = g.bars.length
+      ? `${s.nombre} · ${g.tf} · último ${num(g.bars[g.bars.length - 1].c, g.digits)} · vela ${hIt(g.bars[g.bars.length - 1].t)}`
+      : (r.error || 'sin velas');
+  } catch (e) {
+    $('g-info').textContent = 'sin conexión';
+    g.bars = [];
+  }
   gDibujar();
 }
+
 function gDibujar() {
-  const cv = $('g-cv'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
-  const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
-  const B = g.bars; if (!B.length) return;
-  const s = GSYM.find(z => z[0] === g.sym)[2];
-  const pos = st ? st.abiertas.filter(p => p.s === s) : [], cer = st ? st.cerradas.filter(p => p.s === s) : [];
+  const cv = $('g-cv'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const x = cv.getContext('2d');
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.clearRect(0, 0, W, H);
+  const B = g.bars;
+  if (!B.length) return;
+  const d = g.digits ?? 2;
+  const pos = st ? (st.abiertas || []).filter(p => p.s === g.sym) : [];
+  const cer = st ? (st.cerradas || []).filter(p => p.s === g.sym) : [];
   let lo = Math.min(...B.map(b => b.l)), hi = Math.max(...B.map(b => b.h));
   pos.forEach(p => { [p.entrada, p.sl, p.tp].forEach(v => { if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }); });
   const pad = (hi - lo) * 0.06 || 1; lo -= pad; hi += pad;
-  const L = 8, R = 64, T = 8, Bm = 22, cw = (W - L - R) / B.length, Y = v => T + (hi - v) / (hi - lo) * (H - T - Bm);
+  const L = 8, R = 74, T = 8, Bm = 22, cw = (W - L - R) / B.length, Y = v => T + (hi - v) / (hi - lo) * (H - T - Bm);
   x.font = '11px Inter,sans-serif'; x.fillStyle = '#7f93ad'; x.strokeStyle = '#1c2b44'; x.lineWidth = 1;
-  for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4, y = Y(v); x.beginPath(); x.moveTo(L, y); x.lineTo(W - R, y); x.stroke(); x.fillText(num(v), W - R + 6, y + 4); }
-  B.forEach((b, i) => { const cx = L + i * cw + cw / 2, up = b.c >= b.o; x.strokeStyle = x.fillStyle = up ? '#5fe0b5' : '#ff9a62';
-    x.beginPath(); x.moveTo(cx, Y(b.h)); x.lineTo(cx, Y(b.l)); x.stroke(); const y1 = Y(Math.max(b.o, b.c)), y2 = Y(Math.min(b.o, b.c)); x.fillRect(cx - Math.max(1, cw * 0.35), y1, Math.max(2, cw * 0.7), Math.max(1, y2 - y1)); });
-  const xDe = t => { const ms = Date.parse(t); let k = B.findIndex(b => Date.parse(b.t) > ms) - 1; if (k < 0) k = Date.parse(B[0].t) > ms ? -1 : B.length - 1; return k < 0 ? null : L + k * cw + cw / 2; };
-  const linea = (v, c, txt) => { if (v == null) return; const y = Y(v); x.strokeStyle = c; x.setLineDash([5, 4]); x.beginPath(); x.moveTo(L, y); x.lineTo(W - R, y); x.stroke(); x.setLineDash([]); x.fillStyle = c; x.fillText(txt, L + 4, y - 4); };
-  pos.forEach(p => { linea(p.entrada, '#58a6ff', 'entrada ' + num(p.entrada)); linea(p.sl, '#ff6b6b', 'stop'); linea(p.tp, '#5fe0b5', 'objetivo'); });
-  const flecha = (t, v, dir) => { const cx = xDe(t); if (cx == null || v == null) return; const y = Y(v); x.fillStyle = dir > 0 ? '#5fe0b5' : '#ff9a62'; x.beginPath();
-    if (dir > 0) { x.moveTo(cx, y + 2); x.lineTo(cx - 6, y + 12); x.lineTo(cx + 6, y + 12); } else { x.moveTo(cx, y - 2); x.lineTo(cx - 6, y - 12); x.lineTo(cx + 6, y - 12); } x.fill(); };
+  for (let i = 0; i <= 4; i++) {
+    const v = lo + (hi - lo) * i / 4, y = Y(v);
+    x.beginPath(); x.moveTo(L, y); x.lineTo(W - R, y); x.stroke();
+    x.fillText(num(v, d), W - R + 6, y + 4);
+  }
+  B.forEach((b, i) => {
+    const cx = L + i * cw + cw / 2, up = b.c >= b.o;
+    x.strokeStyle = x.fillStyle = up ? '#5fe0b5' : '#ff9a62';
+    x.beginPath(); x.moveTo(cx, Y(b.h)); x.lineTo(cx, Y(b.l)); x.stroke();
+    const y1 = Y(Math.max(b.o, b.c)), y2 = Y(Math.min(b.o, b.c));
+    x.fillRect(cx - Math.max(1, cw * 0.35), y1, Math.max(2, cw * 0.7), Math.max(1, y2 - y1));
+  });
+  const xDe = t => {
+    const ms = Date.parse(t);
+    let k = B.findIndex(b => Date.parse(b.t) > ms) - 1;
+    if (k < 0) k = Date.parse(B[0].t) > ms ? -1 : B.length - 1;
+    return k < 0 ? null : L + k * cw + cw / 2;
+  };
+  const linea = (v, c, txt) => {
+    if (v == null) return;
+    const y = Y(v);
+    x.strokeStyle = c; x.setLineDash([5, 4]);
+    x.beginPath(); x.moveTo(L, y); x.lineTo(W - R, y); x.stroke();
+    x.setLineDash([]); x.fillStyle = c; x.fillText(txt, L + 4, y - 4);
+  };
+  pos.forEach(p => {
+    linea(p.entrada, '#58a6ff', `${estCode(p)} entrada ${num(p.entrada, d)}`);
+    linea(p.sl, '#ff6b6b', `SL ${num(p.sl, d)}`);
+    linea(p.tp, '#5fe0b5', `TP ${num(p.tp, d)}`);
+  });
+  const flecha = (t, v, dir) => {
+    const cx = xDe(t); if (cx == null || v == null) return;
+    const y = Y(v); x.fillStyle = dir > 0 ? '#5fe0b5' : '#ff9a62';
+    x.beginPath();
+    if (dir > 0) { x.moveTo(cx, y + 2); x.lineTo(cx - 6, y + 12); x.lineTo(cx + 6, y + 12); }
+    else { x.moveTo(cx, y - 2); x.lineTo(cx - 6, y - 12); x.lineTo(cx + 6, y - 12); }
+    x.fill();
+  };
   pos.concat(cer).forEach(p => flecha(p.abierta, p.entrada, p.dir));
-  x.fillStyle = '#7f93ad'; [0, Math.floor(B.length / 2), B.length - 1].forEach(i => x.fillText(hIt(B[i].t), Math.min(W - R - 70, L + i * cw), H - 6));
+  x.fillStyle = '#7f93ad';
+  [0, Math.floor(B.length / 2), B.length - 1].forEach(i => x.fillText(hIt(B[i].t), Math.min(W - R - 76, L + i * cw), H - 6));
 }
+
 window.addEventListener('resize', () => gDibujar());
-gCargar(); setInterval(() => { if (!document.hidden) gCargar(); }, 60000);
+render();
+cargar().then(() => gCargar());
+setInterval(() => { if (!document.hidden) { cargar(); gCargar(); } }, 60000);
 </script>
 </body>
 </html>

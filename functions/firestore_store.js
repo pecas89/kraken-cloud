@@ -383,10 +383,15 @@ async function syncAnastasiaState(estado, force = false) {
             updatedAt: new Date().toISOString(),
             version: estado.version || 1,
             inicio: estado.inicio || null,
+            soloReal: estado.soloReal || null,
+            archivoFantasma: estado.archivoFantasma || null,
             abiertas: (estado.abiertas || []).slice(0, 100),
             cerradas: (estado.cerradas || []).slice(0, 400),
             ultimaVela: estado.ultimaVela || {},
             ultimaBajada: estado.ultimaBajada || {},
+            activosExtra: estado.activosExtra || {},
+            activosPausados: estado.activosPausados || [],
+            chatHistorial: (estado.chatHistorial || []).slice(-30),
             log: (estado.log || []).slice(0, 120),
             errores: estado.errores || 0,
             gastoVertex: estado.gastoVertex || null
@@ -395,6 +400,50 @@ async function syncAnastasiaState(estado, force = false) {
     } catch (e) {
         console.warn('⚠️ [FirestoreStore] Error guardando anastasia_v1/estado:', e.message);
         return false;
+    }
+}
+
+async function saveAnastasiaClosedTrade(trade) {
+    if (!isConfigured() || !trade) return false;
+    const rawId = (trade.real && trade.real.positionId) || trade.dealId || `${trade.casilla || 'op'}_${trade.cerrada || Date.now()}`;
+    const docId = String(rawId).replace(/[^\w.-]/g, '_');
+    try {
+        await fsPatchDoc('anastasia_operaciones', docId, {
+            ...trade,
+            docId,
+            persistedAt: new Date().toISOString()
+        });
+        return true;
+    } catch (e) {
+        console.warn('⚠️ [FirestoreStore] Error guardando anastasia_operaciones:', e.message);
+        return false;
+    }
+}
+
+async function queryAnastasiaClosedTrades(limit = 400) {
+    const token = await getAccessToken();
+    if (!token) return [];
+    try {
+        const res = await fetch(`https://firestore.googleapis.com/v1/projects/${FIRESTORE_PROJECT}/databases/(default)/documents:runQuery`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                structuredQuery: {
+                    from: [{ collectionId: 'anastasia_operaciones' }],
+                    orderBy: [{ field: { fieldPath: 'cerrada' }, direction: 'DESCENDING' }],
+                    limit
+                }
+            })
+        });
+        if (!res.ok) return [];
+        const rows = await res.json();
+        if (!Array.isArray(rows)) return [];
+        return rows.filter(r => r.document).map(r => fromFsDoc(r.document));
+    } catch (e) {
+        return [];
     }
 }
 
@@ -407,5 +456,7 @@ module.exports = {
     syncEngineState,
     saveDailyPerformanceMetric,
     loadAnastasiaState,
-    syncAnastasiaState
+    syncAnastasiaState,
+    saveAnastasiaClosedTrade,
+    queryAnastasiaClosedTrades
 };

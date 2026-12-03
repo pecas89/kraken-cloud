@@ -112,7 +112,8 @@ const server = http.createServer(async (req, res) => {
     // que Alpaca no tiene, y para que las estrategias vean el mismo precio que ejecuta el broker). No envía órdenes.
     if (url === '/pep/simbolos' || url === '/pep/velas') {
         const pep = require('./pepperstone_centinela');
-        const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }); res.end(JSON.stringify(obj)); };
+        const anaBroker = require('../anastasia/pepperstone');
+        const send = sendJsonGzip;
         try {
             if (url === '/pep/simbolos') {
                 const now = Date.now();
@@ -124,15 +125,12 @@ const server = http.createServer(async (req, res) => {
             const id = parseInt(parsedUrl.searchParams.get('id'), 10), tf = parsedUrl.searchParams.get('tf') || '1H';
             const dias = Math.min(120, Math.max(1, parseInt(parsedUrl.searchParams.get('dias') || '10', 10)));
             if (!(id > 0)) return send(400, { error: 'falta id' });
-            const to = Date.now(), from = to - dias * 864e5;
-            const r = await pep.getTrendbarsViaOpenAPI(id, tf, from, to);
+            const r = await anaBroker.velasPorId(id, tf, dias);
             return send(r.error ? 502 : 200, r.error ? r : { id, tf, n: r.bars.length, bars: r.bars });
         } catch (e) { return send(500, { error: e.message }); }
     }
 
-    // [CLAUDE v3.17] RESUMEN DEL EXAMEN (pequeño, legible desde cualquier sitio, sin el PC de Pedro):
-    // por casilla activo|marco|lado, señales oficiales de la estrategia, R por mes con cada salida.
-    // [ANASTASIA v1] estado del motor fantasma de la app nueva
+    // [ANASTASIA 24h] Panel web, estado en vivo, gestión dinámica de activos y chat Gemini guardado en Firestore
     if (url === '/anastasia' || url === '/anastasia/') {
         try { const h = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'anastasia.html')); res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(h); }
         catch (e) { res.writeHead(500, { 'Content-Type': 'text/plain' }); return res.end('panel no disponible: ' + e.message); }
@@ -144,8 +142,66 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url === '/anastasia/estado') {
-        try { const m = require('../anastasia/motor'); return sendJsonGzip(200, m.resumen()); }
+        try { const m = require('../anastasia/motor'); return sendJsonGzip(200, await m.resumenConCuenta()); }
         catch (e) { return sendJsonGzip(500, { error: e.message }); }
+    }
+
+    if (url === '/anastasia/activos' && req.method === 'POST') {
+        const expectedTok = process.env.KRAKEN_CEREBRO_TOKEN;
+        if (!expectedTok || req.headers['x-kraken-token'] !== expectedTok) {
+            return sendJsonGzip(401, { ok: false, error: 'Clave no válida (pulsa "🔑 Clave" arriba a la derecha en el panel)' });
+        }
+        let body = '';
+        req.on('data', c => { if (body.length < 32000) body += c; });
+        req.on('end', async () => {
+            try {
+                const j = body ? JSON.parse(body) : {};
+                const m = require('../anastasia/motor');
+                if (j.accion === 'pausar') {
+                    const out = m.alternarPausaActivo(j.clave, j.pausar);
+                    return sendJsonGzip(out.ok ? 200 : 400, out);
+                }
+                const out = await m.agregarActivo(j);
+                return sendJsonGzip(out.ok ? 200 : 400, out);
+            } catch (e) {
+                return sendJsonGzip(500, { ok: false, error: e.message });
+            }
+        });
+        return;
+    }
+
+    if (url === '/anastasia/chat' && req.method === 'POST') {
+        const expectedTok = process.env.KRAKEN_CEREBRO_TOKEN;
+        if (!expectedTok || req.headers['x-kraken-token'] !== expectedTok) {
+            return sendJsonGzip(401, { ok: false, error: 'Clave no válida (pulsa "🔑 Clave" arriba a la derecha para hablar con Anastasia)' });
+        }
+        const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+        global.__anaChatHits = global.__anaChatHits || {};
+        const now = Date.now(), win = 60 * 60 * 1000;
+        const hits = (global.__anaChatHits[ip] || []).filter(t => now - t < win);
+        if (hits.length >= 45) return sendJsonGzip(429, { ok: false, error: 'Límite horario alcanzado (45 mensajes/hora)' });
+        hits.push(now); global.__anaChatHits[ip] = hits;
+
+        let body = '';
+        req.on('data', c => { if (body.length < 32000) body += c; });
+        req.on('end', async () => {
+            try {
+                const j = body ? JSON.parse(body) : {};
+                const msg = String(j.mensaje || '').trim();
+                if (!msg) return sendJsonGzip(400, { ok: false, error: 'Escribe un mensaje para Anastasia' });
+                const m = require('../anastasia/motor');
+                const gerente = require('../anastasia/gerente');
+                const stActual = await m.resumenConCuenta();
+                const r = await gerente.conversar(msg, stActual);
+                if (!r.ok) return sendJsonGzip(502, { ok: false, error: r.error || 'Anastasia no pudo responder' });
+                m.guardarMensajeChat('pedro', msg, null);
+                m.guardarMensajeChat('anastasia', r.texto, r.modelo || null);
+                return sendJsonGzip(200, { ok: true, respuesta: r.texto, modelo: r.modelo, usd: r.usd });
+            } catch (e) {
+                return sendJsonGzip(500, { ok: false, error: e.message });
+            }
+        });
+        return;
     }
 
     if (url === '/backtest/resumen') {
