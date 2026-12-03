@@ -232,6 +232,31 @@ const server = http.createServer(async (req, res) => {
         } catch (e) { return send(500, { error: e.message }); }
     }
 
+    // [CLAUDE v3.30] LABORATORIO DE LA NOCHE (solo lectura, velas de Alpaca): /lab?run=1&activos=..&marcos=..&estrategias=..&combos=..&solo_combos=1
+    //   /lab → estado y resultado (gzip). Un solo proceso a la vez, con prioridad baja (nice) y memoria limitada.
+    if (url === '/lab') {
+        const LAB = global.__krakenLab = global.__krakenLab || { running: false, startedAt: null, finishedAt: null, error: null, log: '' };
+        const outFile = path.join(__dirname, 'lab_noche_resultado.json');
+        const q = k => parsedUrl.searchParams.get(k);
+        if (q('run') === '1' && !LAB.running) {
+            LAB.running = true; LAB.startedAt = new Date().toISOString(); LAB.finishedAt = null; LAB.error = null; LAB.log = '';
+            const env = { ...process.env,
+                LAB_ACTIVOS: (q('activos') || '').replace(/[^A-Z,]/gi, '').toUpperCase(), LAB_MARCOS: (q('marcos') || '').replace(/[^0-9a-zA-Z,]/g, ''),
+                LAB_ESTRATEGIAS: (q('estrategias') || '').replace(/[^0-9a-z,]/gi, '').toLowerCase(), LAB_COMBOS: (q('combos') || '').replace(/[^0-9a-zA-Z|+;\-]/g, ''),
+                LAB_SOLO_COMBOS: q('solo_combos') === '1' ? '1' : '' };
+            for (const k of ['LAB_ACTIVOS', 'LAB_MARCOS', 'LAB_ESTRATEGIAS']) if (!env[k]) delete env[k];
+            const child = require('child_process').spawn('nice', ['-n', '15', process.execPath, '--max-old-space-size=320', path.join(__dirname, 'lab_noche.js')], { cwd: __dirname, env, stdio: ['ignore', 'pipe', 'pipe'] });
+            const keep = d => { LAB.log = (LAB.log + d.toString()).slice(-4000); };
+            child.stdout.on('data', keep); child.stderr.on('data', keep);
+            child.on('error', e => { LAB.running = false; LAB.error = e.message; LAB.finishedAt = new Date().toISOString(); });
+            child.on('exit', code => { LAB.running = false; LAB.finishedAt = new Date().toISOString(); if (code) LAB.error = 'salió con código ' + code; });
+        }
+        if (q('estado') === '1' || !fs.existsSync(outFile)) { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }); return res.end(JSON.stringify(LAB)); }
+        const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' };
+        if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { headers['Content-Encoding'] = 'gzip'; res.writeHead(200, headers); return fs.createReadStream(outFile).pipe(require('zlib').createGzip({ level: 6 })).pipe(res); }
+        res.writeHead(200, headers); return fs.createReadStream(outFile).pipe(res);
+    }
+
     if (url === '/backtest') {
         const BT = global.__krakenBacktest = global.__krakenBacktest || { running: false, startedAt: null, finishedAt: null, error: null, log: '' };
         const script = ['p9', 'p6'].includes(parsedUrl.searchParams.get('script')) ? parsedUrl.searchParams.get('script') : 'top10';   // [v3.14] p6 = laboratorio de P6   // [CLAUDE v3.8] p9 = laboratorio de P9 por marco
