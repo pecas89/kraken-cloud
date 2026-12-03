@@ -64,6 +64,16 @@
 
   <section class="kpis" id="kpis" aria-label="Resumen"></section>
 
+  <section class="card" aria-label="Tarjetas">
+    <h2>Tarjetas de estrategia</h2>
+    <div id="tarjetas" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px"></div>
+  </section>
+
+  <section class="card" aria-label="Historial Kraken">
+    <div class="row"><h2>Libro: historial del Kraken en Pepperstone</h2><span class="mut" id="histnota"></span></div>
+    <div class="tbl"><table><thead><tr><th>Grupo</th><th>Ops</th><th>Ganadas</th><th>R</th></tr></thead><tbody id="hist"></tbody></table></div>
+  </section>
+
   <section class="card" aria-label="Abiertas">
     <h2>Posiciones abiertas (fantasma)</h2>
     <div class="tbl"><table><thead><tr><th>Casilla</th><th>Lado</th><th>Entrada</th><th>Stop</th><th>Objetivo</th><th>Salida</th><th>Score · familias</th><th>Abierta (Italia)</th></tr></thead><tbody id="abiertas"></tbody></table></div>
@@ -126,6 +136,13 @@ function render() {
   $('ncas').textContent = cas.length + ' casillas con estos filtros';
   $('casillas').innerHTML = cas.map(c => `<tr><td><b>${esc(estCode(c))} · ${esc(c.tf)} · ${esc(c.s)} · ${c.lado === 'V' ? 'vende' : 'compra'}</b></td><td><span class="tag ${c.nivel === 'titular' ? 'tit' : 'obs'}">${c.nivel === 'titular' ? 'Titular' : 'Observación'}</span></td><td>${esc(c.salida)}</td><td>${c.ops}</td><td>${c.ganadas}</td><td class="${c.R >= 0 ? 'up' : 'down'}">${sgn(c.R)}</td><td class="${c.R >= 0 ? 'up' : 'down'}">${sgn(c.R * 2)} €</td><td>${c.abierta ? '● abierta' : ''}</td></tr>`).join('');
   $('cerradas').innerHTML = cer.length ? cer.slice(0, 60).map(x => `<tr><td><b>${esc(estCode(x))} · ${esc(x.s)} ${esc(x.tf)} ${x.dir < 0 ? 'vende' : 'compra'}</b></td><td>${num(x.entrada)} → ${num(x.salidaPrecio)}</td><td>${esc(x.motivo)}</td><td class="${x.R >= 0 ? 'up' : 'down'}">${sgn(x.R)}</td><td>${hIt(x.abierta)} → ${hIt(x.cerrada)}</td></tr>`).join('') : '<tr><td colspan="5" class="mut">Todavía ninguna en las casillas seleccionadas</td></tr>';
+  $('tarjetas').innerHTML = (st.tarjetas || []).map(k => `<div class="card" style="background:#0c1626"><div style="font-weight:700;font-size:15px">${esc(k.estrategia)} · ${esc(k.marco)}</div>
+    <div class="mut" style="margin:4px 0 8px">${esc(k.broker)} · ${esc(k.horario)}</div>
+    <div style="font-size:13px">${k.casillas.map(c => `${esc(c.activo)} ${esc(c.lado)} (${esc(c.salida)}${c.nivel === 'titular' ? ', titular' : ''})`).join(' · ')}</div>
+    <div class="mut" style="font-size:12px;margin-top:6px">${k.salidas.map(esc).join('<br>')}</div>
+    <div style="margin-top:8px;font-size:13px">Fantasma: ${k.fantasma.ops} ops · ${k.fantasma.ganadas} ganadas · <b class="${k.fantasma.R >= 0 ? 'up' : 'down'}">${sgn(k.fantasma.R)}R</b> · Pepperstone: ${k.pepperstone.ops} ops · abiertas ${k.abiertas}</div></div>`).join('');
+  const hk = st.historialKraken || {}; $('histnota').textContent = hk.nota || hk.error || '';
+  $('hist').innerHTML = (hk.grupos || []).map(g => `<tr><td>${esc(g.grupo)}</td><td>${g.ops}</td><td>${g.ganadas}</td><td class="${g.R >= 0 ? 'up' : 'down'}">${sgn(g.R)}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Sin datos</td></tr>';
   $('log').textContent = (st.log || []).join('\n') || 'Sin novedades';
 }
 async function cargar() {

@@ -9,7 +9,7 @@
  *     STD stop 1,5 ATR / objetivo 3 ATR · T2 stop 1,5 / objetivo 2 · PE (pescador) stop 1 ATR, si en 3 velas no
  *     llega a +0,5R sale, al +1R protege +0,2R y luego sigue a 1,5 ATR del mejor precio.
  *   Todas (5m, 15m y 1H) se cierran al cierre de NY: nada abierto de un día para otro (pedido de Pedro). Costes: 1 pb por lado (acciones EE. UU. en Pepperstone).
- * - No envía órdenes a ningún broker. Guarda su estado en anastasia_estado.json y lo sirve en /anastasia/estado.
+ * - Desde el 3-dic copia cada posición en la demo de Pepperstone (anastasia/pepperstone.js; ANASTASIA_PEP=off para apagar). Guarda su estado en anastasia_estado.json y lo sirve en /anastasia/estado.
  */
 'use strict';
 const fs = require('fs');
@@ -21,6 +21,7 @@ const { evaluateStrategiesForBar } = require('../functions/strategy_signals');
 const store = require('../functions/firestore_store');
 const turnos = require('./turnos');
 const vertex = require('./vertex');
+const broker = require('./pepperstone');
 
 // Equipo v1 (examen sep–nov con costes reales). titular = gana los 3 meses con varias salidas; observacion = 3 meses con una.
 const CASILLAS = [
@@ -135,6 +136,7 @@ function cerrar(pos, salida, motivo, t) {
     if (estado.cerradas.length > 2000) estado.cerradas.length = 2000;
     huboCambioCiclo = true;
     nota(`cierra ${pos.casilla} ${motivo} ${R >= 0 ? '+' : ''}${R.toFixed(2)}R`);
+    if (pos.real && pos.real.positionId) { const reg = estado.cerradas[0]; broker.cerrar(pos, reg, nota).then(() => guardar(true)).catch(() => { }); }
     return true;
 }
 
@@ -168,6 +170,7 @@ async function revisarCasilla(c, bars) {
         estado.abiertas.push(pos);
         huboCambioCiclo = true;
         nota(`abre ${c.id} ${dir < 0 ? 'venta' : 'compra'} a ${entrada} (score ${sg.score}, objetivo ${+pos.tp.toFixed(2)})`);
+        await broker.abrir(pos, estado, nota);
         return;
     }
     // P9 en su lado (ventas = gráfico espejo)
@@ -186,6 +189,7 @@ async function revisarCasilla(c, bars) {
     estado.abiertas.push(pos);
     huboCambioCiclo = true;
     nota(`abre ${c.id} ${c.lado === 'V' ? 'venta' : 'compra'} a ${entrada} (score ${p.score}, ${p.nivel}/6 familias)`);
+    await broker.abrir(pos, estado, nota);
 }
 
 let corriendo = false;
@@ -225,6 +229,45 @@ async function ciclo() {
     } finally { corriendo = false; }
 }
 
+// Libro: historial del Kraken en Pepperstone para las estrategias que pasaron a Anastasia (P6, P6M, P9, P9T).
+// Solo operaciones limpias: sin Custodia, sin marca "sucia". Se guardan aparte, nunca mezcladas con las de Anastasia.
+let histCache = null, histAt = 0;
+function historialKraken() {
+    if (histCache && Date.now() - histAt < 10 * 60000) return histCache;
+    try {
+        const st = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'public', 'trading_state.json'), 'utf8'));
+        const ops = (st.closedTradesHistory || []).filter(x => /pepper/i.test(x.broker || '') && /Pista (6M|6|9T|9):/.test(x.strategy || '')
+            && !/Custodia/i.test(x.strategy || '') && !(Array.isArray(x.sucia) && x.sucia.length)).map(x => ({
+            est: 'P' + /Pista (6M|6|9T|9):/.exec(x.strategy)[1], tf: x.timeframe, s: x.symbol, lado: x.side === 'SELL' ? 'V' : 'C',
+            entrada: x.entryPrice, salida: +x.exitPrice || null, R: +(+x.rMultiple || 0).toFixed(2), verificada: !!x.pnlVerifiedByBroker,
+            abierta: x.openedAt, cerrada: x.closedAt, motivo: x.closeReason }));
+        const g = {};
+        ops.forEach(o => { const k = `${o.est} ${o.tf} ${o.s} ${o.lado}`; const a = g[k] = g[k] || { grupo: k, ops: 0, ganadas: 0, R: 0 }; a.ops++; a.R += o.R; if (o.R > 0) a.ganadas++; });
+        histCache = { nota: 'Kraken en Pepperstone (22-nov → 3-dic), sin Custodia ni sucias. Aparte de los resultados de Anastasia.',
+            grupos: Object.values(g).map(a => ({ ...a, R: +a.R.toFixed(2) })).sort((a, b) => b.R - a.R), ops: ops.sort((a, b) => (b.cerrada || '').localeCompare(a.cerrada || '')).slice(0, 150) };
+        histAt = Date.now();
+    } catch (e) { histCache = { error: e.message, grupos: [], ops: [] }; }
+    return histCache;
+}
+
+// Tarjetas: una por estrategia y marco, con dónde opera, cómo sale y cómo va (fantasma y Pepperstone)
+const TXT_SALIDA = { STD: 'stop 1,5 ATR · objetivo 3 ATR', T2: 'stop 1,5 ATR · objetivo 2 ATR', PE: 'pescador: stop 1 ATR, fuera si no da +0,5R en 3 velas, protege +0,2R al +1R y sigue a 1,5 ATR',
+    P6X: 'stop 1 ATR · objetivo volver a la media (EMA20/VWAP) o 1,5 ATR · breakeven a +0,7 ATR · fuera a las 12 velas', P6M: 'como P6 pero no entra si el objetivo queda a más de 3R (desplome) · sin salida por tiempo' };
+function tarjetas() {
+    const g = {};
+    CASILLAS.forEach(c => { const k = c.est + '|' + c.tf; (g[k] = g[k] || []).push(c); });
+    return Object.entries(g).map(([k, cs]) => {
+        const [est, tf] = k.split('|'); const ids = new Set(cs.map(c => c.id));
+        const cer = estado.cerradas.filter(x => ids.has(x.casilla)), reales = cer.filter(x => x.real && x.real.positionId);
+        return { estrategia: est.toUpperCase(), marco: tf, broker: 'Pepperstone demo 4285238 (+ fantasma)', horario: 'sesión de Nueva York 15:30–22:00 (Roma); todo se cierra al cierre',
+            casillas: cs.map(c => ({ id: c.id, activo: c.s, lado: c.lado === 'V' ? 'venta' : 'compra', salida: c.salida, nivel: c.nivel })),
+            salidas: [...new Set(cs.map(c => c.salida))].map(x => x + ': ' + (TXT_SALIDA[x] || '')),
+            fantasma: { ops: cer.length, ganadas: cer.filter(x => x.R > 0).length, R: +cer.reduce((a, x) => a + x.R, 0).toFixed(2) },
+            pepperstone: { ops: reales.length },
+            abiertas: estado.abiertas.filter(p => ids.has(p.casilla)).length };
+    });
+}
+
 function resumen() {
     const idsActivas = new Set(CASILLAS.map(c => c.id));
     const porCasilla = CASILLAS.map(c => {
@@ -236,10 +279,10 @@ function resumen() {
     const cerradasRetiradas = estado.cerradas.filter(x => !idsActivas.has(x.casilla));
     const R = cerradasEquipo.reduce((a, x) => a + x.R, 0);
     const Rret = cerradasRetiradas.reduce((a, x) => a + x.R, 0);
-    return { motor: 'Anastasia v1 (fantasma, P9 + P6/P6M)', ahora: new Date().toISOString(), inicio: estado.inicio, turnos: turnos.horarioItalia(), abiertosAhora: turnos.abiertos(),
+    return { motor: 'Anastasia v1 (P9 + P6/P6M · fantasma + Pepperstone demo)', ahora: new Date().toISOString(), inicio: estado.inicio, turnos: turnos.horarioItalia(), abiertosAhora: turnos.abiertos(),
         totales: { ops: cerradasEquipo.length, ganadas: cerradasEquipo.filter(x => x.R > 0).length, R: +R.toFixed(2), riesgoPorOp: '1 % (2 € en la cuenta de 200 €)', euros: +(R * 2).toFixed(2) },
         historicoRetiradas: { ops: cerradasRetiradas.length, ganadas: cerradasRetiradas.filter(x => x.R > 0).length, R: +Rret.toFixed(2) },
-        gastoVertex: vertex.estadoGasto(), latido: estado.latido || null, revisiones: estado.revisiones || {},
+        gastoVertex: vertex.estadoGasto(), latido: estado.latido || null, revisiones: estado.revisiones || {}, tarjetas: tarjetas(), historialKraken: historialKraken(),
         casillas: porCasilla, abiertas: estado.abiertas, cerradas: cerradasEquipo.slice(0, 200), cerradasRetiradas: cerradasRetiradas.slice(0, 60), log: estado.log.slice(0, 60), errores: estado.errores };
 }
 
