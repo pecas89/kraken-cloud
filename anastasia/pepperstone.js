@@ -24,7 +24,9 @@ const SIMBOLOS = {
     TSM: { id: 7168, nombre: 'TSM.US', vol: 10 },
     AAPL: { id: 333, nombre: 'AAPL.US', vol: 10 },
     BABA: { id: 330, nombre: 'BABA.US', vol: 10 },
-    XAUUSD: { id: 41, nombre: 'XAUUSD', vol: 100 }      // 0,01 lotes = 1 onza
+    AMZN: { id: 332, nombre: 'AMZN.US', vol: 10 },
+    XAUUSD: { id: 41, nombre: 'XAUUSD', vol: 100 },     // 0,01 lotes = 1 onza
+    SOLUSD: { id: 1614, nombre: 'SOLUSD', vol: 100 }    // 100 = 1 SOL (igual que el Kraken)
 };
 
 const enBroker = estado => estado.abiertas.filter(p => p.real && p.real.positionId).length;
