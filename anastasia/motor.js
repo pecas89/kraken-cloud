@@ -347,7 +347,8 @@ async function revisarCasilla(c, bars, symCfg) {
         }
     }
     if (c.retirada) return;
-    if (estado.ultimaVela[c.id] === tUlt) return;
+    const yaEvaluada = estado.ultimaVela[c.id] === tUlt;
+    if (yaEvaluada && estado.revisiones && estado.revisiones[c.id]) return;
     estado.ultimaVela[c.id] = tUlt;
 
     const yaAbierta = estado.abiertas.some(p => p.casilla === c.id);
@@ -369,7 +370,7 @@ async function revisarCasilla(c, bars, symCfg) {
             : sg.action === 'BUY' ? `SEÑAL: ${sg.reason}` : sg.reason;
 
         apuntar(c, tUlt, { que: estadoTxt, precio: ult.c, score: sg.score, rsi2: sg.rsi2Real, enTurno: enSesion });
-        if (yaAbierta || !enEntrada || sg.action !== 'BUY') return;
+        if (yaEvaluada || yaAbierta || !enEntrada || sg.action !== 'BUY') return;
 
         const mEntrada = serie6[i].c, riesgo = mEntrada - sg.sl;
         if (!(riesgo > 0) || !(sg.tp > mEntrada)) return;
@@ -422,7 +423,7 @@ async function revisarCasilla(c, bars, symCfg) {
         : accion === 'BUY' ? `SEÑAL: ${detalle}` : detalle;
 
     apuntar(c, tUlt, { que: estadoTxt.slice(0, 150), precio: ult.c, score: p.score, familias: p.nivel || 0, tx4: tx4 ? !!tx4.up : null, enTurno: enSesion });
-    if (yaAbierta || !enEntrada || accion !== 'BUY') return;
+    if (yaEvaluada || yaAbierta || !enEntrada || accion !== 'BUY') return;
 
     const b = en[i];
     const atr = Math.max(ult.c * 0.0005, b.atr || ult.c * 0.01);
