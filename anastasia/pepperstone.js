@@ -371,6 +371,10 @@ const enBroker = estado => (estado.abiertas || []).filter(p => p.real && p.real.
 
 // Abre una posición INDEPENDIENTE en Pepperstone con su comentario, su positionId y su SL/TP personal
 async function abrir(pos, estado, nota, symOverride = null) {
+    if (process.env.RENDER && process.env.ALLOW_RENDER_TRADING !== 'true') {
+        if (nota) nota(`bloqueado en Render (solo Google Cloud): ${pos.casilla} no se abre`);
+        return false;
+    }
     if (!ON()) { nota(`pepperstone apagado (ANASTASIA_PEP=off): ${pos.casilla} no se abre`); return false; }
     const mapa = catalogo.mapaActivos(estado);
     const sym = symOverride || mapa[pos.s];
@@ -503,7 +507,12 @@ async function barrerHuerfanas(estado, nota) {
     if (!r || r.error || !Array.isArray(r.positions)) return [];
     const mapa = catalogo.mapaActivos(estado);
     const conocidas = new Set((estado.abiertas || []).filter(p => p.real).map(p => String(p.real.positionId)));
-    const huer = r.positions.filter(x => String(((x.tradeData || {}).comment) || '').startsWith('ANASTASIA_') && !conocidas.has(String(x.positionId)));
+    const huer = r.positions.filter(x => {
+        const td = x.tradeData || {};
+        const com = String(td.comment || '');
+        const edadMs = td.openTimestamp ? (Date.now() - (+td.openTimestamp)) : 999999;
+        return com.startsWith('ANASTASIA_') && !conocidas.has(String(x.positionId)) && edadMs > 120000;
+    });
     const out = [];
     for (const x of huer) {
         const td = x.tradeData || {};

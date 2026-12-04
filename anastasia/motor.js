@@ -111,6 +111,16 @@ const nota = t => {
     if (estado.log.length > 160) estado.log.length = 160;
 };
 
+const MAX_PERDIDA_DIA_EUR = Math.max(25, parseFloat(process.env.ANASTASIA_MAX_PERDIDA_DIA_EUR || '225'));
+const romaFechaFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' });
+function estadoFrenoDiario() {
+    const dia = romaFechaFmt.format(new Date());
+    const pnl = (estado.cerradas || [])
+        .filter(x => x && x.confirmada && !x.sinDato && x.euros != null && x.cerrada && !isNaN(Date.parse(x.cerrada)) && romaFechaFmt.format(new Date(x.cerrada)) === dia)
+        .reduce((a, x) => a + (+x.euros || 0), 0);
+    return { dia, pnlDiaEur: +pnl.toFixed(2), limiteEur: MAX_PERDIDA_DIA_EUR, activo: pnl <= -MAX_PERDIDA_DIA_EUR };
+}
+
 // Reloj opcional de festivos/cierres anticipados de EE. UU. (solo informativo de calendario; precios y órdenes son 100 % Pepperstone)
 const relojUS = { open: null, nextCloseMs: 0, checkedAt: 0 };
 function getJson(url, headers = {}) {
@@ -356,7 +366,8 @@ async function revisarCasilla(c, bars, symCfg) {
     // Usar el instante actual si la vela acaba de cerrar (< 20 min), o el cierre de la vela
     const msEval = Math.abs(Date.now() - msCierreVela) < 20 * 60000 ? Date.now() : msCierreVela;
     const enSesion = catalogo.enSesionActivo(symCfg, msEval, relojUS);
-    const enEntrada = !c.pausado && catalogo.enVentanaEntrada(symCfg, msEval, relojUS);
+    const freno = estadoFrenoDiario();
+    const enEntrada = !c.pausado && !freno.activo && catalogo.enVentanaEntrada(symCfg, msEval, relojUS);
 
     // --- Estrategias P6 y P6M (5m) ---
     if (c.est === 'p6' || c.est === 'p6m') {
@@ -365,6 +376,7 @@ async function revisarCasilla(c, bars, symCfg) {
         const sg = evaluarP6(en, i, c.est, c.lado);
         if (!sg) return;
         const estadoTxt = c.pausado ? `Activo en pausa · ${sg.reason}`
+            : freno.activo ? `🛡️ Freno diario activo (${freno.pnlDiaEur} € / -${freno.limiteEur} €) · ${sg.reason}`
             : !enSesion ? `Mercado cerrado (${symCfg.turno}) · ${sg.reason}`
             : !enEntrada ? `Cerca de cierre (${symCfg.turno}) · ${sg.reason}`
             : sg.action === 'BUY' ? `SEÑAL: ${sg.reason}` : sg.reason;
@@ -418,6 +430,7 @@ async function revisarCasilla(c, bars, symCfg) {
     }
 
     const estadoTxt = c.pausado ? `Activo en pausa · ${detalle}`
+        : freno.activo ? `🛡️ Freno diario activo (${freno.pnlDiaEur} € / -${freno.limiteEur} €) · Score ${p.score}`
         : !enSesion ? `Mercado cerrado (${symCfg.turno}) · Score ${p.score} (${p.nivel || 0}/6)`
         : !enEntrada ? `Cerca de cierre (${symCfg.turno}) · Score ${p.score}`
         : accion === 'BUY' ? `SEÑAL: ${detalle}` : detalle;
@@ -765,6 +778,7 @@ function resumen() {
         },
         archivoFantasma: estado.archivoFantasma || null,
         historicoRetiradas: { ops: cerradasRetiradas.length, ganadas: cerradasRetiradas.filter(x => x.R > 0).length, R: +Rret.toFixed(2) },
+        frenoDiario: estadoFrenoDiario(),
         gastoVertex: vertex.estadoGasto(),
         latido: estado.latido || null,
         revisiones: estado.revisiones || {},
@@ -788,6 +802,10 @@ async function resumenConCuenta() {
 }
 
 async function start() {
+    if (process.env.RENDER && process.env.ALLOW_RENDER_TRADING !== 'true') {
+        console.warn('🛑 [ANASTASIA] Arranque desactivado en contenedor Render por seguridad (motor activo solo en Google Cloud).');
+        return;
+    }
     try {
         const [nube, opsNube] = await Promise.all([
             store.loadAnastasiaState().catch(() => null),

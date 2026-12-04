@@ -60,6 +60,7 @@
     </div>
     <div class="row" style="gap:8px">
       <span class="pill" id="motor-pill" style="background:#10261f;color:var(--up);border-color:#1d4a3c">● Conectando…</span>
+      <span class="pill" id="riesgo-pill">🛡️ Riesgo día</span>
       <span class="pill" id="pep-pill">Pepperstone #4285238</span>
       <span class="pill" id="fs-pill">🔥 Firestore</span>
       <span class="pill" id="vertex-pill">IA: 0,00 $</span>
@@ -206,6 +207,7 @@ $('btn-clave').onclick = () => {
   if (v.trim()) localStorage.setItem('kraken_token', v.trim());
   else localStorage.removeItem('kraken_token');
   actualizarBotonClave();
+  cargar();
 };
 actualizarBotonClave();
 
@@ -231,6 +233,10 @@ const pasa = c =>
 
 function renderChat() {
   const box = $('chat-box');
+  if (st && st.chatBloqueado) {
+    box.innerHTML = `<div class="mut" style="margin:auto;text-align:center;max-width:380px">🔒 Chat privado protegido con clave.<br>Pulsa <b>"🔑 Poner clave"</b> arriba a la derecha para ver y continuar tu conversación con Anastasia.</div>`;
+    return;
+  }
   const hist = (st && Array.isArray(st.chatHistorial)) ? st.chatHistorial : [];
   if (!hist.length) {
     box.innerHTML = `<div class="mut" style="margin:auto;text-align:center;max-width:360px">Anastasia está conectada a Pepperstone #4285238 y Firebase Firestore.<br>Escríbele abajo o usa uno de los botones rápidos.</div>`;
@@ -297,6 +303,16 @@ function render() {
   }
   if (st.gastoVertex && $('vertex-pill')) {
     $('vertex-pill').textContent = `IA hoy: ${num(st.gastoVertex.usdDia)} $ / ${st.gastoVertex.topeDia || 6} $`;
+  }
+  if (st.frenoDiario && $('riesgo-pill')) {
+    const f = st.frenoDiario;
+    const rp = $('riesgo-pill');
+    rp.textContent = f.activo
+      ? `🚨 Freno diario activo (${sgn(f.pnlDiaEur)} €)`
+      : `🛡️ Día: ${sgn(f.pnlDiaEur)} € / -${f.limiteEur} €`;
+    rp.style.background = f.activo ? '#2a1616' : 'var(--card2)';
+    rp.style.color = f.activo ? 'var(--down)' : (f.pnlDiaEur > 0 ? 'var(--up)' : 'var(--txt)');
+    rp.style.borderColor = f.activo ? '#5a2626' : 'var(--line)';
   }
 
   $('act').textContent = 'actualizado ' + hIt(st.ahora) + (st.latido ? ' · latido ' + hIt(st.latido) + ' · ' + Object.keys(st.revisiones || {}).length + ' casillas leídas' : '');
@@ -394,7 +410,11 @@ function render() {
 
 async function cargar() {
   try {
-    const r = await fetch(API + '/anastasia/estado', { cache: 'no-store' });
+    const tok = getTok();
+    const r = await fetch(API + '/anastasia/estado', {
+      cache: 'no-store',
+      headers: tok ? { 'x-kraken-token': tok } : {}
+    });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     st = await r.json();
     connOk = true;

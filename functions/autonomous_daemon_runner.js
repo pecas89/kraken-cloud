@@ -13,7 +13,29 @@
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+const crypto = require('crypto');
 const { exec } = require('child_process');
+const PORT = process.env.PORT || 10000;
+
+if (process.env.RENDER && process.env.ALLOW_RENDER_TRADING !== 'true') {
+    console.warn('🛑 [CANDADO DE SEGURIDAD] Contenedor Render detectado: el motor vive únicamente en Google Compute Engine (34.24.255.179). Trading, Firestore y Keep-Alive desactivados en Render.');
+    const standby = http.createServer((req, res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('X-Frame-Options', 'DENY');
+        res.setHeader('Referrer-Policy', 'no-referrer');
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({
+            ok: true,
+            status: 'DISABLED_MOVED_TO_GCE',
+            message: 'Contenedor Render en reposo por seguridad para evitar órdenes duplicadas. Motor activo en Google Cloud.',
+            panel: 'https://kraken-trading-cloud.web.app/anastasia'
+        }));
+    });
+    standby.listen(PORT, '0.0.0.0', () => console.log(`🛑 [Render Standby] Escuchando en 0.0.0.0:${PORT} sin operar.`));
+    module.exports = { startServerDaemon: async () => {} };
+    return;
+}
+
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const anastasiaEngine = require('./anastasia_autonomous_engine');
@@ -21,7 +43,6 @@ const firestoreStore = require('./firestore_store');
 
 const TELEGRAM_TOKEN = process.env.TELEGRAM_TOKEN || '';
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || '';
-const PORT = process.env.PORT || 10000;
 
 async function sendTelegramAlert(text) {
     if (!TELEGRAM_TOKEN || !TELEGRAM_CHAT_ID) return;
@@ -51,12 +72,59 @@ async function sendTelegramAlert(text) {
     });
 }
 
+function esTokenValido(req, parsedUrl) {
+    const expected = String(process.env.KRAKEN_CEREBRO_TOKEN || '');
+    if (!expected) return false;
+    const given = String(req.headers['x-kraken-token'] || (parsedUrl && parsedUrl.searchParams.get('token')) || '');
+    if (!given) return false;
+    const a = Buffer.from(expected, 'utf8');
+    const b = Buffer.from(given, 'utf8');
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+}
+
+function ipCliente(req) {
+    return (req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+}
+
+function limitarTasa(bucket, key, maxHits, winMs) {
+    const store = global[bucket] = global[bucket] || {};
+    const now = Date.now();
+    const hits = (store[key] || []).filter(t => now - t < winMs);
+    if (hits.length >= maxHits) return false;
+    hits.push(now);
+    store[key] = hits;
+    return true;
+}
+
+function estaBloqueadoAuth(ip) {
+    const store = global.__authFailHits = global.__authFailHits || {};
+    const now = Date.now(), win = 15 * 60 * 1000;
+    const hits = (store[ip] || []).filter(t => now - t < win);
+    store[ip] = hits;
+    return hits.length >= 20;
+}
+
+function registrarFalloAuth(ip) {
+    const store = global.__authFailHits = global.__authFailHits || {};
+    const now = Date.now(), win = 15 * 60 * 1000;
+    const hits = (store[ip] || []).filter(t => now - t < win);
+    hits.push(now);
+    store[ip] = hits;
+}
+
 // ------------------------------------------------------------------------------
-// HTTP HEALTH CHECK & API SERVER (PARA RENDER / SERVIDORES CLOUD)
+// HTTP HEALTH CHECK & API SERVER (PARA SERVIDOR PRINCIPAL EN GOOGLE CLOUD)
 // ------------------------------------------------------------------------------
 const server = http.createServer(async (req, res) => {
     const parsedUrl = new URL(req.url, 'http://localhost');
     const url = parsedUrl.pathname;
+
+    // Cabeceras HTTP de seguridad
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
 
     // [FIX CLAUDE 18-NOV + AUDIT] CORS para los dominios propios del panel y de la VM
     const allowedOrigins = new Set([
@@ -111,6 +179,9 @@ const server = http.createServer(async (req, res) => {
     // [CLAUDE v3.13] PEPPERSTONE SOLO LECTURA: lista de símbolos y velas históricas de cTrader (para mercados de Asia/Europa
     // que Alpaca no tiene, y para que las estrategias vean el mismo precio que ejecuta el broker). No envía órdenes.
     if (url === '/pep/simbolos' || url === '/pep/velas') {
+        if (!limitarTasa('__pepReadHits', ipCliente(req), 60, 60000)) {
+            return sendJsonGzip(429, { error: 'demasiadas consultas a Pepperstone (máx. 60/min)' });
+        }
         const pep = require('./pepperstone_centinela');
         const anaBroker = require('../anastasia/pepperstone');
         const send = sendJsonGzip;
@@ -125,8 +196,18 @@ const server = http.createServer(async (req, res) => {
             const id = parseInt(parsedUrl.searchParams.get('id'), 10), tf = parsedUrl.searchParams.get('tf') || '1H';
             const dias = Math.min(120, Math.max(1, parseInt(parsedUrl.searchParams.get('dias') || '10', 10)));
             if (!(id > 0)) return send(400, { error: 'falta id' });
+            const cKey = `${id}|${tf}|${dias}`;
+            const cache = global.__pepVelasCache = global.__pepVelasCache || new Map();
+            const cached = cache.get(cKey);
+            if (cached && (Date.now() - cached.at) < 20000) {
+                return send(200, cached.data);
+            }
             const r = await anaBroker.velasPorId(id, tf, dias);
-            return send(r.error ? 502 : 200, r.error ? r : { id, tf, n: r.bars.length, bars: r.bars });
+            if (r.error) return send(502, r);
+            const payload = { id, tf, n: r.bars.length, bars: r.bars };
+            if (cache.size >= 60) cache.delete(cache.keys().next().value);
+            cache.set(cKey, { at: Date.now(), data: payload });
+            return send(200, payload);
         } catch (e) { return send(500, { error: e.message }); }
     }
 
@@ -136,20 +217,46 @@ const server = http.createServer(async (req, res) => {
         catch (e) { res.writeHead(500, { 'Content-Type': 'text/plain' }); return res.end('panel no disponible: ' + e.message); }
     }
 
-    if (url === '/pep/cuentas') {   // solo lectura: qué cuentas de Pepperstone puede usar la autorización actual
-        try { const r = await require('./pepperstone_centinela').listAccountsViaOpenAPI(); res.writeHead(r.error ? 502 : 200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }); return res.end(JSON.stringify(r)); }
-        catch (e) { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: e.message })); }
-    }
-
-    if (url === '/anastasia/estado') {
-        try { const m = require('../anastasia/motor'); return sendJsonGzip(200, await m.resumenConCuenta()); }
+    if (url === '/pep/cuentas') {   // solo lectura (requiere clave de mando)
+        const ip = ipCliente(req);
+        if (estaBloqueadoAuth(ip)) return sendJsonGzip(429, { error: 'demasiados intentos fallidos' });
+        if (!esTokenValido(req, parsedUrl)) {
+            registrarFalloAuth(ip);
+            return sendJsonGzip(401, { error: 'no autorizado: requiere x-kraken-token' });
+        }
+        try { const r = await require('./pepperstone_centinela').listAccountsViaOpenAPI(); return sendJsonGzip(r.error ? 502 : 200, r); }
         catch (e) { return sendJsonGzip(500, { error: e.message }); }
     }
 
+    if (url === '/anastasia/estado') {
+        try {
+            const m = require('../anastasia/motor');
+            const data = await m.resumenConCuenta();
+            if (esTokenValido(req, parsedUrl)) {
+                return sendJsonGzip(200, { ...data, chatBloqueado: false });
+            }
+            return sendJsonGzip(200, {
+                ...data,
+                chatHistorial: [],
+                chatBloqueado: true,
+                cuentaPepperstone: data.cuentaPepperstone
+                    ? { ...data.cuentaPepperstone, accountId: undefined }
+                    : null
+            });
+        } catch (e) { return sendJsonGzip(500, { error: e.message }); }
+    }
+
     if (url === '/anastasia/activos' && req.method === 'POST') {
-        const expectedTok = process.env.KRAKEN_CEREBRO_TOKEN;
-        if (!expectedTok || req.headers['x-kraken-token'] !== expectedTok) {
+        const ip = ipCliente(req);
+        if (estaBloqueadoAuth(ip)) {
+            return sendJsonGzip(429, { ok: false, error: 'Demasiados intentos de clave fallidos; espera 15 min' });
+        }
+        if (!esTokenValido(req, parsedUrl)) {
+            registrarFalloAuth(ip);
             return sendJsonGzip(401, { ok: false, error: 'Clave no válida (pulsa "🔑 Clave" arriba a la derecha en el panel)' });
+        }
+        if (!limitarTasa('__anaActHits', ip, 30, 60 * 60 * 1000)) {
+            return sendJsonGzip(429, { ok: false, error: 'Límite horario alcanzado (30 cambios/hora)' });
         }
         let body = '';
         req.on('data', c => { if (body.length < 32000) body += c; });
@@ -171,16 +278,17 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url === '/anastasia/chat' && req.method === 'POST') {
-        const expectedTok = process.env.KRAKEN_CEREBRO_TOKEN;
-        if (!expectedTok || req.headers['x-kraken-token'] !== expectedTok) {
+        const ip = ipCliente(req);
+        if (estaBloqueadoAuth(ip)) {
+            return sendJsonGzip(429, { ok: false, error: 'Demasiados intentos de clave fallidos; espera 15 min' });
+        }
+        if (!esTokenValido(req, parsedUrl)) {
+            registrarFalloAuth(ip);
             return sendJsonGzip(401, { ok: false, error: 'Clave no válida (pulsa "🔑 Clave" arriba a la derecha para hablar con Anastasia)' });
         }
-        const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
-        global.__anaChatHits = global.__anaChatHits || {};
-        const now = Date.now(), win = 60 * 60 * 1000;
-        const hits = (global.__anaChatHits[ip] || []).filter(t => now - t < win);
-        if (hits.length >= 45) return sendJsonGzip(429, { ok: false, error: 'Límite horario alcanzado (45 mensajes/hora)' });
-        hits.push(now); global.__anaChatHits[ip] = hits;
+        if (!limitarTasa('__anaChatHits', ip, 45, 60 * 60 * 1000)) {
+            return sendJsonGzip(429, { ok: false, error: 'Límite horario alcanzado (45 mensajes/hora)' });
+        }
 
         let body = '';
         req.on('data', c => { if (body.length < 32000) body += c; });
@@ -238,6 +346,14 @@ const server = http.createServer(async (req, res) => {
         const LAB = global.__krakenLab = global.__krakenLab || { running: false, startedAt: null, finishedAt: null, error: null, log: '' };
         const outFile = path.join(__dirname, 'lab_noche_resultado.json');
         const q = k => parsedUrl.searchParams.get(k);
+        if (q('run') === '1') {
+            const ip = ipCliente(req);
+            if (estaBloqueadoAuth(ip)) return sendJsonGzip(429, { error: 'demasiados intentos fallidos' });
+            if (!esTokenValido(req, parsedUrl)) {
+                registrarFalloAuth(ip);
+                return sendJsonGzip(401, { error: 'no autorizado: falta x-kraken-token para lanzar lab' });
+            }
+        }
         if (q('run') === '1' && !LAB.running) {
             LAB.running = true; LAB.startedAt = new Date().toISOString(); LAB.finishedAt = null; LAB.error = null; LAB.log = '';
             const env = { ...process.env,
@@ -263,9 +379,10 @@ const server = http.createServer(async (req, res) => {
         const script = ['p9', 'p6'].includes(parsedUrl.searchParams.get('script')) ? parsedUrl.searchParams.get('script') : 'top10';   // [v3.14] p6 = laboratorio de P6   // [CLAUDE v3.8] p9 = laboratorio de P9 por marco
         const outFile = path.join(__dirname, script === 'p9' ? 'backtest_p9_resultado.json' : script === 'p6' ? 'backtest_p6_resultado.json' : 'backtest_top10_resultado.json');
         if (parsedUrl.searchParams.get('run') === '1') {
-            const expectedTok = process.env.KRAKEN_CEREBRO_TOKEN;
-            const givenTok = req.headers['x-kraken-token'] || parsedUrl.searchParams.get('token');
-            if (expectedTok && givenTok !== expectedTok) {
+            const ip = ipCliente(req);
+            if (estaBloqueadoAuth(ip)) return sendJsonGzip(429, { error: 'demasiados intentos fallidos' });
+            if (!esTokenValido(req, parsedUrl)) {
+                registrarFalloAuth(ip);
                 return sendJsonGzip(401, { error: 'no autorizado: falta x-kraken-token para lanzar backtest' });
             }
             if (!BT.running && (!BT.startedAt || Date.now() - Date.parse(BT.startedAt) > 10 * 60 * 1000)) {
@@ -410,20 +527,17 @@ const server = http.createServer(async (req, res) => {
 
         if (req.method === 'POST') {
             // [FIX CLAUDE 18-NOV] POST /cerebro gasta la clave de Gemini: exigir token (cerrado por defecto) y limitar ritmo
-            const token = process.env.KRAKEN_CEREBRO_TOKEN;
-            if (!token || req.headers['x-kraken-token'] !== token) {
-                res.writeHead(401, { 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ error: 'no autorizado' }));
+            const ip = ipCliente(req);
+            if (estaBloqueadoAuth(ip)) {
+                return sendJsonGzip(429, { error: 'demasiados intentos fallidos' });
             }
-            const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
-            global.__cerebroHits = global.__cerebroHits || {};
-            const now = Date.now(), win = 60 * 60 * 1000;
-            const hits = (global.__cerebroHits[ip] || []).filter(t => now - t < win);
-            if (hits.length >= 30) {
-                res.writeHead(429, { 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ error: 'demasiadas peticiones' }));
+            if (!esTokenValido(req, parsedUrl)) {
+                registrarFalloAuth(ip);
+                return sendJsonGzip(401, { error: 'no autorizado' });
             }
-            hits.push(now); global.__cerebroHits[ip] = hits;
+            if (!limitarTasa('__cerebroHits', ip, 30, 60 * 60 * 1000)) {
+                return sendJsonGzip(429, { error: 'demasiadas peticiones' });
+            }
             let body = '';
             req.on('data', chunk => body += chunk);
             req.on('end', async () => {
