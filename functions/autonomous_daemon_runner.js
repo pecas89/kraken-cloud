@@ -243,9 +243,9 @@ const server = http.createServer(async (req, res) => {
             const env = { ...process.env,
                 LAB_ACTIVOS: (q('activos') || '').replace(/[^A-Z,]/gi, '').toUpperCase(), LAB_MARCOS: (q('marcos') || '').replace(/[^0-9a-zA-Z,]/g, ''),
                 LAB_ESTRATEGIAS: (q('estrategias') || '').replace(/[^0-9a-z,]/gi, '').toLowerCase(), LAB_COMBOS: (q('combos') || '').replace(/[^0-9a-zA-Z|+;\-]/g, ''),
-                LAB_SOLO_COMBOS: q('solo_combos') === '1' ? '1' : '' };
+                LAB_SOLO_COMBOS: q('solo_combos') === '1' ? '1' : '', LAB_MERGE: q('merge') === '1' ? '1' : '' };
             for (const k of ['LAB_ACTIVOS', 'LAB_MARCOS', 'LAB_ESTRATEGIAS']) if (!env[k]) delete env[k];
-            const child = require('child_process').spawn('nice', ['-n', '15', process.execPath, '--max-old-space-size=320', path.join(__dirname, 'lab_noche.js')], { cwd: __dirname, env, stdio: ['ignore', 'pipe', 'pipe'] });
+            const child = require('child_process').spawn('nice', ['-n', '15', process.execPath, '--max-old-space-size=200', '--expose-gc', path.join(__dirname, 'lab_noche.js')], { cwd: __dirname, env, stdio: ['ignore', 'pipe', 'pipe'] });
             const keep = d => { LAB.log = (LAB.log + d.toString()).slice(-4000); };
             child.stdout.on('data', keep); child.stderr.on('data', keep);
             child.on('error', e => { LAB.running = false; LAB.error = e.message; LAB.finishedAt = new Date().toISOString(); });

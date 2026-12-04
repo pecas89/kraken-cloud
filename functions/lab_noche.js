@@ -380,7 +380,9 @@ function configsCombo(txt) {
 
 // ------------------------------------------------------------ main
 (async () => {
+    let previo = null; if (process.env.LAB_MERGE === '1') { try { previo = JSON.parse(fs.readFileSync(OUT, 'utf8')); } catch (e) { } }
     const res = { desde: DESDE, corte: new Date(CORTE).toISOString(), creado: new Date().toISOString(), activos: SYMS, marcos: MARCOS, estrategias: ESTRATS, fuente: 'Alpaca (IEX acciones, cripto Alpaca)', r: {}, errores: [] };
+    if (previo && previo.r) { res.r = previo.r; res.errores = previo.errores || []; res.partes = (previo.partes || []).concat([{ activos: SYMS, marcos: MARCOS, estrategias: ESTRATS, en: res.creado }]); }
     const guardar = () => { try { fs.writeFileSync(OUT + '.tmp', JSON.stringify(res)); fs.renameSync(OUT + '.tmp', OUT); } catch (e) { } };
     const combos = configsCombo(process.env.LAB_COMBOS);
     const soloCombos = process.env.LAB_SOLO_COMBOS === '1';
@@ -393,11 +395,15 @@ function configsCombo(txt) {
                 const htf = await velas(sym, htfTf).catch(() => []);
                 const t = bars.map(b => Date.parse(b.t)), info = t.map(x => nyInfo(x));
                 const c = bars.map(b => b.c), ema200 = ema(c, 200);
-                const tx = bars.map((_, i) => { const r = trendX4(bars, i); return r ? (r.up ? 1 : -1) : 0; });
+                // tendencia x4 (misma regla que trendX4 del motor, calculada en una sola pasada: bloques de 4 velas, EMA20 de cierres de bloques cerrados, sube vs hace 3)
+                const tx = new Int8Array(bars.length); { const blk = TF[tf].ms * 4; const ks = [], cs = []; let e = NaN; const em = []; const a = 2 / 21;
+                    for (let i = 0; i < bars.length; i++) { const key = Math.floor(t[i] / blk);
+                        if (ks.length && ks[ks.length - 1] === key) cs[cs.length - 1] = c[i]; else { if (cs.length) { const x = cs[cs.length - 1]; e = isNaN(e) ? x : x * a + e * (1 - a); em.push(e); } ks.push(key); cs.push(c[i]); }
+                        const n = em.length; tx[i] = n >= 24 ? (em[n - 1] > em[n - 4] ? 1 : -1) : 0; } }
                 for (const est of ESTRATS) {
                     let S;
                     if (est === 'v55') { const V = v55Series(sym, bars, bench, htf, TF[htfTf].ms, TF[tf].ms); S = { sig: V.cond, score: V.score, nivel: V.nivel, pez: V.pez, adx: V.adx, atr: V.atr, h22: V.h22, minScore: V.minScore }; }
-                    else { if (sym === 'SOLUSD' && tf === '5m' && (est === 'p9' || est === 'p9t')) continue; const M = senalesMotor(sym, bars, est); const tr = bars.map((b, k) => k === 0 ? b.h - b.l : Math.max(b.h - b.l, Math.abs(b.h - c[k - 1]), Math.abs(b.l - c[k - 1]))); S = { sig: M.sig, lvl: M.lvl, score: est.startsWith('p9') ? M.meta.score : null, nivel: est.startsWith('p9') ? M.meta.nivel : null, atr: rma(tr, 14), minScore: 60 }; }
+                    else { if (tf === '5m' && (est === 'p9' || est === 'p9t')) continue; const M = senalesMotor(sym, bars, est); const tr = bars.map((b, k) => k === 0 ? b.h - b.l : Math.max(b.h - b.l, Math.abs(b.h - c[k - 1]), Math.abs(b.l - c[k - 1]))); S = { sig: M.sig, lvl: M.lvl, score: est.startsWith('p9') ? M.meta.score : null, nivel: est.startsWith('p9') ? M.meta.nivel : null, atr: rma(tr, 14), minScore: 60 }; }
                     S.t = t; S.info = info; S.ema200 = ema200; S.tx4 = tx;
                     if (!S.adx) { const tr = bars.map((b, k) => k === 0 ? b.h - b.l : Math.max(b.h - b.l, Math.abs(b.h - c[k - 1]), Math.abs(b.l - c[k - 1]))); const pdm = [0], mdm = [0]; for (let k = 1; k < bars.length; k++) { const up = bars[k].h - bars[k - 1].h, dn = bars[k - 1].l - bars[k].l; pdm.push(up > dn && up > 0 ? up : 0); mdm.push(dn > up && dn > 0 ? dn : 0); } const trR = rma(tr, 14), pR = rma(pdm, 14), mR = rma(mdm, 14); S.adx = rma(trR.map((x, k) => { const p = 100 * pR[k] / x, m = 100 * mR[k] / x; return (p + m) ? 100 * Math.abs(p - m) / (p + m) : 0; }), 14); }
                     const cfgs = (soloCombos ? [] : configsBase(est)).concat(combos.filter(x => x.est === est));
@@ -408,7 +414,7 @@ function configsCombo(txt) {
                     log(sym, tf, est, 'señales', S.sig.reduce((a, x) => a + (x ? 1 : 0), 0), 'configs', cfgs.length);
                 }
             } catch (e) { res.errores.push(`${sym} ${tf}: ${e.message}`); log('ERROR', sym, tf, e.message); }
-            guardar();
+            guardar(); if (global.gc) global.gc();
         }
     }
     res.terminado = new Date().toISOString(); guardar(); log('fin');
