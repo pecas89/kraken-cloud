@@ -162,7 +162,10 @@
   </section>
 
   <section class="card" aria-label="Cerradas">
-    <h2>Operaciones cerradas en Anastasia (confirmadas con deals de Pepperstone + archivadas en Firestore)</h2>
+    <div class="row" style="margin-bottom:10px">
+      <h2 style="margin:0">Operaciones cerradas en Anastasia (confirmadas con deals de Pepperstone + archivadas en Firestore)</h2>
+      <span class="mut" id="cer-nota"></span>
+    </div>
     <div class="tbl">
       <table>
         <thead><tr><th>Casilla</th><th>Lado</th><th>Entrada → salida</th><th>Motivo de cierre personal</th><th>Resultado oficial (R · €)</th><th>Abierta → cerrada (Italia)</th></tr></thead>
@@ -331,7 +334,7 @@ function render() {
   const pend = cerT.length - cer.length;
 
   const k = [
-    ['Resultado real (Pepperstone)', sgn(R) + 'R', clsVal(R, cer.length), cer.length ? `${cer.length} operaciones liquidadas` : '0 cerradas aún · acumulando muestra'],
+    ['Resultado real (Pepperstone)', sgn(R) + 'R', clsVal(R, cer.length), `desde ${hIt(st.inicio)} · ${cer.length} liquidadas`],
     ['Euros netos (Pepperstone)', sgn(EUR) + ' €', clsVal(EUR, cer.length), 'incluye spread, swap y comisión real cTrader'],
     ['Saldo Demo #4285238', cp && cp.balanceEur != null ? num(cp.balanceEur) + ' €' : '–', 'up', cp ? `${cp.modoCuenta} · ${cp.leverage}` : 'cuenta exclusiva de Anastasia'],
     ['% ganadas', cer.length ? Math.round(gan / cer.length * 100) + ' %' : '–', '', cer.length + ' confirmadas' + (pend ? ' · ' + pend + ' conciliando' : '')],
@@ -386,6 +389,11 @@ function render() {
     </tr>`;
   }).join('');
 
+  if ($('cer-nota')) {
+    $('cer-nota').textContent = (st.archivoRender && st.archivoRender.ops)
+      ? `Marcador limpio desde ${hIt(st.inicio)} (${st.archivoRender.ops} ops previas de Render archivadas aparte en Firestore)`
+      : `Marcador desde ${hIt(st.inicio)}`;
+  }
   $('cerradas').innerHTML = cerT.length ? cerT.slice(0, 80).map(x => {
     const d = x.digits ?? 2;
     return `<tr>

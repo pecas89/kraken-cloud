@@ -112,11 +112,18 @@ const nota = t => {
 };
 
 const MAX_PERDIDA_DIA_EUR = Math.max(25, parseFloat(process.env.ANASTASIA_MAX_PERDIDA_DIA_EUR || '225'));
+const EPOCA_LIMPIA = process.env.ANASTASIA_EPOCA_LIMPIA || '2026-12-04T06:00:00.000Z';
+const EPOCA_LIMPIA_MS = Date.parse(EPOCA_LIMPIA) || 0;
+function esOperacionLimpia(x) {
+    if (!x) return false;
+    const tAb = Date.parse(x.abierta || (x.real && x.real.abierta) || x.cerrada || 0);
+    return !EPOCA_LIMPIA_MS || (Number.isFinite(tAb) && tAb >= EPOCA_LIMPIA_MS);
+}
 const romaFechaFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' });
 function estadoFrenoDiario() {
     const dia = romaFechaFmt.format(new Date());
     const pnl = (estado.cerradas || [])
-        .filter(x => x && x.confirmada && !x.sinDato && x.euros != null && x.cerrada && !isNaN(Date.parse(x.cerrada)) && romaFechaFmt.format(new Date(x.cerrada)) === dia)
+        .filter(x => x && x.confirmada && !x.sinDato && x.euros != null && x.cerrada && !isNaN(Date.parse(x.cerrada)) && romaFechaFmt.format(new Date(x.cerrada)) === dia && esOperacionLimpia(x))
         .reduce((a, x) => a + (+x.euros || 0), 0);
     return { dia, pnlDiaEur: +pnl.toFixed(2), limiteEur: MAX_PERDIDA_DIA_EUR, activo: pnl <= -MAX_PERDIDA_DIA_EUR };
 }
@@ -665,12 +672,13 @@ function tarjetas(casillas, mapa) {
     const g = {};
     casillas.forEach(c => { const k = c.est + '|' + c.tf; (g[k] = g[k] || []).push(c); });
     const keys = [...orden.filter(k => g[k]), ...Object.keys(g).filter(k => !orden.includes(k))];
+    const cerradasLimpias = (estado.cerradas || []).filter(esOperacionLimpia);
 
     return keys.map(k => {
         const cs = g[k];
         const [est, tf] = k.split('|');
         const ids = new Set(cs.map(c => c.id));
-        const cer = estado.cerradas.filter(x => ids.has(x.casilla) && x.confirmada && !x.sinDato);
+        const cer = cerradasLimpias.filter(x => ids.has(x.casilla) && x.confirmada && !x.sinDato);
         const activosUnicos = [...new Set(cs.map(c => (mapa[c.s] && mapa[c.s].nombre) || c.s))];
         return {
             estrategia: est.toUpperCase(),
@@ -697,9 +705,10 @@ function resumen() {
     const mapa = catalogo.mapaActivos(estado);
     const casillas = construirCasillas(estado);
     const idsActivas = new Set(casillas.map(c => c.id));
+    const cerradasLimpias = (estado.cerradas || []).filter(esOperacionLimpia);
 
     const porCasilla = casillas.map(c => {
-        const cs = estado.cerradas.filter(x => x.casilla === c.id && x.confirmada && !x.sinDato);
+        const cs = cerradasLimpias.filter(x => x.casilla === c.id && x.confirmada && !x.sinDato);
         const R = cs.reduce((a, x) => a + (x.R || 0), 0);
         const eur = cs.reduce((a, x) => a + (x.euros || 0), 0);
         const rev = (estado.revisiones && estado.revisiones[c.id]) || null;
@@ -752,8 +761,8 @@ function resumen() {
         };
     });
 
-    const cerradasEquipo = estado.cerradas.filter(x => idsActivas.has(x.casilla));
-    const cerradasRetiradas = estado.cerradas.filter(x => !idsActivas.has(x.casilla));
+    const cerradasEquipo = cerradasLimpias.filter(x => idsActivas.has(x.casilla));
+    const cerradasRetiradas = cerradasLimpias.filter(x => !idsActivas.has(x.casilla));
     const conf = cerradasEquipo.filter(x => x.confirmada && !x.sinDato);
     const R = conf.reduce((a, x) => a + (x.R || 0), 0);
     const eur = conf.reduce((a, x) => a + (x.euros || 0), 0);
@@ -763,6 +772,8 @@ function resumen() {
         motor: 'Anastasia 24 h (P9 · P9T · P6 · P6M · compra y venta · 100 % Pepperstone + Firestore)',
         ahora: new Date().toISOString(),
         inicio: estado.inicio,
+        epocaLimpia: estado.epocaLimpia || EPOCA_LIMPIA,
+        archivoRender: estado.archivoRender || null,
         firestoreActivo: store.isConfigured(),
         cuentaPepperstone: null, // se rellena en caliente desde cache de broker en /anastasia/estado
         turnos: turnos.horarioItalia(),
@@ -833,6 +844,7 @@ async function start() {
             const ya = new Set(estado.cerradas.map(x => String((x.real && x.real.positionId) || x.dealId || `${x.casilla}_${x.cerrada}`)));
             let rec = 0;
             for (const op of opsNube) {
+                if (!esOperacionLimpia(op)) continue;
                 const k = String((op.real && op.real.positionId) || op.dealId || `${op.casilla}_${op.cerrada}`);
                 if (op && op.casilla && !ya.has(k)) {
                     estado.cerradas.push(op);
@@ -862,6 +874,27 @@ async function start() {
         estado.soloReal = new Date().toISOString();
         estado.inicio = estado.soloReal;
         nota(`modo 100 % Pepperstone activo: archivadas ${fc.length} cerradas y ${fa.length} abiertas fantasma`);
+        guardar(true);
+    }
+
+    if (estado.epocaLimpia !== EPOCA_LIMPIA) {
+        const sucias = (estado.cerradas || []).filter(x => !esOperacionLimpia(x));
+        const limpias = (estado.cerradas || []).filter(esOperacionLimpia);
+        const suciasConf = sucias.filter(x => x.confirmada && !x.sinDato);
+        estado.archivoRender = {
+            desde: estado.inicio || null,
+            hasta: EPOCA_LIMPIA,
+            ops: sucias.length,
+            R: +suciasConf.reduce((a, x) => a + (+x.R || 0), 0).toFixed(2),
+            euros: +suciasConf.reduce((a, x) => a + (+x.euros || 0), 0).toFixed(2),
+            motivo: 'Archivadas por choque de doble servidor (Render vs Google Cloud); conservadas íntegramente en Firestore anastasia_operaciones.'
+        };
+        estado.cerradas = limpias;
+        estado.inicio = EPOCA_LIMPIA;
+        estado.epocaLimpia = EPOCA_LIMPIA;
+        estado.errores = 0;
+        estado.log = [];
+        nota(`inicio limpio desde 04/12 07:00 Roma (archivadas ${sucias.length} ops contaminadas por Render; ${limpias.length} cerradas y ${(estado.abiertas || []).length} abiertas limpias conservadas)`);
         guardar(true);
     }
 
