@@ -341,6 +341,8 @@ function simular(sym, tf, bars, S, cfg) {
         else if (cfg.salida === 'NAT' && S.lvl && S.lvl[i] && S.lvl[i].sl != null) { const L = S.lvl[i]; pos.sl = L.sl; pos.tp = L.tp; pos.be = L.be; pos.riesgo = Math.abs(px - L.sl); pos.tiempo = cfg.est === 'p6' ? 12 : 0; }
         else { const [s1, t1] = SALIDAS[cfg.salida === 'NAT' ? 'STD' : cfg.salida]; pos.sl = px - dir * s1 * a; pos.tp = t1 ? px + dir * t1 * a : null; pos.riesgo = s1 * a; }
     }
+    // Lo que sigue abierto al final se cierra al último precio (si no, las pérdidas abiertas no cuentan y el resultado se infla)
+    if (pos) cierra(n - 1, bars[n - 1].c, 'abierta al final');
     return tr;
 }
 function medir(tr) {
@@ -348,7 +350,7 @@ function medir(tr) {
     for (const [k, sel] of [['A', x => x.t < CORTE], ['B', x => x.t >= CORTE]]) {
         const a = tr.filter(sel); let gw = 0, gl = 0, w = 0, sum = 0, sR = 0, nR = 0, eq = 0, pk = 0, dd = 0;
         for (const x of a) { sum += x.pct; if (x.pct > 0) { gw += x.pct; w++; } else gl -= x.pct; if (x.R != null && isFinite(x.R)) { sR += x.R; nR++; } eq += x.pct; pk = Math.max(pk, eq); dd = Math.max(dd, pk - eq); }
-        out[k] = { n: a.length, w, pct: +sum.toFixed(2), pf: gl > 0 ? +(gw / gl).toFixed(2) : (gw > 0 ? 99 : 0), R: +sR.toFixed(2), dd: +dd.toFixed(2) };
+        out[k] = { n: a.length, w, abiertas: a.filter(x => x.m === 'abierta al final').length, pct: +sum.toFixed(2), pf: gl > 0 ? +(gw / gl).toFixed(2) : (gw > 0 ? 99 : 0), R: +sR.toFixed(2), dd: +dd.toFixed(2) };
     }
     return out;
 }
