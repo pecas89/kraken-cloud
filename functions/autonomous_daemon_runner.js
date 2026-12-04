@@ -19,10 +19,14 @@ const PORT = process.env.PORT || 10000;
 
 if (process.env.RENDER && process.env.ALLOW_RENDER_TRADING !== 'true') {
     console.warn('🛑 [CANDADO DE SEGURIDAD] Contenedor Render detectado: el motor vive únicamente en Google Compute Engine (34.24.255.179). Trading, Firestore y Keep-Alive desactivados en Render.');
+    const { manejarLab } = require('./lab_server');   // [CLAUDE v3.31] Render = solo laboratorio (velas de Alpaca, sin órdenes)
     const standby = http.createServer((req, res) => {
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('X-Frame-Options', 'DENY');
         res.setHeader('Referrer-Policy', 'no-referrer');
+        let parsedUrl;
+        try { parsedUrl = new URL(req.url, 'http://localhost'); } catch (e) { parsedUrl = new URL('http://localhost/'); }
+        if (req.method === 'GET' && parsedUrl.pathname === '/lab') return manejarLab(req, res, parsedUrl);
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify({
             ok: true,
