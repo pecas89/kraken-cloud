@@ -16,6 +16,9 @@ const catalogo = require('./catalogo');
 const ON = () => process.env.ANASTASIA_PEP !== 'off';
 const MAX = () => parseInt(process.env.ANASTASIA_PEP_MAX || '80', 10);
 const WS_URL = process.env.ANASTASIA_CTRADER_WS || 'wss://demo.ctraderapi.com:5036';
+const RIESGO_EUR_OBJ = () => Math.max(1, parseFloat(process.env.ANASTASIA_RIESGO_EUR || '10'));
+const MAX_MARGEN_POS_EUR = () => Math.max(50, parseFloat(process.env.ANASTASIA_MAX_MARGEN_POS_EUR || '220'));
+const MIN_MARGEN_LIBRE_EUR = () => Math.max(500, parseFloat(process.env.ANASTASIA_MIN_MARGEN_LIBRE_EUR || '1500'));
 
 const CFG = () => ({
     clientId: pep.PEPPERSTONE_CONFIG.clientId,
@@ -26,15 +29,59 @@ const CFG = () => ({
 });
 
 const TB_PERIOD = { '1m': 'M1', '5m': 'M5', '15m': 'M15', '1H': 'H1', '4H': 'H4', '1D': 'D1' };
-const specCache = new Map(); // symbolId -> { digits, pipPosition, lotSize, minVolume, stepVolume, schedule, scheduleTimeZone }
+const specCache = new Map(); // symbolId -> { digits, pipPosition, lotSize, minVolume, stepVolume, maxVolume, schedule, scheduleTimeZone }
 
-// --- Sesión WebSocket multiplexada con reconexión automática ---
+const FX_DEFECTO = {
+    EUR: 1,
+    USD: 1 / 1.0827,
+    GBP: 1 / 0.8337,
+    JPY: 1 / 174.0,
+    AUD: 1 / 1.6444,
+    HKD: 1 / (1.0827 * 7.8332),
+    CHF: 1 / 0.935,
+    CAD: 1 / 1.50
+};
+const FX_SIMBOLOS_CTRADER = [
+    { par: 'EURUSD', id: 1, inv: 'USD' },
+    { par: 'EURGBP', id: 9, inv: 'GBP' },
+    { par: 'EURJPY', id: 3, inv: 'JPY' },
+    { par: 'EURAUD', id: 14, inv: 'AUD' },
+    { par: 'USDHKD', id: 48, usdhkd: true }
+];
+const fxCache = { ...FX_DEFECTO };
+let fxCacheAt = 0;
+let fxIntentoAt = 0;
+
+function tasaDivisaAEur(divisa) {
+    const code = String(divisa || 'USD').toUpperCase();
+    return fxCache[code] || FX_DEFECTO[code] || FX_DEFECTO.USD;
+}
+
+function configRiesgo() {
+    return {
+        riesgoEurObjetivo: RIESGO_EUR_OBJ(),
+        maxMargenPosEur: MAX_MARGEN_POS_EUR(),
+        minMargenLibreEur: MIN_MARGEN_LIBRE_EUR(),
+        fxActualizado: fxCacheAt ? new Date(fxCacheAt).toISOString() : null
+    };
+}
+
+// --- Sesión WebSocket multiplexada con reconexión automática y backoff de mantenimiento ---
 let wsActual = null;
 let conectandoPromesa = null;
 let hbTimer = null;
 let msgSeq = 0;
+let mantenimientoHastaMs = 0;
 const pendientes = new Map();      // clientMsgId -> { resolve, timer }
 const escuchasOrden = new Set();   // callbacks temporales para eventos 2126 / 2132
+
+const esErrorMantenimiento = txt => /CANT_ROUTE_REQUEST|SERVER_IS_UNDER_MAINTENANCE|MAINTENANCE/i.test(String(txt || ''));
+function enMantenimiento() {
+    return {
+        activo: Date.now() < mantenimientoHastaMs,
+        hasta: mantenimientoHastaMs ? new Date(mantenimientoHastaMs).toISOString() : null
+    };
+}
 
 function limpiarSesion(motivo = 'WS cerrado') {
     if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
@@ -70,6 +117,7 @@ function enviarRaw(ws, payloadType, payload, timeoutMs = 15000) {
 }
 
 async function asegurarConexion() {
+    if (Date.now() < mantenimientoHastaMs) throw new Error('CTRADER_MANTENIMIENTO');
     if (wsActual && wsActual.readyState === 1) return wsActual;
     if (conectandoPromesa) return conectandoPromesa;
 
@@ -102,14 +150,16 @@ async function asegurarConexion() {
         const rApp = await enviarRaw(ws, 2100, { clientId: cfg.clientId, clientSecret: cfg.clientSecret }, 10000);
         if (rApp.error || (rApp.payload && rApp.payload.errorCode)) {
             const ec = rApp.error || rApp.payload.errorCode;
+            if (esErrorMantenimiento(ec)) mantenimientoHastaMs = Date.now() + 4 * 60000;
             limpiarSesion(ec);
-            throw new Error('AppAuth cTrader: ' + ec);
+            throw new Error((esErrorMantenimiento(ec) ? 'CTRADER_MANTENIMIENTO: ' : 'AppAuth cTrader: ') + ec);
         }
         const rAcc = await enviarRaw(ws, 2102, { ctidTraderAccountId: cfg.accountId, accessToken: cfg.accessToken }, 10000);
         if (rAcc.error || (rAcc.payload && rAcc.payload.errorCode)) {
             const ec = rAcc.error || rAcc.payload.errorCode;
+            if (esErrorMantenimiento(ec)) mantenimientoHastaMs = Date.now() + 4 * 60000;
             limpiarSesion(ec);
-            throw new Error('AccountAuth cTrader: ' + ec);
+            throw new Error((esErrorMantenimiento(ec) ? 'CTRADER_MANTENIMIENTO: ' : 'AccountAuth cTrader: ') + ec);
         }
 
         wsActual = ws;
@@ -131,11 +181,18 @@ async function asegurarConexion() {
 }
 
 async function pedir(payloadType, payload = {}, timeoutMs = 15000) {
+    if (Date.now() < mantenimientoHastaMs) return { error: 'CTRADER_MANTENIMIENTO', mantenimiento: true };
     const cfg = CFG();
     for (let intento = 0; intento < 2; intento++) {
         try {
             const ws = await asegurarConexion();
             const msg = await enviarRaw(ws, payloadType, { ctidTraderAccountId: cfg.accountId, ...payload }, timeoutMs);
+            const ecRaw = (msg.payload && msg.payload.errorCode) || msg.error;
+            if (esErrorMantenimiento(ecRaw) || esErrorMantenimiento(msg.payload && msg.payload.description)) {
+                mantenimientoHastaMs = Date.now() + 4 * 60000;
+                limpiarSesion(ecRaw);
+                return { error: 'CTRADER_MANTENIMIENTO', errorCode: ecRaw, mantenimiento: true };
+            }
             if (msg.error && intento === 0 && /WS|timeout/i.test(msg.error)) {
                 limpiarSesion(msg.error);
                 continue;
@@ -146,6 +203,11 @@ async function pedir(payloadType, payload = {}, timeoutMs = 15000) {
             }
             return { payload: msg.payload || {}, payloadType: msg.payloadType };
         } catch (e) {
+            if (esErrorMantenimiento(e.message)) {
+                if (Date.now() >= mantenimientoHastaMs) mantenimientoHastaMs = Date.now() + 4 * 60000;
+                limpiarSesion(e.message);
+                return { error: 'CTRADER_MANTENIMIENTO', mantenimiento: true };
+            }
             if (intento === 0) { limpiarSesion(e.message); continue; }
             return { error: e.message };
         }
@@ -196,7 +258,7 @@ async function velasPorId(symbolId, tf, dias = 10) {
     });
 }
 
-// Carga y cachea especificaciones exactas (digits, minVolume, schedule) desde cTrader (2116)
+// Carga y cachea especificaciones exactas (digits, minVolume, maxVolume, schedule) desde cTrader (2116)
 async function cargarEspecificaciones(symbolIds = []) {
     const faltan = [...new Set(symbolIds.map(Number).filter(id => id > 0 && !specCache.has(id)))];
     if (!faltan.length) return specCache;
@@ -209,6 +271,7 @@ async function cargarEspecificaciones(symbolIds = []) {
                 lotSize: +s.lotSize || 100,
                 minVolume: +s.minVolume || 10,
                 stepVolume: +s.stepVolume || 10,
+                maxVolume: +s.maxVolume || 0,
                 slDistance: +s.slDistance || 0,
                 tpDistance: +s.tpDistance || 0,
                 scheduleTimeZone: s.scheduleTimeZone || null,
@@ -220,9 +283,20 @@ async function cargarEspecificaciones(symbolIds = []) {
 }
 
 function obtenerSpec(sym) {
-    if (!sym) return { digits: 2, vol: 10 };
+    if (!sym) return { digits: 2, vol: 10, minVolume: 10, stepVolume: 10, maxVolume: 0, divisa: 'USD', apalancamiento: 5 };
     const sp = specCache.get(+sym.id);
-    if (!sp) return { digits: Number.isFinite(+sym.digits) ? +sym.digits : 2, vol: +sym.vol || 10 };
+    if (!sp) {
+        const minV = +sym.vol || 10;
+        return {
+            digits: Number.isFinite(+sym.digits) ? +sym.digits : 2,
+            vol: minV,
+            minVolume: minV,
+            stepVolume: minV,
+            maxVolume: 0,
+            divisa: sym.divisa || 'USD',
+            apalancamiento: +sym.apalancamiento || 5
+        };
+    }
     // Enriquecer schedule en el objeto sym en memoria para que catalogo.enVentanaEntrada respete subastas intradía
     if (sp.schedule && sp.schedule.length) {
         sym.schedule = sp.schedule;
@@ -232,7 +306,43 @@ function obtenerSpec(sym) {
     const rawVol = Math.max(+sp.minVolume || 1, +sym.vol || +sp.minVolume || 10);
     const step = +sp.stepVolume || 1;
     const vol = Math.max(+sp.minVolume || 1, Math.round(rawVol / step) * step);
-    return { digits, vol, minVolume: sp.minVolume, stepVolume: sp.stepVolume, lotSize: sp.lotSize };
+    return {
+        digits,
+        vol,
+        minVolume: sp.minVolume,
+        stepVolume: sp.stepVolume,
+        maxVolume: sp.maxVolume || 0,
+        lotSize: sp.lotSize,
+        divisa: sym.divisa || 'USD',
+        apalancamiento: +sym.apalancamiento || 5
+    };
+}
+
+// Refresca tasas FX reales desde cTrader cada 6 h para convertir cualquier divisa a EUR con precisión
+async function refrescarTasasFX(forzar = false) {
+    if (enMantenimiento().activo) return fxCache;
+    if (!forzar && fxCacheAt && (Date.now() - fxCacheAt) < 6 * 3600000) return fxCache;
+    if (!forzar && fxIntentoAt && (Date.now() - fxIntentoAt) < 10 * 60000) return fxCache;
+    fxIntentoAt = Date.now();
+    try {
+        let usdRate = null;
+        for (const f of FX_SIMBOLOS_CTRADER) {
+            const r = await velasPorId(f.id, '1H', 5);
+            const bars = r && Array.isArray(r.bars) ? r.bars : [];
+            const ult = bars[bars.length - 1];
+            const px = ult && +ult.c;
+            if (!(px > 0)) continue;
+            if (f.inv) {
+                fxCache[f.inv] = 1 / px;
+                if (f.inv === 'USD') usdRate = px;
+            } else if (f.usdhkd) {
+                const eurusd = usdRate || (1 / (fxCache.USD || FX_DEFECTO.USD));
+                if (eurusd > 0) fxCache.HKD = 1 / (eurusd * px);
+            }
+        }
+        if (usdRate > 0) fxCacheAt = Date.now();
+    } catch (e) { }
+    return fxCache;
 }
 
 function redondearPrecio(val, digits = 2) {
@@ -255,11 +365,20 @@ async function estadoCuenta(forzar = false) {
             const md = Math.pow(10, t.moneyDigits || 2);
             const posList = (!rec.error && rec.payload && Array.isArray(rec.payload.position)) ? rec.payload.position : [];
             const anaOpen = posList.filter(p => String(((p.tradeData || {}).comment) || '').startsWith('ANASTASIA_')).length;
+            const balanceEur = +(+(t.balance || 0) / md).toFixed(2);
+            const margenUsadoEur = +(posList.reduce((acc, p) => {
+                const pmd = Math.pow(10, p.moneyDigits || t.moneyDigits || 2);
+                return acc + ((+p.usedMargin || 0) / pmd);
+            }, 0)).toFixed(2);
+            const margenLibreAproxEur = +(balanceEur - margenUsadoEur).toFixed(2);
             cacheCuenta = {
                 ok: true,
                 accountNumber: cfg.accountNumber,
                 accountId: cfg.accountId,
-                balanceEur: +(+(t.balance || 0) / md).toFixed(2),
+                balanceEur,
+                margenUsadoEur,
+                margenLibreAproxEur,
+                riesgoObjetivoEur: RIESGO_EUR_OBJ(),
                 currency: 'EUR',
                 leverage: t.leverageInCents ? `1:${Math.round(t.leverageInCents / 100)}` : '1:30',
                 modoCuenta: t.accountType === 0 ? 'Hedging (cierre personal por operación)' : 'Netting',
@@ -271,7 +390,71 @@ async function estadoCuenta(forzar = false) {
             return cacheCuenta;
         }
     } catch (e) { }
-    return cacheCuenta || { ok: false, accountNumber: cfg.accountNumber, accountId: cfg.accountId, balanceEur: null, currency: 'EUR', modoCuenta: 'Hedging (cierre personal)' };
+    return cacheCuenta || { ok: false, accountNumber: cfg.accountNumber, accountId: cfg.accountId, balanceEur: null, margenUsadoEur: null, margenLibreAproxEur: null, riesgoObjetivoEur: RIESGO_EUR_OBJ(), currency: 'EUR', modoCuenta: 'Hedging (cierre personal)' };
+}
+
+// Dimensionamiento por riesgo constante en EUR (por defecto 10 €/R) con tope de margen por posición y colchón libre de cuenta
+function calcularVolumenRiesgo(sym, pos, cuenta = cacheCuenta) {
+    const spec = obtenerSpec(sym);
+    const divisa = spec.divisa || (sym && sym.divisa) || 'USD';
+    const tasaEur = tasaDivisaAEur(divisa);
+    const lev = Math.max(1, +(sym && sym.apalancamiento) || spec.apalancamiento || 5);
+    const minVol = Math.max(1, +spec.minVolume || +(sym && sym.vol) || 10);
+    const step = Math.max(1, +spec.stepVolume || minVol);
+    const maxVolBroker = +spec.maxVolume > 0 ? +spec.maxVolume : 1e9;
+
+    const riesgoPts = Math.abs(+(pos && pos.riesgo) || 0);
+    const precioRef = Math.abs(+(pos && pos.entrada) || 0);
+    const riesgoPorVol1 = (riesgoPts * tasaEur) / 100;
+    const margenPorVol1 = ((precioRef * tasaEur) / 100) / lev;
+    const riesgoObj = RIESGO_EUR_OBJ();
+    const maxMargenPos = MAX_MARGEN_POS_EUR();
+
+    let rawVol = riesgoPorVol1 > 0 ? (riesgoObj / riesgoPorVol1) : minVol;
+    let topeMargen = false;
+    if (margenPorVol1 > 0 && rawVol * margenPorVol1 > maxMargenPos) {
+        rawVol = maxMargenPos / margenPorVol1;
+        topeMargen = true;
+    }
+
+    let disponibleCuenta = Infinity;
+    if (cuenta && cuenta.ok && cuenta.balanceEur > 0 && cuenta.margenLibreAproxEur != null && margenPorVol1 > 0) {
+        const colchon = Math.max(MIN_MARGEN_LIBRE_EUR(), cuenta.balanceEur * 0.25);
+        disponibleCuenta = cuenta.margenLibreAproxEur - colchon;
+        const margenMin = minVol * margenPorVol1;
+        if (disponibleCuenta < margenMin) {
+            return {
+                ok: false,
+                motivo: `margen libre ${cuenta.margenLibreAproxEur.toFixed(0)} € en colchón de seguridad ${colchon.toFixed(0)} €`,
+                margenLibreAproxEur: cuenta.margenLibreAproxEur,
+                margenMinEur: +margenMin.toFixed(2)
+            };
+        }
+        if (rawVol * margenPorVol1 > disponibleCuenta) {
+            rawVol = disponibleCuenta / margenPorVol1;
+            topeMargen = true;
+        }
+    }
+
+    let vol = Math.round(rawVol / step) * step;
+    if (vol > minVol && margenPorVol1 > 0 && (vol * margenPorVol1 > maxMargenPos * 1.15 || vol * margenPorVol1 > disponibleCuenta)) {
+        vol = Math.max(minVol, Math.floor(rawVol / step) * step);
+    }
+    vol = Math.max(minVol, Math.min(maxVolBroker, vol));
+
+    return {
+        ok: true,
+        vol,
+        digits: spec.digits,
+        divisa,
+        tasaEur,
+        lev,
+        riesgoObjetivoEur: riesgoObj,
+        riesgoEstimadoEur: +(vol * riesgoPorVol1).toFixed(2),
+        margenEstimadoEur: +(vol * margenPorVol1).toFixed(2),
+        topeMargen,
+        pisoMinVol: vol === minVol && rawVol < minVol
+    };
 }
 
 async function posicionesAbiertasBroker() {
@@ -280,8 +463,8 @@ async function posicionesAbiertasBroker() {
     return { positions: (r.payload && r.payload.position) || [] };
 }
 
-// Envía orden MARKET (2106) y espera específicamente a ORDER_FILLED (executionType 3 / 'ORDER_FILLED')
-async function ejecutarOrdenMercado(symbolId, lado, volumen, comentario) {
+// Envía orden MARKET (2106) y espera específicamente a ORDER_FILLED (executionType 3 / 'ORDER_FILLED'), ignorando cierres o positionIds previos
+async function ejecutarOrdenMercado(symbolId, lado, volumen, comentario, posIdsIgnorar = new Set()) {
     const ws = await asegurarConexion();
     const cfg = CFG();
     const reqId = 'ord_' + (++msgSeq);
@@ -289,6 +472,7 @@ async function ejecutarOrdenMercado(symbolId, lado, volumen, comentario) {
     return new Promise(resolve => {
         let resuelta = false;
         let acceptedPosId = null;
+        let myOrderId = null;
 
         const fin = res => {
             if (resuelta) return;
@@ -302,15 +486,26 @@ async function ejecutarOrdenMercado(symbolId, lado, volumen, comentario) {
             const p = msg.payload || {};
             const orderComment = p.order && p.order.tradeData && p.order.tradeData.comment;
             const posComment = p.position && p.position.tradeData && p.position.tradeData.comment;
-            const esMia = msg.clientMsgId === reqId || orderComment === comentario || posComment === comentario;
-            if (!esMia) return;
+            const posId = (p.position && p.position.positionId) || (p.deal && p.deal.positionId) || (p.order && p.order.positionId);
+            const orderId = (p.order && p.order.orderId) || (p.deal && p.deal.orderId);
+            const esCierre = !!(
+                (p.deal && p.deal.closePositionDetail) ||
+                (p.order && p.order.closingOrder) ||
+                (p.position && (p.position.positionStatus === 2 || p.position.positionStatus === 'POSITION_STATUS_CLOSED'))
+            );
+
+            if (msg.clientMsgId === reqId && orderId) myOrderId = orderId;
+
+            const esPorId = msg.clientMsgId === reqId || (myOrderId && orderId === myOrderId);
+            const esPorComentario = !msg.clientMsgId && !esCierre && !(posId && posIdsIgnorar.has(String(posId))) && (orderComment === comentario || posComment === comentario);
+            if (!esPorId && !esPorComentario) return;
 
             if (msg.payloadType === 2142 || msg.payloadType === 2132 || p.errorCode) {
                 return fin({ rejected: true, errorCode: p.errorCode || 'ORDER_ERROR', description: p.description || '' });
             }
             if (msg.payloadType === 2126) {
+                if (esCierre || (posId && posIdsIgnorar.has(String(posId)))) return;
                 const et = p.executionType;
-                const posId = (p.position && p.position.positionId) || (p.deal && p.deal.positionId) || (p.order && p.order.positionId);
                 const fill = +(p.deal && p.deal.executionPrice) || +(p.position && p.position.price) || +(p.order && p.order.executionPrice) || 0;
                 if (posId) acceptedPosId = posId;
 
@@ -369,25 +564,36 @@ async function actualizarSLTP(pos, sym, nota) {
 
 const enBroker = estado => (estado.abiertas || []).filter(p => p.real && p.real.positionId).length;
 
-// Abre una posición INDEPENDIENTE en Pepperstone con su comentario, su positionId y su SL/TP personal
+// Abre una posición INDEPENDIENTE en Pepperstone dimensionada a 10 €/R, con su positionId y su SL/TP personal
 async function abrir(pos, estado, nota, symOverride = null) {
     if (process.env.RENDER && process.env.ALLOW_RENDER_TRADING !== 'true') {
         if (nota) nota(`bloqueado en Render (solo Google Cloud): ${pos.casilla} no se abre`);
         return false;
     }
     if (!ON()) { nota(`pepperstone apagado (ANASTASIA_PEP=off): ${pos.casilla} no se abre`); return false; }
+    if (enMantenimiento().activo) { nota(`cTrader en mantenimiento: ${pos.casilla} pospuesta`); return false; }
     const mapa = catalogo.mapaActivos(estado);
     const sym = symOverride || mapa[pos.s];
     if (!sym || !sym.id) { nota(`${pos.s} no está en el catálogo de Pepperstone: ${pos.casilla} no se abre`); return false; }
     if (enBroker(estado) >= MAX()) { nota(`máximo ${MAX()} posiciones en Pepperstone: ${pos.casilla} no se abre`); return false; }
 
     await cargarEspecificaciones([sym.id]).catch(() => { });
-    const { digits, vol } = obtenerSpec(sym);
+    const sizing = calcularVolumenRiesgo(sym, pos, cacheCuenta);
+    if (!sizing.ok) {
+        nota(`margen insuficiente para ${pos.casilla}: ${sizing.motivo} → descartada`);
+        return false;
+    }
+    const { digits, vol } = sizing;
     const lado = pos.dir < 0 ? 'SELL' : 'BUY';
     const comentario = ('ANASTASIA_' + pos.casilla).slice(0, 40);
 
+    const posIdsIgnorar = new Set();
+    for (const item of [...(estado.abiertas || []), ...((estado.cerradas || []).slice(0, 80))]) {
+        if (item && item.real && item.real.positionId) posIdsIgnorar.add(String(item.real.positionId));
+    }
+
     let r;
-    try { r = await ejecutarOrdenMercado(sym.id, lado, vol, comentario); } catch (e) { r = { error: e.message }; }
+    try { r = await ejecutarOrdenMercado(sym.id, lado, vol, comentario, posIdsIgnorar); } catch (e) { r = { error: e.message }; }
 
     if (r && r.rejected) {
         nota(`pepperstone rechazó ${pos.casilla}: ${r.errorCode}${r.description ? ' (' + r.description + ')' : ''} → descartada`);
@@ -403,7 +609,7 @@ async function abrir(pos, estado, nota, symOverride = null) {
             await new Promise(res => setTimeout(res, 1200));
             const vivas = await posicionesAbiertasBroker().catch(() => null);
             const mia = vivas && Array.isArray(vivas.positions) && vivas.positions
-                .filter(x => ((x.tradeData || {}).comment || '') === comentario && !(estado.abiertas || []).some(p => p.real && String(p.real.positionId) === String(x.positionId)))
+                .filter(x => ((x.tradeData || {}).comment || '') === comentario && !posIdsIgnorar.has(String(x.positionId)))
                 .sort((a, b) => (+(b.tradeData || {}).openTimestamp || 0) - (+(a.tradeData || {}).openTimestamp || 0))[0];
             if (mia) { positionId = mia.positionId; fill = +mia.price || fill; }
         }
@@ -418,6 +624,7 @@ async function abrir(pos, estado, nota, symOverride = null) {
     // Recolocar SL, TP y Breakeven exactamente desde el precio de llenado real de Pepperstone
     const desp = fill - pos.entrada;
     pos.entradaSenal = pos.entrada;
+    pos.slippageR = (pos.riesgo > 0) ? +((desp * pos.dir) / pos.riesgo).toFixed(3) : null;
     pos.entrada = fill;
     pos.mejor = fill;
     pos.sl = redondearPrecio(pos.sl + desp, digits);
@@ -432,10 +639,23 @@ async function abrir(pos, estado, nota, symOverride = null) {
         digits,
         lado,
         precio: fill,
+        riesgoObjetivoEur: sizing.riesgoObjetivoEur,
+        riesgoEstimadoEur: sizing.riesgoEstimadoEur,
+        margenEstimadoEur: sizing.margenEstimadoEur,
+        divisa: sizing.divisa,
+        topeMargen: sizing.topeMargen,
+        pisoMinVol: sizing.pisoMinVol,
         abierta: new Date().toISOString()
     };
+    if (cacheCuenta && cacheCuenta.ok && cacheCuenta.margenLibreAproxEur != null) {
+        cacheCuenta.margenLibreAproxEur = +(cacheCuenta.margenLibreAproxEur - sizing.margenEstimadoEur).toFixed(2);
+    }
     cacheCuentaMs = 0;
-    nota(`pepperstone abre ${pos.casilla} ${lado === 'SELL' ? 'venta' : 'compra'} ${sym.nombre} a ${fill} (pos #${positionId})`);
+    const tagMargen = sizing.topeMargen ? ' [tope margen]' : (sizing.pisoMinVol ? ' [lote mín.]' : '');
+    nota(`pepperstone abre ${pos.casilla} ${lado === 'SELL' ? 'venta' : 'compra'} ${sym.nombre} a ${fill} (vol ${vol} · ~${sizing.riesgoEstimadoEur} €/R${tagMargen} · pos #${positionId})`);
+    if (pos.slippageR != null && pos.slippageR >= 0.25) {
+        nota(`⚠️ slippage alto en ${pos.casilla}: +${pos.slippageR}R (señal ${pos.entradaSenal} → fill ${fill})`);
+    }
     await actualizarSLTP(pos, sym, nota).catch(() => { });
     return true;
 }
@@ -559,6 +779,11 @@ module.exports = {
     velasPorId,
     cargarEspecificaciones,
     obtenerSpec,
+    calcularVolumenRiesgo,
+    refrescarTasasFX,
+    tasaDivisaAEur,
+    configRiesgo,
+    enMantenimiento,
     estadoCuenta,
     SIMBOLOS: catalogo.BASE_ACTIVOS,
     ON,

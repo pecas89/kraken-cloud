@@ -168,19 +168,25 @@ async function velas(symKey, tf, mapa) {
 
 let huboCambioCiclo = false;
 
-// Gestiona una posición abierta de forma PERSONAL (SL, TP, Breakeven en servidor cTrader, 12 velas P6X y cierre de su sesión local)
-function gestionar(pos, b, symCfg) {
+// Gestiona una posición abierta de forma PERSONAL (breakeven en servidor cTrader, 12 velas P6X, cierre de sesión y respaldo SL/TP)
+async function gestionar(pos, b, symCfg) {
     const d = pos.dir;
     const adv = d > 0 ? b.l : b.h, fav = d > 0 ? b.h : b.l;
     const pasa = (precio, nivel) => (d > 0 ? precio <= nivel : precio >= nivel);
     const llega = (precio, nivel) => (d > 0 ? precio >= nivel : precio <= nivel);
     pos.velas = (pos.velas || 0) + 1;
 
-    if (pos.sl != null && pasa(adv, pos.sl)) {
-        return cerrar(pos, d > 0 ? Math.min(pos.sl, b.o) : Math.max(pos.sl, b.o), pos.armada ? 'protegida (breakeven)' : 'stop personal', b.t);
+    const slEnBroker = !!(pos.real && pos.real.positionId && pos.real.slServidor != null);
+    const tpEnBroker = !!(pos.real && pos.real.positionId && pos.real.tpServidor != null);
+
+    // Solo aplica SL/TP local por vela cuando no están confirmados en el servidor de Pepperstone (evita cierres prematuros por mecha BID)
+    if (!slEnBroker && pos.sl != null && pasa(adv, pos.sl)) {
+        await cerrar(pos, d > 0 ? Math.min(pos.sl, b.o) : Math.max(pos.sl, b.o), pos.armada ? 'protegida (breakeven)' : 'stop personal', b.t);
+        return true;
     }
-    if (pos.tp != null && llega(fav, pos.tp)) {
-        return cerrar(pos, pos.tp, 'objetivo personal', b.t);
+    if (!tpEnBroker && pos.tp != null && llega(fav, pos.tp)) {
+        await cerrar(pos, pos.tp, 'objetivo personal', b.t);
+        return true;
     }
     pos.mejor = d > 0 ? Math.max(pos.mejor ?? pos.entrada, b.h) : Math.min(pos.mejor ?? pos.entrada, b.l);
 
@@ -191,7 +197,8 @@ function gestionar(pos, b, symCfg) {
         if (nuevoSl !== pos.sl) { pos.sl = nuevoSl; slMovido = true; }
     }
     if (pos.salida === 'P6X' && pos.velas >= 12) {
-        return cerrar(pos, b.c, 'tiempo (12 velas P6)', b.t);
+        await cerrar(pos, b.c, 'tiempo (12 velas P6)', b.t);
+        return true;
     }
     if (pos.salida === 'PE') {
         const ganado = (pos.mejor - pos.entrada) * d;
@@ -201,21 +208,26 @@ function gestionar(pos, b, symCfg) {
             const nuevoSl = d > 0 ? Math.max(pos.sl, tr) : Math.min(pos.sl, tr);
             if (nuevoSl !== pos.sl) { pos.sl = nuevoSl; slMovido = true; }
         }
-        if (!pos.armada && pos.velas >= 3 && ganado < 0.5 * pos.riesgo) return cerrar(pos, b.c, 'no picó (PE)', b.t);
+        if (!pos.armada && pos.velas >= 3 && ganado < 0.5 * pos.riesgo) {
+            await cerrar(pos, b.c, 'no picó (PE)', b.t);
+            return true;
+        }
     }
 
     if (slMovido && pos.real && pos.real.positionId) {
         huboCambioCiclo = true;
-        broker.actualizarSLTP(pos, symCfg, nota).catch(() => { });
+        await broker.actualizarSLTP(pos, symCfg, nota).catch(() => { });
     }
 
     const fin = Date.parse(b.t) + TF[pos.tf].ms;
     if (catalogo.cercaCierreActivo(symCfg, fin, relojUS)) {
-        return cerrar(pos, b.c, `cierre de sesión (${(symCfg && symCfg.turno) || pos.s})`, b.t);
+        await cerrar(pos, b.c, `cierre de sesión (${(symCfg && symCfg.turno) || pos.s})`, b.t);
+        return true;
     }
     const maxDias = pos.tf === '1H' ? 7 : pos.tf === '15m' ? 3 : 2;
     if (fin - Date.parse(pos.abierta) > maxDias * 864e5) {
-        return cerrar(pos, b.c, 'tiempo máximo', b.t);
+        await cerrar(pos, b.c, 'tiempo máximo', b.t);
+        return true;
     }
     return false;
 }
@@ -300,7 +312,7 @@ function apuntar(c, t, info) {
     };
 }
 
-function cerrar(pos, salida, motivo, t, yaCerradaEnBroker = false) {
+async function cerrar(pos, salida, motivo, t, yaCerradaEnBroker = false) {
     estado.abiertas = estado.abiertas.filter(x => x !== pos);
     const itemCerrado = {
         ...pos,
@@ -315,14 +327,50 @@ function cerrar(pos, salida, motivo, t, yaCerradaEnBroker = false) {
     huboCambioCiclo = true;
     nota(`cierra ${pos.casilla} (${motivo}); esperando liquidación oficial de Pepperstone`);
     if (!yaCerradaEnBroker) {
-        broker.cerrar(pos, nota).then(() => guardar(true)).catch(() => { });
+        await broker.cerrar(pos, nota).catch(() => { });
+        guardar(true);
     }
     return true;
+}
+
+// Elimina duplicados por dealId conservando siempre la operación original más antigua
+function deduplicarCerradas() {
+    const lista = Array.isArray(estado.cerradas) ? estado.cerradas : [];
+    if (lista.length < 2) return 0;
+    const mejorPorDeal = new Map();
+    for (const x of lista) {
+        if (!x || !x.dealId) continue;
+        const k = String(x.dealId);
+        const prev = mejorPorDeal.get(k);
+        if (!prev) {
+            mejorPorDeal.set(k, x);
+        } else {
+            const tx = Date.parse(x.abierta || x.cerrada || 0) || Infinity;
+            const tp = Date.parse(prev.abierta || prev.cerrada || 0) || Infinity;
+            if (tx < tp) mejorPorDeal.set(k, x);
+        }
+    }
+    const usados = new Set();
+    const limpia = [];
+    for (const x of lista) {
+        if (!x) continue;
+        if (x.dealId) {
+            const k = String(x.dealId);
+            const elegida = mejorPorDeal.get(k);
+            if (x !== elegida || usados.has(k)) continue;
+            usados.add(k);
+        }
+        limpia.push(x);
+    }
+    const eliminados = lista.length - limpia.length;
+    if (eliminados > 0) estado.cerradas = limpia;
+    return eliminados;
 }
 
 // Concilia cierres pendientes contra el libro de deals (2133) de Pepperstone y archiva cada operación en Firestore
 async function conciliar() {
     const pendientes = estado.cerradas.filter(x => !x.confirmada && x.real && x.real.positionId).slice(0, 15);
+    let huboConfirmacion = false;
     for (const x of pendientes) {
         let r = null;
         try { r = await broker.resultado(x); } catch (e) { }
@@ -346,9 +394,11 @@ async function conciliar() {
             confirmada: true
         });
         huboCambioCiclo = true;
+        huboConfirmacion = true;
         nota(`pepperstone confirma ${x.casilla}: ${r.R == null ? 'sin R' : (r.R >= 0 ? '+' : '') + r.R + 'R'} (${r.euros >= 0 ? '+' : ''}${r.euros} €)`);
         store.saveAnastasiaClosedTrade(x).catch(() => { });
     }
+    if (huboConfirmacion && deduplicarCerradas() > 0) huboCambioCiclo = true;
 }
 
 async function revisarCasilla(c, bars, symCfg) {
@@ -357,10 +407,14 @@ async function revisarCasilla(c, bars, symCfg) {
     const ult = bars[i], tUlt = ult.t;
 
     // 1. Gestionar posición abierta de esta casilla con todas las velas cerradas nuevas
+    let cerroEnEsteCiclo = false;
     for (const pos of estado.abiertas.filter(p => p.casilla === c.id)) {
         for (const b of bars.filter(b => b.t > (pos.ultVela || pos.abierta))) {
             pos.ultVela = b.t;
-            if (gestionar(pos, b, symCfg)) break;
+            if (await gestionar(pos, b, symCfg)) {
+                cerroEnEsteCiclo = true;
+                break;
+            }
         }
     }
     if (c.retirada) return;
@@ -389,7 +443,7 @@ async function revisarCasilla(c, bars, symCfg) {
             : sg.action === 'BUY' ? `SEÑAL: ${sg.reason}` : sg.reason;
 
         apuntar(c, tUlt, { que: estadoTxt, precio: ult.c, score: sg.score, rsi2: sg.rsi2Real, enTurno: enSesion });
-        if (yaEvaluada || yaAbierta || !enEntrada || sg.action !== 'BUY') return;
+        if (yaEvaluada || yaAbierta || cerroEnEsteCiclo || !enEntrada || sg.action !== 'BUY') return;
 
         const mEntrada = serie6[i].c, riesgo = mEntrada - sg.sl;
         if (!(riesgo > 0) || !(sg.tp > mEntrada)) return;
@@ -443,7 +497,7 @@ async function revisarCasilla(c, bars, symCfg) {
         : accion === 'BUY' ? `SEÑAL: ${detalle}` : detalle;
 
     apuntar(c, tUlt, { que: estadoTxt.slice(0, 150), precio: ult.c, score: p.score, familias: p.nivel || 0, tx4: tx4 ? !!tx4.up : null, enTurno: enSesion });
-    if (yaEvaluada || yaAbierta || !enEntrada || accion !== 'BUY') return;
+    if (yaEvaluada || yaAbierta || cerroEnEsteCiclo || !enEntrada || accion !== 'BUY') return;
 
     const b = en[i];
     const atr = Math.max(ult.c * 0.0005, b.atr || ult.c * 0.01);
@@ -467,6 +521,7 @@ async function revisarCasilla(c, bars, symCfg) {
 
 let corriendo = false;
 let especificacionesCargadas = false;
+let mantenimientoNotificado = false;
 
 async function ciclo() {
     if (corriendo) return;
@@ -476,18 +531,31 @@ async function ciclo() {
     estado.latido = new Date().toISOString();
 
     try {
+        const mant = broker.enMantenimiento();
+        if (mant.activo) {
+            if (!mantenimientoNotificado) {
+                nota(`cTrader en mantenimiento temporal (pausa hasta ${mant.hasta ? mant.hasta.slice(11, 19) : '4 min'})`);
+                mantenimientoNotificado = true;
+                huboCambioCiclo = true;
+                guardar(true);
+            }
+            return;
+        }
+        mantenimientoNotificado = false;
+
         const ahora = Date.now();
         const mapa = catalogo.mapaActivos(estado);
         const casillas = construirCasillas(estado);
 
         if (!especificacionesCargadas) {
-            await broker.cargarEspecificaciones(Object.values(mapa).map(x => x.id)).catch(() => { });
+            const spMap = await broker.cargarEspecificaciones(Object.values(mapa).map(x => x.id)).catch(() => null);
             Object.values(mapa).forEach(sym => broker.obtenerSpec(sym));
-            especificacionesCargadas = true;
+            if (spMap && spMap.size > 0) especificacionesCargadas = true;
         }
 
         await Promise.all([
             refrescarRelojUS().catch(() => { }),
+            broker.refrescarTasasFX().catch(() => { }),
             broker.estadoCuenta().catch(() => { })
         ]);
 
@@ -501,7 +569,7 @@ async function ciclo() {
 
         try {
             for (const p of await broker.cerradasPorBroker(estado)) {
-                cerrar(p, null, 'cerrada por Pepperstone (SL/TP personal del servidor)', null, true);
+                await cerrar(p, null, 'cerrada por Pepperstone (SL/TP personal del servidor)', null, true);
             }
         } catch (e) { }
 
@@ -510,7 +578,7 @@ async function ciclo() {
             const symCfg = mapa[p.s];
             if (symCfg && catalogo.cercaCierreActivo(symCfg, ahora, relojUS)) {
                 const px = (estado.precios && estado.precios[p.s] && estado.precios[p.s].precio) || p.entrada;
-                cerrar(p, px, `cierre de sesión (${symCfg.turno})`, null);
+                await cerrar(p, px, `cierre de sesión (${symCfg.turno})`, null);
             }
         }
 
@@ -555,8 +623,16 @@ async function ciclo() {
                     for (const c of cs) await revisarCasilla(c, bars, symCfg);
                 }
             } catch (e) {
-                estado.errores++;
-                nota(`error ${k}: ${e.message}`);
+                if (/CANT_ROUTE_REQUEST|CTRADER_MANTENIMIENTO|MAINTENANCE/i.test(e.message)) {
+                    if (!mantenimientoNotificado) {
+                        nota('cTrader en mantenimiento temporal (pausa 4 min)');
+                        mantenimientoNotificado = true;
+                        huboCambioCiclo = true;
+                    }
+                } else {
+                    estado.errores++;
+                    nota(`error ${k}: ${e.message}`);
+                }
             }
         }
 
@@ -776,6 +852,7 @@ function resumen() {
         archivoRender: estado.archivoRender || null,
         firestoreActivo: store.isConfigured(),
         cuentaPepperstone: null, // se rellena en caliente desde cache de broker en /anastasia/estado
+        riesgoConfig: broker.configRiesgo(),
         turnos: turnos.horarioItalia(),
         abiertosAhora: turnos.abiertos(),
         activos: activosLista,
@@ -898,6 +975,17 @@ async function start() {
         guardar(true);
     }
 
+    if (!estado.parche20261206) {
+        const dupElim = deduplicarCerradas();
+        const errPrev = estado.errores || 0;
+        estado.errores = 0;
+        estado.parche20261206 = new Date().toISOString();
+        nota(`parche 06/12 aplicado: riesgo 10 €/R · SL/TP servidor · ${dupElim} duplicado(s) limpiados · contador errores reiniciado (prev ${errPrev})`);
+        guardar(true);
+    } else if (deduplicarCerradas() > 0) {
+        guardar(true);
+    }
+
     setTimeout(ciclo, 8000);
     setInterval(ciclo, 60000);
     const cas = construirCasillas(estado);
@@ -913,5 +1001,5 @@ module.exports = {
     alternarPausaActivo,
     guardarMensajeChat,
     get CASILLAS() { return construirCasillas(estado); },
-    _test: { revisarCasilla, gestionar, conciliar, cerrar, ciclo, estado: () => estado }
+    _test: { revisarCasilla, gestionar, conciliar, cerrar, deduplicarCerradas, ciclo, estado: () => estado }
 };

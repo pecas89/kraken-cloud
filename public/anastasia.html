@@ -295,10 +295,11 @@ function render() {
   if (!st) return;
 
   const cp = st.cuentaPepperstone;
+  const rObj = (st.riesgoConfig && st.riesgoConfig.riesgoEurObjetivo) || (cp && cp.riesgoObjetivoEur) || 10;
   if ($('pep-pill')) {
     $('pep-pill').textContent = cp && cp.balanceEur != null
-      ? `Pepperstone #${cp.accountNumber}: €${cp.balanceEur.toFixed(2)} · Hedging`
-      : 'Pepperstone #4285238 · Hedging';
+      ? `Pepperstone #${cp.accountNumber}: €${cp.balanceEur.toFixed(2)} · 1R ≈ ${rObj} €`
+      : `Pepperstone #4285238 · 1R ≈ ${rObj} €`;
   }
   if ($('fs-pill')) {
     $('fs-pill').textContent = st.firestoreActivo ? '🔥 Firestore: Activo' : 'Firestore: Pendiente';
@@ -333,10 +334,13 @@ function render() {
   const gan = cer.filter(x => x.R > 0).length;
   const pend = cerT.length - cer.length;
 
+  const saldoSub = cp
+    ? `${cp.margenUsadoEur != null ? 'margen usado ' + num(cp.margenUsadoEur) + ' € · ' : ''}1R ≈ ${rObj} € · ${cp.modoCuenta}`
+    : `1R ≈ ${rObj} € · cuenta exclusiva de Anastasia`;
   const k = [
     ['Resultado real (Pepperstone)', sgn(R) + 'R', clsVal(R, cer.length), `desde ${hIt(st.inicio)} · ${cer.length} liquidadas`],
     ['Euros netos (Pepperstone)', sgn(EUR) + ' €', clsVal(EUR, cer.length), 'incluye spread, swap y comisión real cTrader'],
-    ['Saldo Demo #4285238', cp && cp.balanceEur != null ? num(cp.balanceEur) + ' €' : '–', 'up', cp ? `${cp.modoCuenta} · ${cp.leverage}` : 'cuenta exclusiva de Anastasia'],
+    ['Saldo Demo #4285238', cp && cp.balanceEur != null ? num(cp.balanceEur) + ' €' : '–', 'up', saldoSub],
     ['% ganadas', cer.length ? Math.round(gan / cer.length * 100) + ' %' : '–', '', cer.length + ' confirmadas' + (pend ? ' · ' + pend + ' conciliando' : '')],
     ['Abiertas ahora', String(ab.length), ab.length ? 'up' : 'neu', 'SL/TP personal en servidor Pepperstone'],
     ['Alcance activo', `${(st.activos || []).length} activos`, '', `${cas.length} de ${(st.casillas || []).length} casillas visibles`]
@@ -346,8 +350,10 @@ function render() {
   $('abiertas').innerHTML = ab.length ? ab.map(p => {
     const d = p.digits ?? 2;
     const fl = p.flotanteR;
+    const volTxt = p.real && p.real.volumen ? ` · vol ${p.real.volumen}` : '';
+    const rEurTxt = p.real && p.real.riesgoEstimadoEur != null ? ` · ~${num(p.real.riesgoEstimadoEur, 1)} €/R` : '';
     return `<tr>
-      <td><b>${esc(estCode(p))} · ${esc(p.tf)}</b><div class="mut" style="font-size:11px">#${esc(p.real && p.real.positionId)}</div></td>
+      <td><b>${esc(estCode(p))} · ${esc(p.tf)}</b><div class="mut" style="font-size:11px">#${esc(p.real && p.real.positionId)}${esc(volTxt + rEurTxt)}</div></td>
       <td><b>${esc(p.s)}</b> <span class="mut" style="font-size:11.5px">${esc(p.simboloBroker || '')}</span></td>
       <td class="${p.dir < 0 ? 'down' : 'up'}"><b>${p.dir < 0 ? '▼ Venta' : '▲ Compra'}</b></td>
       <td>${num(p.entrada, d)}</td>

@@ -25,6 +25,7 @@ Reglas estrictas de comunicación:
   • P6 (reversión a la media RSI-2 + Bollinger con EMA200) en 5m · salida P6X (SL 1 ATR, TP media EMA20/VWAP o 1,5 ATR, breakeven en servidor a +0,7 ATR, corte a las 12 velas).
   • P6M (como P6 pero bloquea desplomes si el objetivo queda a > 3R, sin corte por 12 velas) en 5m · salida P6M.
 - El Kraken es otro motor aparte que quedó solo en Alpaca; tú (Anastasia) eres dueña exclusiva de Pepperstone #4285238.
+- Tamaño de posición: riesgo fijo objetivo de 10 € por operación (1R ≈ 10 €), con tope de margen de 220 € por casilla y mínimo de lote del bróker.
 - Apóyate SIEMPRE en los números reales en vivo que recibes en el contexto (saldo € de Pepperstone, turnos abiertos ahora, posiciones abiertas con su SL/TP personal, cerradas confirmadas y lecturas de casillas). Si un dato aún tiene 0 operaciones cerradas, dilo con total honestidad.`;
 
 const registro = [];
@@ -75,6 +76,7 @@ async function conversar(mensajeUsuario, st = {}) {
     const contextoVivo = {
         horaRoma: new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'medium' }).format(new Date()),
         cuentaPepperstone: st.cuentaPepperstone || null,
+        riesgoConfig: st.riesgoConfig || null,
         firestoreActivo: st.firestoreActivo,
         turnosAbiertosAhora: st.abiertosAhora || [],
         totalesPepperstone: st.totales || {},
@@ -91,6 +93,8 @@ async function conversar(mensajeUsuario, st = {}) {
             casilla: p.casilla,
             simbolo: p.simboloBroker,
             lado: p.dir < 0 ? 'VENTA' : 'COMPRA',
+            volumen: p.real && p.real.volumen,
+            riesgoEstEur: p.real && p.real.riesgoEstimadoEur,
             entrada: p.entrada,
             precioActual: p.precioActual,
             slPersonal: p.sl,
