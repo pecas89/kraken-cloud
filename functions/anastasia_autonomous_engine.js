@@ -79,11 +79,14 @@ const LAB_EPOCH = process.env.KRAKEN_LAB_EPOCH || '2026-11-22T23:00:00Z'; // lun
 // [CLAUDE v2.7] Estrategias que no abren en los brokers (solo fantasma). Env KRAKEN_REAL_OFF="p4,p10,p7,p11" (1-dic: Pedro quita P7 y P11; 2-dic: P9 y P9T en 5m solo fantasma); vacío = ninguna.
 // [CLAUDE v3.10] También casillas concretas estrategia_marco, p. ej. 'p1_5m' (1-dic: Pedro quita P1 en 5m).
 // [CLAUDE v3.20] 3-dic (Pedro): en real el Kraken solo deja las que valen la pena; el resto sigue en fantasma. Env KRAKEN_SOLO (vacío = sin filtro).
-const KRAKEN_SOLO = new Set((process.env.KRAKEN_SOLO !== undefined ? process.env.KRAKEN_SOLO : 'p6,p6m,p9,p9t,p5_1h,p3_1h').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
-const realOff = a => { const c = String((a && a.stratCode) || '').toLowerCase(); const k = c + '_' + String((a && a.timeframe) || '').toLowerCase();
-    if (KRAKEN_SOLO.size && !KRAKEN_SOLO.has(c) && !KRAKEN_SOLO.has(k)) return true;
-    return REAL_OFF.has(c) || REAL_OFF.has(k); };
-const REAL_OFF = new Set((process.env.KRAKEN_REAL_OFF !== undefined ? process.env.KRAKEN_REAL_OFF : 'p4,p10,p7,p11,p1_5m,p9_5m,p9t_5m').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
+// [CLAUDE v3.21] 8-dic (Pedro): se reactiva P11 Gap & Go SOLO en TSLA 15m (única casilla que pasó la regla del backtest 2024-07→2026-12).
+// Las casillas admiten también activo: estrategia_marco_activo, p. ej. 'p11_15m_tsla'.
+const KRAKEN_SOLO = new Set((process.env.KRAKEN_SOLO !== undefined ? process.env.KRAKEN_SOLO : 'p6,p6m,p9,p9t,p5_1h,p3_1h,p11_15m_tsla').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
+const realOff = (a, ticker = '') => { const c = String((a && a.stratCode) || '').toLowerCase(); const k = c + '_' + String((a && a.timeframe) || '').toLowerCase();
+    const ks = k + '_' + String(ticker || '').toLowerCase();
+    if (KRAKEN_SOLO.size && !KRAKEN_SOLO.has(c) && !KRAKEN_SOLO.has(k) && !KRAKEN_SOLO.has(ks)) return true;
+    return REAL_OFF.has(c) || REAL_OFF.has(k) || REAL_OFF.has(ks); };
+const REAL_OFF = new Set((process.env.KRAKEN_REAL_OFF !== undefined ? process.env.KRAKEN_REAL_OFF : 'p4,p10,p7,p1_5m,p9_5m,p9t_5m').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
 // [CLAUDE v3.1] Pepperstone ejecuta todas las señales (laboratorio real). KRAKEN_PEP_ALL=off para volver al turno justo único.
 const PEP_ALL_SIGNALS = process.env.KRAKEN_PEP_ALL !== 'off';
 const PEP_MAX_POS = parseInt(process.env.KRAKEN_PEP_MAX_POS || '80', 10);
@@ -2104,7 +2107,7 @@ async function runAutonomousCycleInner() {
                 } catch (e) { console.warn('[SHADOW onSignal]', e.message); }
 
                 // [CLAUDE v2.7] Estrategias apagadas en real (siguen midiéndose en el fantasma). Por defecto P4 y P10 (decisiones de Pedro, 24-nov).
-                if (realOff(analysis)) continue;
+                if (realOff(analysis, ticker)) continue;
 
                 // Máximo 1 disparo por misma vela cerrada/en curso en (activo, estrategia, timeframe)
                 const barKey = `${ticker}_${analysis.stratCode}_${tf.label}`;
@@ -2207,7 +2210,7 @@ async function runAutonomousCycleInner() {
             const extras = allFair.filter(c => c !== pickedRef && !c.openPep).slice(0, PEP_EXTRA_PER_CYCLE);
             for (const c of extras) {
                 if (pepCount >= PEP_MAX_POS) { console.log(`🔒 [CANDADO PEPPERSTONE] ${pepCount}/${PEP_MAX_POS} posiciones: señales extra en espera.`); break; }
-                if (realOff(c.analysis)) continue;
+                if (realOff(c.analysis, ticker)) continue;
                 const opened = await executeAutonomousOpen(ticker, price, c.analysis, { pepOnly: true });
                 if (opened && opened.length > 0) {
                     pepCount++;
