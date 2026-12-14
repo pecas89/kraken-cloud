@@ -5,6 +5,9 @@
  * Autorizado por Pedro Castillo. Es demo/paper: cero dinero real.
  */
 const path = require('path');
+// [CLAUDE v3.22] 15-dic: la cuenta cTrader #4285238 es ahora de Anastasia v3.1. Este script ya NO puede cerrar
+// nada en Pepperstone (la parte de cTrader queda bloqueada); solo sigue sirviendo para Alpaca.
+require('./bloqueo_pepperstone');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const CFG = {

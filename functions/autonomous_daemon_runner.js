@@ -10,6 +10,7 @@
  * - Health Check HTTP Server en puerto $PORT (Render / Cloud Web Service).
  */
 
+require('./bloqueo_pepperstone'); // [CLAUDE v3.22] 15-dic (Pedro): ninguna orden a Pepperstone desde este proceso
 const path = require('path');
 const fs = require('fs');
 const http = require('http');

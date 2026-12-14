@@ -23,8 +23,10 @@ const https = require('https');
 const http = require('http');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
+require('./bloqueo_pepperstone'); // [CLAUDE v3.22] 15-dic: ninguna orden a Pepperstone desde el Kraken
 const alpacaService = require('./alpaca_service');
 const pepperstoneService = require('./pepperstone_centinela');
+const emergencyStops = require('./emergency_stops').create({ alpacaRequest: alpacaService.alpacaRequest }); // [CLAUDE v3.22]
 const ti = require('./technical_indicators');
 const { evaluateStrategiesForBar } = require('./strategy_signals');
 const shadowLab = require('./shadow_lab'); // [CLAUDE v2.4] laboratorio fantasma: todas las señales, en igualdad
@@ -160,7 +162,10 @@ let engineState = {
     },
     closedCooldowns: {},
     lastSignalBarTime: {},
-    externalQty: { TSLA: 1 },
+    // [CLAUDE v3.22] 15-dic (Pedro): ya no hay posiciones externas. La «TSLA externa» del 18-nov se vendió el 4-dic
+    // (Alpaca llegó a 0 TSLA) y desde entonces la regla escondía 1 TSLA del propio Kraken sin stop. Se puede
+    // volver a declarar una externa con KRAKEN_EXTERNAL_QTY='{"TSLA":1}'.
+    externalQty: {},
     lastDailyReconciliationDate: null
 };
 
@@ -169,7 +174,8 @@ if (fs.existsSync(STATE_FILE)) {
     try {
         const saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
         engineState = { ...engineState, ...saved, running: true };
-        if (!engineState.externalQty) engineState.externalQty = { TSLA: 1 };
+        // [CLAUDE v3.22] el valor guardado ({TSLA:1}) ya no vale: manda la variable o, si no está, ninguna externa
+        try { engineState.externalQty = JSON.parse(process.env.KRAKEN_EXTERNAL_QTY || '{}') || {}; } catch (e) { engineState.externalQty = {}; }
         if (Array.isArray(engineState.closedTradesHistory)) {
             engineState.closedTradesHistory.forEach(t => {
                 if (t && typeof t.broker === 'string' && t.broker.includes('200')) {
@@ -892,6 +898,10 @@ async function executeRealBrokerClose(pos) {
             return { broker: 'Alpaca', alreadyClosedByBroker: true, brokerQty };
         }
         const qty = Math.min(parseFloat(pos.qty) || 0, brokerQty);
+        // [CLAUDE v3.22] Alpaca reserva las acciones del stop de emergencia: se cancela antes de vender
+        // (si no se puede cancelar, lanza y el cierre se reintenta en el siguiente ciclo, como cualquier fallo).
+        // El siguiente sync lo vuelve a poner con la cantidad que quede.
+        await emergencyStops.cancelFor(sym);
         const order = await alpacaService.placeMarketOrder({ symbol: sym, qty, side: 'sell' });
         const exitFill = order && order.id ? await alpacaService.getFillPrice(order.id) : null;
         return { broker: 'Alpaca', orderId: order && order.id ? order.id : null, qtySold: qty, exitFill };
@@ -1989,6 +1999,16 @@ async function runAutonomousCycleInner() {
 
     // 1. Gestionar posiciones abiertas existentes (Trailing BE, TP, SL)
     await manageOpenPositions(quotes);
+    // [CLAUDE v3.22] Stop de emergencia en Alpaca (cada 2 ciclos, ~1 min): protege si el motor se cae
+    if (engineState.totalScans % 2 === 0) {
+        try {
+            const brokerPos = await alpacaService.getPositions().catch(() => null);
+            engineState.emergencyStops = await emergencyStops.sync({
+                positions: engineState.openPositions, brokerPositions: brokerPos,
+                atrFor: getLiveAtrForTicker, externalQty: engineState.externalQty || {}
+            });
+        } catch (e) { console.warn('[STOP EMERGENCIA] sync:', e.message); }
+    }
     try { await refreshUsClock(); } catch (e) { } // [CLAUDE v2.9]
     // [CLAUDE v3.2] Auditoría contra el historial real de los brokers cada 30 min (solo lectura)
     try {
