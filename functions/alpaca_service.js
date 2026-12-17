@@ -109,7 +109,7 @@ async function placeBracketOrder({ symbol, qty = 1, side = 'buy', takeProfitLimi
 }
 
 // 4. Place Simple Market Order
-async function placeMarketOrder({ symbol, qty = 1, side = 'buy' }) {
+async function placeMarketOrder({ symbol, qty = 1, side = 'buy', tag = null }) {
     const isCrypto = symbol.includes('/');
     const orderData = {
         symbol: symbol.toUpperCase(),
@@ -118,6 +118,8 @@ async function placeMarketOrder({ symbol, qty = 1, side = 'buy' }) {
         type: 'market',
         time_in_force: isCrypto ? 'gtc' : 'day'
     };
+    // [CLAUDE v3.23] Etiqueta en el broker: kraken_<ficha>_… (máx. 128 caracteres, única con la hora y un sufijo aleatorio)
+    if (tag) orderData.client_order_id = `kraken_${String(tag).toLowerCase().replace(/[^a-z0-9_]/g, '')}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`.slice(0, 128);
     const res = await alpacaRequest('/orders', 'POST', orderData);
     if (!res.ok) throw new Error(res.data ? res.data.message : `HTTP ${res.status}`);
     return res.data;

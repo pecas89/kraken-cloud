@@ -33,6 +33,8 @@ const shadowLab = require('./shadow_lab'); // [CLAUDE v2.4] laboratorio fantasma
 const brokerAudit = require('./broker_audit');
 const sheetLive = require('./sheet_live'); // [CLAUDE v3.3]
 const contaminacion = require('./contaminacion'); // [CLAUDE v3.4] datos limpios // [CLAUDE v3.2] auditoría contra los brokers
+const cuadreFillsLib = require('./cuadre_fills'); // [CLAUDE v3.23] cuadre diario de fills
+const cuadreFills = cuadreFillsLib.create({ alpacaRequest: alpacaService.alpacaRequest });
 const riskGate = require('./risk_gate');   // [CLAUDE v2.5] la jaula: toda orden pasa por aquí antes del broker
 const slowLab = require('./slow_lab');     // [CLAUDE v2.5] P13 lenta vs comprar y mantener
 const firestoreStore = require('./firestore_store');
@@ -70,7 +72,11 @@ const STATE_FILE = path.join(__dirname, 'anastasia_trading_state.json');
 
 // Matriz de los 4 Activos Sagrados (DUELO HEAD-TO-HEAD: AMBOS BROKERS EN LAS 4 ACCIONES)
 // [FIX CLAUDE 18-NOV] Laboratorio: hasta 10 estrategias x 4 marcos por símbolo
-const MAX_ALPACA_SUBPOS_PER_SYMBOL = 40;
+// [CLAUDE v3.23] 17-dic (Pedro y la Mesa): máximo 2 posiciones abiertas por activo (antes 40: llegó a haber 5 SOL a la vez).
+const MAX_ALPACA_SUBPOS_PER_SYMBOL = parseInt(process.env.KRAKEN_MAX_POS_SIMBOLO || '2', 10);
+// [CLAUDE v3.23] 17-dic: activos sin entradas nuevas en Alpaca (SOL pierde por comisiones: ~0,26 % por lado).
+// Lo abierto se gestiona hasta su salida normal. Env KRAKEN_SIMBOLOS_OFF="SOLUSD" (vacío = ninguno).
+const SIMBOLOS_OFF = new Set((process.env.KRAKEN_SIMBOLOS_OFF !== undefined ? process.env.KRAKEN_SIMBOLOS_OFF : 'SOLUSD').split(',').map(x => x.trim().toUpperCase().replace('/', '')).filter(Boolean));
 // [CLAUDE v2] Salidas: 'STD' = stop + breakeven + objetivo | 'STEP' = escalera de stops de Pedro (objetivo en 4 escalones; el stop sube al escalón anterior)
 // Las dos patas de cada señal (duelPairId) usan salidas distintas: así se comparan sobre las MISMAS entradas.
 const EXIT_MODE_BY_BROKER = { alpaca: 'STEP', pepperstone: 'STD' };
@@ -603,29 +609,29 @@ async function executeAutonomousOpen(ticker, price, analysis, opts = {}) { // [C
     if (!opts.pepOnly) riskGate.record(engineState, { ok: gateAlp.ok, broker: 'Alpaca', symbol: ticker, stratCode: analysis.stratCode, timeframe: analysis.timeframe, reason: gateAlp.reason || null });
     if (!gateAlp.ok && !opts.pepOnly) console.log(`🔒 [JAULA] Alpaca ${ticker} ${analysis.stratCode}: RECHAZADA — ${gateAlp.reason}`);
 
-    if (opts.pepOnly) { /* [CLAUDE v3.1] señal extra: solo Pepperstone */ } else if (gateAlp.ok && existingAlpSameSym < MAX_ALPACA_SUBPOS_PER_SYMBOL) { // [FIX CLAUDE 18-NOV] sin bracket ya no hay choque entre subposiciones
+    const simboloOff = SIMBOLOS_OFF.has(String(ticker).toUpperCase().replace('/', ''));
+    if (!opts.pepOnly && simboloOff) console.log(`⛔ [ACTIVO APAGADO] ${ticker}: sin entradas nuevas en Alpaca (KRAKEN_SIMBOLOS_OFF).`);
+    if (opts.pepOnly) { /* [CLAUDE v3.1] señal extra: solo Pepperstone */ } else if (simboloOff) { /* [CLAUDE v3.23] activo apagado */ } else if (gateAlp.ok && existingAlpSameSym < MAX_ALPACA_SUBPOS_PER_SYMBOL) { // [FIX CLAUDE 18-NOV] sin bracket ya no hay choque entre subposiciones
         try {
             const isCrypto = config.alpacaSymbol.includes('/');
             let alpacaTp = analysis.tp;
             let alpacaSl = analysis.sl;
             let alpacaEntry = liveRefPrice;
+            const tag = `${analysis.stratCode || 'x'}_${analysis.timeframe || ''}_${String(ticker).replace('/', '')}`;
 
-            let alpacaOrder = null;
-            if (isCrypto) {
-                alpacaOrder = await alpacaService.placeMarketOrder({
-                    symbol: config.alpacaSymbol,
-                    qty: config.alpacaQty,
-                    side: 'buy'
-                });
-            } else {
-                // [FIX CLAUDE 18-NOV] Sin bracket: el stop del broker + el stop del motor vendían DOS veces
-                // y abrían cortos (NVDA -2 el 17-nov). Ahora el motor es la única fuente de salidas en Alpaca.
-                alpacaOrder = await alpacaService.placeMarketOrder({
-                    symbol: config.alpacaSymbol,
-                    qty: config.alpacaQty,
-                    side: 'buy'
-                });
-            }
+            // [CLAUDE v3.23] Alpaca rechaza una compra si hay una venta abierta del mismo símbolo («potential wash trade»):
+            // el stop de emergencia se quita antes de comprar (si no se puede quitar, lanza y no se compra).
+            // El siguiente sync (~1 min) lo vuelve a poner con la cantidad nueva.
+            if (!isCrypto) await emergencyStops.cancelFor(config.alpacaSymbol);
+
+            // [FIX CLAUDE 18-NOV] Sin bracket: el stop del broker + el stop del motor vendían DOS veces
+            // y abrían cortos (NVDA -2 el 17-nov). Ahora el motor es la única fuente de salidas en Alpaca.
+            const alpacaOrder = await alpacaService.placeMarketOrder({
+                symbol: config.alpacaSymbol,
+                qty: config.alpacaQty,
+                side: 'buy',
+                tag
+            });
             if (!alpacaOrder || !alpacaOrder.id) {
                 throw new Error(`Alpaca no devolvió ID de orden válido para ${config.alpacaSymbol}. Orden no ejecutada.`);
             }
@@ -649,6 +655,7 @@ async function executeAutonomousOpen(ticker, price, analysis, opts = {}) { // [C
 
             const alpacaRecord = {
                 id: alpacaOrder.id,
+                brokerTag: alpacaOrder.client_order_id || null, // [CLAUDE v3.23]
                 duelPairId: duelPairId,
                 broker: 'Alpaca Markets Paper Algorithmic',
                 strategy: analysis.strategyName,
@@ -902,9 +909,13 @@ async function executeRealBrokerClose(pos) {
         // (si no se puede cancelar, lanza y el cierre se reintenta en el siguiente ciclo, como cualquier fallo).
         // El siguiente sync lo vuelve a poner con la cantidad que quede.
         await emergencyStops.cancelFor(sym);
-        const order = await alpacaService.placeMarketOrder({ symbol: sym, qty, side: 'sell' });
+        // [CLAUDE v3.23] Se apunta la hora del cierre: la adopción no toma por «sobrante» lo que aún no se ha vendido.
+        if (!engineState.lastAlpacaCloseAt) engineState.lastAlpacaCloseAt = {};
+        engineState.lastAlpacaCloseAt[String(sym).replace('/', '').toUpperCase()] = Date.now();
+        const tag = `cierre_${pos.stratCode || 'cust'}_${pos.timeframe || ''}_${String(sym).replace('/', '')}`;
+        const order = await alpacaService.placeMarketOrder({ symbol: sym, qty, side: 'sell', tag });
         const exitFill = order && order.id ? await alpacaService.getFillPrice(order.id) : null;
-        return { broker: 'Alpaca', orderId: order && order.id ? order.id : null, qtySold: qty, exitFill };
+        return { broker: 'Alpaca', orderId: order && order.id ? order.id : null, brokerTag: order && order.client_order_id, qtySold: qty, exitFill };
     }
     const pid = pos.positionId || pos.id;
     let vol = pos.cTraderVolume;
@@ -935,7 +946,7 @@ function getLiveAtrForTicker(ticker, refPrice) {
 
 // Hidrata posiciones reales abiertas en los brokers que faltan en engineState.openPositions (tras reinicios)
 // Protege el capital con SL (-1.5 ATR), Breakeven (+1.5 ATR) y TP (+3.0 ATR) reales; excluye T.US (legacy).
-function adoptUnmanagedBrokerPositions(alpPositions, pepRealPositions) {
+function adoptUnmanagedBrokerPositions(alpPositions, pepRealPositions, alpNoAdoptar = new Set()) {
     let adopted = 0;
     const SYMBOL_ID_MAP = { 1614: 'SOLUSD', 338: 'NVDA', 339: 'TSLA', 41: 'XAUUSD' };
 
@@ -1028,6 +1039,12 @@ function adoptUnmanagedBrokerPositions(alpPositions, pepRealPositions) {
         const qtyToAdopt = brokerQtyForEngine - engineQtyForSym;
 
         if (qtyToAdopt <= 0.001) return; // Si lo que queda no está por encima del libro, no se adopta
+        // [CLAUDE v3.23] 15-dic: una venta a mercado tardó 3 min en llenarse en la apertura; mientras tanto la adopción vio
+        // «una TSLA de más», creó otra Custodia y vendió 3 acciones para 2 posiciones. Con venta pendiente o cierre reciente, no se adopta.
+        if (alpNoAdoptar.has(normSym(ap.symbol))) {
+            console.log(`⏳ [CUSTODIA] ${ap.symbol}: ${qtyToAdopt} de más en Alpaca, pero hay una venta pendiente o un cierre reciente. No se adopta todavía.`);
+            return;
+        }
 
         const entry = parseFloat(ap.avgEntryPrice) || (engineState.liveQuotes && engineState.liveQuotes[ticker]) || 0;
         if (!(entry > 0)) return;
@@ -1036,7 +1053,9 @@ function adoptUnmanagedBrokerPositions(alpPositions, pepRealPositions) {
         const slPrice = parseFloat((entry - atr * 1.5).toFixed(decimals));
         const initialRiskPerUnit = parseFloat(Math.abs(entry - slPrice).toFixed(decimals));
         engineState.openPositions.push({
-            id: `ALP-CUST-${ap.symbol}`,
+            // [CLAUDE v3.23] id único: con `ALP-CUST-<símbolo>` fijo, cada Custodia nueva pisaba a la anterior en historial_ordenes
+            // (así se perdió el cierre del 15/12 de las 14:30).
+            id: `ALP-CUST-${normSym(ap.symbol)}-${Date.now()}`,
             broker: 'Alpaca Markets Paper Algorithmic',
             strategy: 'Custodia Broker (Alpaca API)',
             account: 'PA35UQ22S',
@@ -1270,7 +1289,22 @@ async function syncBrokerReality() {
         }
 
         // Adoptar posiciones reales del broker que falten tras reinicios ANTES del cálculo de divergencias
-        adoptUnmanagedBrokerPositions(alpPositions, pepRealPositions);
+        // [CLAUDE v3.23] Símbolos que no se adoptan: venta pendiente (que no sea el stop de emergencia) o cierre en los últimos 10 min.
+        // Si no se pueden leer las órdenes, no se adopta nada en Alpaca este ciclo (mejor tarde que vender de más).
+        const alpNoAdoptar = new Set();
+        const normS = s => String(s || '').replace('/', '').toUpperCase();
+        Object.entries(engineState.lastAlpacaCloseAt || {}).forEach(([s, t]) => { if (Date.now() - t < 10 * 60 * 1000) alpNoAdoptar.add(normS(s)); });
+        let alpPosParaAdoptar = alpPositions;
+        try {
+            const abiertas = await alpacaService.getOrders('open');
+            (abiertas || []).forEach(o => {
+                if (o.side === 'sell' && !String(o.client_order_id || '').startsWith(emergencyStops.PREFIX)) alpNoAdoptar.add(normS(o.symbol));
+            });
+        } catch (e) {
+            console.warn('[CUSTODIA] No se pudieron leer las órdenes abiertas de Alpaca; no se adopta nada este ciclo:', e.message);
+            alpPosParaAdoptar = [];
+        }
+        adoptUnmanagedBrokerPositions(alpPosParaAdoptar, pepRealPositions, alpNoAdoptar);
         if (pepperstoneService && pepperstoneService.syncOpenPositions) {
             const pepTracked = engineState.openPositions.filter(p => p.broker && p.broker.includes('Pepperstone'));
             pepperstoneService.syncOpenPositions(pepTracked, pepRealPositions.length);
@@ -1946,13 +1980,35 @@ async function checkDailyReconciliationAt2230() {
                 pnlDiscrepancy = `• <b>P&L Día vs Saldo:</b> Teórico $${totalTheorPnlDay.toFixed(2)} (Cerrado $${closedPnlDay.toFixed(2)} + No Realizado $${unrealizedPnlDay.toFixed(2)}) | Cambio Saldo Broker = $${brokerEquityChange.toFixed(2)} (Δ $${pnlDiff.toFixed(2)} USD)`;
             }
 
-            const hasAlert = qtyDiscrepancies.some(q => q.includes('⚠️')) || pnlDiscrepancy;
+            // [CLAUDE v3.23] Cuadre de fills de las últimas 26 h: cada fill de Alpaca debe tener su orden en la libreta.
+            let fillsMsg = null;
+            try {
+                const cf = await cuadreFills.run({ sinceMs: Date.now() - 26 * 3600 * 1000, knownIds: cuadreFillsLib.idsConocidos(engineState) });
+                engineState.cuadre = {
+                    fecha: todayStr, hechoEn: new Date().toISOString(), fills: cf.fills,
+                    fillsSinApuntar: cf.sinApuntar.length, fillsStopEmergencia: cf.emergencia.length,
+                    diferenciasCantidad: qtyDiscrepancies.filter(q => q.includes('⚠️')).length,
+                    detalleSinApuntar: cf.sinApuntar.slice(0, 50)
+                };
+                console.log(`🧮 [CUADRE ${todayStr}] fills ${cf.fills} | sin apuntar ${cf.sinApuntar.length} | stop de emergencia ${cf.emergencia.length} | diferencias de cantidad ${engineState.cuadre.diferenciasCantidad}`);
+                cf.sinApuntar.forEach(f => console.log(`   ⚠️ fill sin apuntar: ${f.time} ${f.symbol} ${f.side} ${f.qty} @ ${f.price} orden ${f.order_id} (${f.client_order_id || 'sin etiqueta'})`));
+                if (cf.sinApuntar.length || cf.emergencia.length) {
+                    fillsMsg = `• Fills sin apuntar: ${cf.sinApuntar.length} | por stop de emergencia: ${cf.emergencia.length} (de ${cf.fills})`;
+                }
+                saveState();
+            } catch (e) {
+                engineState.cuadre = { fecha: todayStr, hechoEn: new Date().toISOString(), error: e.message };
+                console.warn('[CUADRE] No se pudo cuadrar los fills:', e.message);
+            }
+
+            const hasAlert = qtyDiscrepancies.some(q => q.includes('⚠️')) || pnlDiscrepancy || fillsMsg;
             if (hasAlert || qtyDiscrepancies.length > 0) {
                 let msg = `📋 <b>[CONCILIACIÓN DIARIA 22:30 ROMA]</b>\n`;
                 msg += `Fecha: <code>${todayStr}</code>\n\n`;
                 if (qtyDiscrepancies.length > 0) {
                     msg += `<b>Diferencias en Posiciones:</b>\n` + qtyDiscrepancies.join('\n') + `\n\n`;
                 }
+                if (fillsMsg) msg += `<b>Fills:</b>\n${fillsMsg}\n\n`;
                 if (pnlDiscrepancy) {
                     msg += `<b>Diferencia en Saldo:</b>\n${pnlDiscrepancy}\n\n`;
                 }
