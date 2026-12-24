@@ -103,6 +103,9 @@ def main():
         for n in CLIPS:
             if os.path.exists(f'{salida}/{n}.mp4'): os.remove(f'{salida}/{n}.mp4')
     for c in [salida, *copia]: open(c + '/fotos.txt', 'w').write(huella)
+    for c in copia:      # lo que se grabó sin Drive también se guarda allí
+        for f in os.listdir(salida):
+            if f.endswith(('.mp4', '.png')) and not os.path.exists(f'{c}/{f}'): shutil.copy(f'{salida}/{f}', c); print('   Guardado en Drive:', f, flush=True)
     alto = 1248, 720
     if not prueba:
         try: tarjeta, mb = subprocess.run(['nvidia-smi', '--query-gpu=name,memory.total', '--format=csv,noheader,nounits'], capture_output=True, text=True, check=True).stdout.strip().split('\n')[0].split(', ')
