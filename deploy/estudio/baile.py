@@ -14,7 +14,7 @@ FOTOS = os.path.join(AQUI, '..', '..', 'public', 'assets')
 COMFY = os.environ.get('COMFY', '/content/ComfyUI')
 VERSION_COMFY = '934c2c68a64adcc0e4b7dce23a1fb3f203704556'
 WAN = 'https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/'
-RIFE = 'https://huggingface.co/Comfy-Org/frame_interpolation/resolve/aa7009be4d1471ea0bac91d6fe4d7e4b637cbbfc/frame_interpolation/'
+RIFE = 'https://huggingface.co/Comfy-Org/frame_interpolation/resolve/aa7009be4d1471ea0bac91d6fe4d7e4b637cbbfc/'
 PESOS = {
     'diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors': WAN, 'diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors': WAN,
     'loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors': WAN, 'loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors': WAN,
