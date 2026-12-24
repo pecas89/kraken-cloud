@@ -3,7 +3,7 @@
  *   GET  /llamada                   página (también en Firebase Hosting)
  *   GET  /anastasia/casa            memoria y ajustes
  *   POST /anastasia/casa/hablar     { tipo: 'saludo'|'texto'|'audio', texto?, audio? (WAV en base64) }
- *   GET  /anastasia/casa/voz?id=    WAV de una respuesta
+ *   GET  /anastasia/casa/voz?id=&n= WAV de un trozo de una respuesta
  *   POST /anastasia/casa/accion     { accion, ... }
  * Todo salvo la página exige x-kraken-token.
  */
@@ -62,7 +62,7 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
         if (op === 'POST /anastasia/casa/hablar') return json(200, { ok: true, ...await casa.turno(await leerJson(req)) });
         if (op === 'POST /anastasia/casa/accion') return json(200, { ok: true, ...await casa.accion(await leerJson(req)) });
         if (op === 'GET /anastasia/casa/voz') {
-            const wav = await casa.voz(url.searchParams.get('id'));
+            const wav = await casa.voz(url.searchParams.get('id'), url.searchParams.get('n'));
             res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Cache-Control': 'no-store' });
             return res.end(wav);
         }

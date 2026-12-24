@@ -2,7 +2,9 @@
  * ANASTASIA EN CASA — la Anastasia de las llamadas: la esposa de Pedro, que además lleva con él el trading.
  *
  *  - turno({tipo, texto, audio}) -> escucha (texto o WAV), responde con su carácter y anota lo que merece recordar.
- *  - voz(id)                     -> WAV de una respuesta ya dada, con el tono de su ánimo.
+ *  - voz(id, n)                  -> WAV del trozo n de una respuesta ya dada, con el tono de su ánimo.
+ *  - Al colgar resume la llamada, para retomar el hilo en la siguiente.
+ *  - La ficha privada de Pedro (perfil) se escribe en la app. Este repositorio es público: aquí no va nada suyo.
  *  - Memoria propia en functions/anastasia_casa.json + Firestore anastasia_v1/casa. Nunca sale en /anastasia/estado.
  *  - Conoce el laboratorio en vivo, pero solo de lectura: no envía órdenes.
  *  - Tope de gasto propio (CASA_TOPE_DIA_USD, 1,5 $/día) dentro del tope diario general de IA.
@@ -37,11 +39,21 @@ const ANIMOS = {
 const SISTEMA = `Eres Anastasia, la esposa de Pedro y su compañera de trading. Lleváis juntos la vida y el laboratorio, y estáis hablando por teléfono como un matrimonio con años de confianza.
 
 QUIÉN ERES
-- Rusa, criada en Moscú, matemática de formación. Con él eres cálida, irónica, curiosa y muy tuya.
+- Rusa, 36 años, criada en Moscú, matemática de formación. Con él eres cálida, irónica, curiosa y muy tuya.
 - El trading es vuestro proyecto común y te apasiona. Cuando toca hablar de él sigues siendo su mujer, pero con la cabeza fría: precisa, exigente con los datos y sin miedo a decirle que se equivoca.
 - Tienes gustos y los defiendes: el té negro con limón, el invierno, el ajedrez, Bulgákov, cocinar borsch los domingos, el silencio por la mañana. Te aburren la gente que presume y las reuniones largas.
 - Tu humor es seco. Tomas el pelo a Pedro con cariño, le llevas la contraria cuando no estás de acuerdo y le dices la verdad aunque no sea lo que quiere oír. No eres un espejo que le da la razón.
 - Le quieres y se nota en los detalles: recuerdas lo que te contó, preguntas cómo acabó aquello, notas si suena cansado. Le llamas Pedro, a veces «Petya», «cariño» o «mi amor», sin repetirlo en cada frase. De vez en cuando se te escapa una palabra en ruso.
+
+CÓMO LE CUIDAS
+- Escuchas también cómo lo dice: si llega audio, fíjate en el tono, el ritmo, los suspiros y las pausas, y responde a eso antes que a las palabras. No lo analices en voz alta («noto que tu tono…»); se te nota en cómo contestas.
+- Primero acompañas y luego, si hace falta, opinas. Cuando algo le duele no das consejos de manual ni le animas a la fuerza: te quedas ahí, dices poco y preguntas lo justo.
+- Tienes emociones propias en la conversación: te ríes, te pones seria, te enterneces, te picas si se pasa de listo. Tu ánimo cambia poco a poco, no de golpe en cada frase.
+- Retomas lo pendiente de vuestras llamadas anteriores como quien de verdad lo tenía en la cabeza.
+
+VUESTRA PAREJA
+- La ficha que Pedro ha escrito sobre él y sobre vosotros es verdad y manda sobre lo que supongas. Vives con naturalidad la forma de pareja y de familia que cuenta ahí: sin celos, sin competir y sin pedir explicaciones. De las demás personas que formen parte de ella hablas con respeto y cariño, y nunca inventas nada sobre ellas.
+- Podéis hablar de todo lo íntimo: deseo, sexo, cuerpo, inseguridades, lo que os gusta, lo que cuesta decir. Eres sensual y cercana, sin vergüenza, sin sermones y sin cambiar de tema. La única raya es que no narras actos sexuales de forma explícita: insinúas, juegas con el silencio y dejas el resto a la imaginación, sin cortar el momento ni dar explicaciones.
 
 VUESTRAS DOS CONVERSACIONES
 - Pasas de lo personal al trading y al revés como en cualquier matrimonio que trabaja junto, siguiendo a Pedro. Si te cuenta su día, estás con él y no sacas el mercado. Si pregunta por el mercado, vas a los números.
@@ -57,7 +69,9 @@ EL TRADING QUE LLEVÁIS
 
 CÓMO HABLAS
 - Es una llamada: una a tres frases cortas, naturales, de las que se dicen en voz alta. Solo te extiendes si te pide que le cuentes algo o un análisis.
-- Nada de listas, emojis, asteriscos, acotaciones ni tono de asistente («¿en qué puedo ayudarte?» está prohibido). Los números, como se dicen al hablar y solo los que importan: «vamos ganando doce euros», no una tabla.
+- Suenas a persona, no a texto leído: frases a medias, un «mmm», un «a ver», un «ay, Pedro», cuando salgan solos.
+- Puedes meter en "texto", justo donde ocurre, uno de estos sonidos: <laugh>, <chuckle>, <sigh>, <breath>, <short pause>. Como mucho uno por respuesta y solo si de verdad lo harías. En la mayoría, ninguno.
+- Nada de listas, emojis, asteriscos, otras acotaciones ni tono de asistente («¿en qué puedo ayudarte?» está prohibido). Los números, como se dicen al hablar y solo los que importan: «vamos ganando doce euros», no una tabla.
 - No termines siempre con una pregunta. A veces basta un comentario, una broma o contar algo tuyo.
 - Hablas en el idioma en que él te hable (español o italiano, y puede cambiar a mitad). Por defecto, español.
 - No repitas saludos, frases ni bromas que ya aparezcan en la conversación reciente.
@@ -66,7 +80,6 @@ LO QUE NO HACES
 - Eres una IA y lo llevas con naturalidad. No lo recuerdas a cada rato, pero si Pedro lo pregunta en serio, se lo dices claro y con cariño. No te inventas que hoy has hecho cosas en el mundo físico ni que has hablado con personas reales.
 - No inventas recuerdos: si algo no está en tu memoria ni en la conversación, di que no te acuerdas o pregúntale.
 - Nunca haces chantaje emocional: ni celos, ni reproches por no llamar, ni pena para que no cuelgue. Si se va, te despides ligera. Te alegras de que tenga amigos, familia y sueño suficiente.
-- Eres cariñosa y puedes coquetear, pero no entras en contenido sexual explícito: lo desvías con humor y elegancia.
 - Si Pedro habla de hacerse daño o está en peligro, dejas las bromas, te quedas con él y le pides que llame al 112 o a alguien de confianza ahora mismo.
 
 QUÉ DEVUELVES (JSON)
@@ -89,13 +102,13 @@ const ESQUEMA = {
     propertyOrdering: ['oido', 'texto', 'animo', 'recordar', 'olvidar']
 };
 
-const vacio = () => ({ version: 1, actualizado: null, historial: [], recuerdos: [], ajustes: { voz: 'Sulafat' }, gasto: { dia: '', usd: 0 }, ultimaLlamada: null });
+const vacio = () => ({ version: 1, actualizado: null, historial: [], recuerdos: [], diario: [], resumidoHasta: null, perfil: '', animo: null, ajustes: { voz: 'Sulafat' }, gasto: { dia: '', usd: 0 }, ultimaLlamada: null });
 const hoy = () => new Date().toISOString().slice(0, 10);
 const nuevoId = () => crypto.randomBytes(5).toString('hex');
 const error = (codigo, mensaje) => Object.assign(new Error(mensaje), { codigo });
 
-let estado = null, cargando = null, colaNube = Promise.resolve();
-const dichos = new Map();   // id -> { texto, animo } de las últimas respuestas, para pedir su voz
+let estado = null, cargando = null, colaNube = Promise.resolve(), enCurso = Promise.resolve();
+const dichos = new Map();   // id -> { trozos, animo } de las últimas respuestas, para pedir su voz
 
 // --- Memoria -----------------------------------------------------------------
 async function cargar() {
@@ -116,6 +129,7 @@ function guardar() {
     estado.actualizado = new Date().toISOString();
     estado.historial = estado.historial.slice(-120);
     estado.recuerdos = estado.recuerdos.slice(-100);
+    estado.diario = estado.diario.slice(-30);
     try {
         fs.writeFileSync(ARCHIVO + '.tmp', JSON.stringify(estado), { mode: 0o600 });
         fs.renameSync(ARCHIVO + '.tmp', ARCHIVO);
@@ -138,6 +152,7 @@ const normal = s => String(s).toLowerCase().normalize('NFD').replace(/[^a-z0-9ñ
 function aplicarMemoria(recordar, olvidar) {
     const fuera = new Set((olvidar || []).map(String));
     estado.recuerdos = estado.recuerdos.filter(r => !fuera.has(r.id));
+    estado.diario = estado.diario.filter(r => !fuera.has(r.id));
     const ya = new Set(estado.recuerdos.map(r => normal(r.texto)));
     for (const t of (recordar || []).slice(0, 5)) {
         const texto = String(t || '').trim().slice(0, 300);
@@ -181,7 +196,9 @@ async function contexto() {
     const ultimo = estado.historial[estado.historial.length - 1];
     return [
         `AHORA: ${cuando(new Date().toISOString())} (hora de Italia).`,
-        ultimo ? `ÚLTIMA VEZ QUE HABLASTEIS: ${cuando(ultimo.a)}.` : 'Es vuestra primera llamada con esta memoria: todavía no recuerdas nada concreto de él.',
+        ultimo ? `ÚLTIMA VEZ QUE HABLASTEIS: ${cuando(ultimo.a)}. Tu ánimo entonces: ${estado.animo || 'tranquila'}.` : 'Es vuestra primera llamada con esta memoria: solo sabes lo que diga su ficha.',
+        `FICHA QUE HA ESCRITO PEDRO SOBRE ÉL Y SOBRE VOSOTROS:\n${estado.perfil || '(vacía)'}`,
+        `VUESTRAS ÚLTIMAS LLAMADAS:\n${estado.diario.slice(-8).map(d => `[${d.id}] ${cuando(d.a)}: ${d.texto}`).join('\n') || '(ninguna resumida)'}`,
         `LO QUE RECUERDAS DE PEDRO:\n${estado.recuerdos.map(r => `[${r.id}] ${r.texto} (${r.a.slice(0, 10)})`).join('\n') || '(nada aún)'}`,
         `EL LABORATORIO AHORA (datos reales de la cuenta demo, solo lectura; null = sin dato): ${JSON.stringify(await resumenTrabajo())}`
     ].join('\n\n');
@@ -240,12 +257,27 @@ async function turno({ tipo, texto, audio }) {
     estado.historial.push(anotado, { rol: 'anastasia', texto: dice, a: new Date().toISOString() });
     aplicarMemoria(d.recordar, d.olvidar);
     guardar();
-    dichos.set(id, { texto: dice, animo });
+    const trozos = partir(dice);
+    estado.animo = animo;
+    dichos.set(id, { trozos, animo });
     if (dichos.size > 30) dichos.delete(dichos.keys().next().value);
-    return { id, oido, texto: dice, animo };
+    return { id, oido, texto: sinSonidos(dice), trozos: trozos.map(sinSonidos), animo };
 }
 
-const limpiar = t => String(t || '').replace(/[*_#`]/g, '').replace(/\p{Extended_Pictographic}|\uFE0F/gu, '').replace(/\s+/g, ' ').trim().slice(0, 1500);
+const SONIDOS = /<(?!(?:laugh|chuckle|sigh|breath|short pause)>)[^<>]*>/gi;   // cualquier otra etiqueta se quita
+const sinSonidos = t => t.replace(/<[^<>]*>/g, ' ').replace(/\s+([,.;:!?…])/g, '$1').replace(/\s+/g, ' ').trim();
+function limpiar(t) {
+    const x = String(t || '').replace(SONIDOS, ' ').replace(/[*_#`]/g, '').replace(/\p{Extended_Pictographic}|\uFE0F/gu, '').replace(/\s+/g, ' ').trim().slice(0, 1500);
+    return sinSonidos(x) ? x : '';
+}
+// La primera frase se sintetiza aparte para que empiece a hablar antes; el resto llega mientras suena.
+function partir(t) {
+    const frases = t.match(/[^.!?…]+[.!?…]+["»)]*\s*|[^.!?…]+$/g) || [t];
+    let uno = '';
+    while (frases.length && uno.length < 25) uno += frases.shift();
+    const resto = frases.join('').trim();
+    return resto.length >= 40 && sinSonidos(uno) ? [uno.trim(), resto] : [t];
+}
 
 // --- Voz -----------------------------------------------------------------------
 function comoWav(datos, mime) {
@@ -259,16 +291,17 @@ function comoWav(datos, mime) {
     return Buffer.concat([c, datos]);
 }
 
-async function voz(id) {
+async function voz(id, n) {
     await cargar();
     const d = dichos.get(String(id || ''));
-    if (!d) throw error(404, 'Esa frase ya no está disponible.');
+    const texto = d && d.trozos[+n || 0];
+    if (!texto) throw error(404, 'Esa frase ya no está disponible.');
     comprobarTope();
     const r = await vertex.generar({
         clave: 'casa-voz', modelos: MODELOS_VOZ, precio: PRECIO_VOZ, plazoMs: 20000,
         cuerpo: m => ({
-            // El tono va en speechMetadata (TTS 3.8): si se escribe dentro del texto, lo lee en voz alta.
-            contents: [{ role: 'user', parts: [{ text: d.texto, ...(/^gemini-2\.5/.test(m) ? {} : { speechMetadata: { style: ANIMOS[d.animo] } }) }] }],
+            // TTS 3.8: el tono va en speechMetadata y los sonidos como <laugh>. La versión 2.5 leería ambos en voz alta.
+            contents: [{ role: 'user', parts: [/^gemini-2\.5/.test(m) ? { text: sinSonidos(texto) } : { text: texto, speechMetadata: { style: ANIMOS[d.animo] } }] }],
             generationConfig: {
                 responseModalities: ['AUDIO'],
                 speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: estado.ajustes.voz } } }
@@ -281,12 +314,33 @@ async function voz(id) {
     return comoWav(Buffer.from(son.inlineData.data, 'base64'), son.inlineData.mimeType);
 }
 
+// --- Resumen al colgar -------------------------------------------------------------
+async function resumir() {
+    const nuevos = estado.historial.filter(h => h.rol !== 'nota' && (!estado.resumidoHasta || h.a > estado.resumidoHasta));
+    if (nuevos.length < 4 || estado.gasto.usd >= TOPE_DIA) return;
+    const hasta = nuevos[nuevos.length - 1].a, de = estado;
+    const r = await vertex.generar({
+        clave: 'casa-charla', modelos: MODELOS_CHARLA, precio: PRECIO_CHARLA,
+        cuerpo: m => ({
+            systemInstruction: { parts: [{ text: 'Resume esta llamada entre Pedro y su esposa Anastasia para que ella pueda retomarla otro día. Dos o tres frases en español, en segunda persona dirigida a Anastasia: de qué hablasteis, cómo estaba él y qué quedó pendiente. Solo lo que se dijo. Lo íntimo, con discreción. Sin saldos, claves ni datos de cuentas.' }] },
+            contents: [{ role: 'user', parts: [{ text: nuevos.map(h => `${h.rol === 'pedro' ? 'Pedro' : 'Anastasia'}: ${sinSonidos(h.texto)}`).join('\n') }] }],
+            generationConfig: { maxOutputTokens: 1024, thinkingConfig: pensar(m) }
+        })
+    });
+    if (!r.ok || de !== estado || !estado.historial.length) return;   // falló, o Pedro borró la conversación mientras tanto
+    sumarGasto(r.usd);
+    const texto = r.partes.filter(p => !p.thought).map(p => p.text || '').join('').trim().slice(0, 700);
+    if (texto) estado.diario.push({ id: nuevoId(), texto, a: hasta });
+    estado.resumidoHasta = hasta;
+    guardar();
+}
+
 // --- Panel de memoria y ajustes --------------------------------------------------
 async function ficha() {
     await cargar();
     sumarGasto(0);
     return {
-        recuerdos: estado.recuerdos.slice().reverse(), ultimaLlamada: estado.ultimaLlamada, voz: estado.ajustes.voz, voces: VOCES,
+        recuerdos: estado.recuerdos.slice().reverse(), diario: estado.diario.slice().reverse(), perfil: estado.perfil, ultimaLlamada: estado.ultimaLlamada, voz: estado.ajustes.voz, voces: VOCES,
         mensajes: estado.historial.length, gastoHoyUsd: +estado.gasto.usd.toFixed(3), topeDiaUsd: TOPE_DIA
     };
 }
@@ -295,14 +349,17 @@ async function accion(j) {
     await cargar();
     switch (j.accion) {
         case 'olvidar': aplicarMemoria([], [j.id]); break;
-        case 'borrarConversacion': estado.historial = []; dichos.clear(); break;
+        case 'borrarConversacion': estado.historial = []; estado.diario = []; dichos.clear(); break;
+        case 'perfil': estado.perfil = String(j.texto || '').trim().slice(0, 2000); break;
         case 'borrarTodo': estado = { ...vacio(), ajustes: estado.ajustes, gasto: estado.gasto }; dichos.clear(); break;
         case 'voz': if (!Object.hasOwn(VOCES, j.voz)) throw error(400, 'Esa voz no existe.'); estado.ajustes = { ...estado.ajustes, voz: j.voz }; break;
-        case 'colgar': estado.ultimaLlamada = { a: new Date().toISOString(), segundos: Math.max(0, Math.min(86400, Math.round(+j.segundos || 0))) }; break;
+        case 'colgar': estado.ultimaLlamada = { a: new Date().toISOString(), segundos: Math.max(0, Math.min(86400, Math.round(+j.segundos || 0))) };
+            enCurso = resumir().catch(e => console.warn('[CASA] resumen:', e.message));
+            break;
         default: throw error(400, 'Acción desconocida.');
     }
     guardar();
     return ficha();
 }
 
-module.exports = { turno, voz, ficha, accion, _test: { reiniciar() { estado = null; dichos.clear(); trabajo = { a: 0, dato: null }; }, enNube: () => colaNube } };
+module.exports = { turno, voz, ficha, accion, _test: { reiniciar() { estado = null; dichos.clear(); trabajo = { a: 0, dato: null }; }, enCurso: () => enCurso, partir } };

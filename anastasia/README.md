@@ -33,6 +33,7 @@ Anastasia es la aplicación independiente de Pedro para operar y auditar estrate
 `/llamada` es una llamada manos libres con Anastasia como esposa y compañera de trading. Carácter en `SISTEMA` de `anastasia/casa.js`.
 
 - `anastasia/casa.js` — carácter, memoria propia (`functions/anastasia_casa.json` + Firestore `anastasia_v1/casa`) y voz. Lee el laboratorio en vivo, pero no puede enviar órdenes.
+- La ficha privada, los recuerdos y los resúmenes de llamadas se escriben y se borran en la app («Memoria y voz»). Nunca en este repositorio, que es público.
 - `anastasia/casa_http.js` — rutas `/anastasia/casa/*`, siempre con `x-kraken-token`.
 - `public/llamada.html` — pantalla de la llamada. Necesita `microphone=(self)` en `firebase.json`.
 - Variables opcionales: `CASA_TOPE_DIA_USD` (1,5), `CASA_MODELOS`, `CASA_MODELOS_VOZ`, `CASA_PRECIO_IN`, `CASA_PRECIO_OUT`.

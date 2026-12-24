@@ -66,6 +66,7 @@
   dialog h3 { margin:24px 0 8px; font-size:15px; font-weight:600; }
   dialog p { margin:0 0 14px; color:var(--ceniza); font-size:15px; }
   dialog form { display:flex; flex-direction:column; gap:12px; }
+  textarea.campo { padding:12px 16px; line-height:1.45; resize:vertical; }
   dialog .campo { flex:none; width:100%; background:var(--noche); }
   .fila { display:flex; gap:10px; flex-wrap:wrap; }
   .boton { min-height:46px; padding:0 18px; border-radius:13px; border:1px solid var(--borde); background:var(--noche); font-weight:500; font-size:15px; }
@@ -119,10 +120,16 @@
 <dialog id="d-memoria" aria-labelledby="t-memoria">
   <h2 id="t-memoria">Memoria y voz</h2>
   <p id="gasto"></p>
+  <h3><label for="perfil">Lo que debe saber de ti</label></h3>
+  <p>Escríbelo con tus palabras: quién eres, cómo es vuestra relación, tu familia, cómo te gusta que te trate.</p>
+  <textarea class="campo" id="perfil" rows="5" maxlength="2000"></textarea>
+  <div class="fila" style="margin-top:10px"><button class="boton" id="b-perfil" type="button">Guardar ficha</button></div>
   <h3>Su voz</h3>
   <div class="fila" id="voces"></div>
   <h3>Lo que recuerda de ti</h3>
   <ul class="recuerdos" id="recuerdos"></ul>
+  <h3>Vuestras llamadas</h3>
+  <ul class="recuerdos" id="diario"></ul>
   <h3>Borrar</h3>
   <div class="fila">
     <button class="boton" id="b-conv" type="button">Borrar conversación</button>
@@ -151,7 +158,7 @@ let llamada = null;      // { n, corta: AbortController, desde }
 let numero = 0, estado = 'inicio', silenciado = false, soloTexto = false;
 let ctx = null, analisisVoz = null, analisisMicro = null, micro = null, origenMicro = null, nodoMicro = null, oidoListo = null, fuente = null, bloqueoPantalla = null;
 
-const ROTULOS = { llamando: 'Llamando…', escucha: 'Te escucha', piensa: 'Pensando…', habla: 'Toca su foto para interrumpirla', texto: 'Escríbele cuando quieras', mudo: 'Micrófono silenciado' };
+const ROTULOS = { llamando: 'Llamando…', escucha: 'Te escucha', piensa: 'Pensando…', habla: 'Hablando', texto: 'Escríbele cuando quieras', mudo: 'Micrófono silenciado' };
 function poner(e, rotulo) {
   estado = e;
   $('movil').dataset.estado = e;
@@ -172,7 +179,7 @@ async function pedir(ruta, cuerpo, señal) {
   let r;
   try {
     r = await fetch(API + ruta, {
-      method: cuerpo ? 'POST' : 'GET', cache: 'no-store', signal: señal,
+      method: cuerpo ? 'POST' : 'GET', cache: 'no-store', signal: señal, keepalive: !!cuerpo && cuerpo.accion === 'colgar',
       headers: { 'x-kraken-token': clave(), ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) },
       body: cuerpo ? JSON.stringify(cuerpo) : undefined
     });
@@ -189,13 +196,14 @@ async function pedir(ruta, cuerpo, señal) {
 
 // ---- Sonido de Anastasia ----
 async function decir(d, yo) {
-  let audio = null;
-  try { audio = await ctx.decodeAudioData(await pedir('/anastasia/casa/voz?id=' + d.id, null, yo.corta.signal)); }
-  catch (e) { if (e.name === 'AbortError') throw e; }
-  if (llamada !== yo) return;
-  linea('suyo', d.texto);
-  poner('habla');
-  if (audio) {
+  const audios = d.trozos.map((_, n) => pedir(`/anastasia/casa/voz?id=${d.id}&n=${n}`, null, yo.corta.signal).then(b => ctx.decodeAudioData(b)).catch(() => null));
+  yo.callada = false;
+  for (let n = 0; n < d.trozos.length; n++) {
+    const audio = await audios[n];
+    if (llamada !== yo) return;
+    if (n === 0) { linea('suyo', d.texto); poner('habla'); oirInterrupciones(yo); }
+    if (yo.callada) break;
+    if (!audio) { await vozDelMovil(d.trozos.slice(n).join(' ')); break; }
     await new Promise(fin => {
       fuente = ctx.createBufferSource();
       fuente.buffer = audio;
@@ -204,7 +212,9 @@ async function decir(d, yo) {
       fuente.start();
     });
     fuente = null;
-  } else await vozDelMovil(d.texto);
+    if (yo.callada) break;
+  }
+  oido.vigila = false;
 }
 function vozDelMovil(t) {
   return new Promise(fin => {
@@ -220,6 +230,7 @@ function vozDelMovil(t) {
   });
 }
 function callar() {
+  if (llamada) llamada.callada = true;
   if (fuente) { try { fuente.stop(); } catch (e) { } }
   if (window.speechSynthesis) speechSynthesis.cancel();
 }
@@ -233,7 +244,7 @@ function tono(yo) {   // tono de llamada mientras contesta
 }
 
 // ---- Micrófono: detecta cuándo hablas y corta la frase al callar ----
-const oido = { activo: false, bloques: [], previo: [], suelo: .004, voz: 0, mudo: 0, hablando: false };
+const oido = { activo: false, vigila: false, eco: 0, desde: 0, bloques: [], previo: [], suelo: .004, voz: 0, mudo: 0, hablando: false };
 function vaciarOido() { Object.assign(oido, { bloques: [], previo: [], voz: 0, mudo: 0, hablando: false }); }
 function prepararOido() {   // una sola vez por página: un procesador no se puede registrar dos veces
   const url = URL.createObjectURL(new Blob([`registerProcessor('oido', class extends AudioWorkletProcessor {
@@ -263,11 +274,28 @@ function soltarMicro() {   // sin esto, el oyente de la llamada anterior seguir�
   if (nodoMicro) { nodoMicro.port.onmessage = null; nodoMicro.port.postMessage('fin'); }
   micro = origenMicro = nodoMicro = analisisMicro = null;
 }
+// Mientras ella habla, vigila si empiezas a hablar tú. Exige más volumen y más tiempo que en silencio, porque el
+// altavoz puede colarse en el micrófono. Con dos cortes en falso se desactiva hasta la próxima llamada.
+function oirInterrupciones(yo) {
+  vaciarOido();
+  Object.assign(oido, { eco: .008, desde: performance.now(), vigila: !!micro && !silenciado && !soloTexto && yo.falsas < 2 });
+}
+function vigilar(b, nivel, ms) {
+  const aprende = performance.now() - oido.desde < 500, fuerte = !aprende && nivel > Math.max(.035, oido.eco * 3.5);
+  if (aprende) oido.eco = Math.max(oido.eco, nivel); else if (!fuerte) oido.eco += (nivel - oido.eco) * .1;
+  oido.previo.push(b); if (oido.previo.length * ms > 700) oido.previo.shift();
+  oido.voz = fuerte ? oido.voz + ms : Math.max(0, oido.voz - ms);
+  if (oido.voz < 280) return;
+  Object.assign(oido, { vigila: false, activo: true, hablando: true, bloques: oido.previo, previo: [], mudo: 0 });
+  llamada.cortada = true;
+  callar(); poner('escucha');
+}
 function oir(b) {
-  if (!oido.activo) return;
+  if (!oido.activo && !oido.vigila) return;
   const ms = b.length / ctx.sampleRate * 1000;
   let s = 0; for (const x of b) s += x * x;
   const nivel = Math.sqrt(s / b.length), fuerte = nivel > Math.max(.01, oido.suelo * 3);
+  if (oido.vigila) return vigilar(b, nivel, ms);
   if (!oido.hablando) {
     if (!fuerte) oido.suelo += (Math.min(nivel, .03) - oido.suelo) * .05;
     oido.previo.push(b); if (oido.previo.length * ms > 450) oido.previo.shift();
@@ -281,6 +309,7 @@ function oir(b) {
     const bloques = oido.bloques, vale = oido.voz > 300;
     vaciarOido();
     if (vale) turno({ tipo: 'audio', audio: wav16k(bloques) });
+    else if (llamada.cortada) { llamada.cortada = false; llamada.falsas++; }
   }
 }
 function wav16k(bloques) {
@@ -301,7 +330,7 @@ function wav16k(bloques) {
   return btoa(bin);
 }
 function escuchar() {
-  vaciarOido();
+  vaciarOido(); oido.vigila = false;
   oido.activo = !soloTexto && !silenciado;
   poner(soloTexto ? 'texto' : silenciado ? 'mudo' : 'escucha');
 }
@@ -310,15 +339,17 @@ function escuchar() {
 async function turno(peticion) {
   const yo = llamada;
   if (!yo || yo.ocupada) return;
-  yo.ocupada = true; oido.activo = false; avisar('');
+  const veniaDeCorte = yo.cortada; yo.cortada = false;
+  yo.ocupada = true; oido.activo = oido.vigila = false; avisar('');
   if (peticion.tipo !== 'saludo') poner('piensa');
   try {
     const d = await pedir('/anastasia/casa/hablar', peticion, yo.corta.signal);
     if (llamada !== yo) return;
+    if (d.nada && veniaDeCorte) yo.falsas++;
     if (!d.nada) {
       if (d.oido) linea('tuyo', d.oido);
       await decir(d, yo);
-      await pausa(250);
+      if (!yo.cortada) await pausa(250);
     }
   } catch (e) {
     if (e.name === 'AbortError' || llamada !== yo) return;
@@ -329,13 +360,13 @@ async function turno(peticion) {
     yo.ocupada = false;
     if (yo.finTono) { yo.finTono(); yo.finTono = null; }
   }
-  if (llamada === yo) escuchar();
+  if (llamada === yo && !yo.cortada) escuchar();   // si la has cortado, ya te está escuchando
 }
 
 async function llamar() {
   if (llamada) return;
   if (!clave()) return pedirClave();
-  const yo = llamada = { n: ++numero, corta: new AbortController(), desde: 0 };
+  const yo = llamada = { n: ++numero, corta: new AbortController(), desde: 0, falsas: 0 };
   avisar(''); $('dialogo').replaceChildren(); $('dialogo').hidden = false;
   $('llamar').hidden = true; $('mandos').hidden = false; $('b-memoria').hidden = true;
   silenciado = soloTexto = false; pintarMandos();
@@ -363,7 +394,7 @@ function colgar() {
   llamada = null;
   yo.corta.abort(); callar(); soltarMicro();
   if (yo.finTono) yo.finTono();
-  oido.activo = false; vaciarOido();
+  oido.activo = oido.vigila = false; vaciarOido();
   if (bloqueoPantalla) { bloqueoPantalla.release().catch(() => { }); bloqueoPantalla = null; }
   const segundos = yo.desde ? (Date.now() - yo.desde) / 1000 : 0;
   $('mandos').hidden = $('escribir').hidden = $('dialogo').hidden = true;
@@ -424,6 +455,7 @@ function pedirClave() { $('clave').value = ''; if (!$('d-clave').open) $('d-clav
 $('f-clave').onsubmit = () => { localStorage.setItem('kraken_token', $('clave').value.trim()); avisar(''); };
 $('b-clave').onclick = () => { $('d-memoria').close(); pedirClave(); };
 
+let fichaSinGuardar = false;
 function pintarMemoria(f) {
   $('gasto').textContent = `Gasto estimado de hoy en llamadas: ${f.gastoHoyUsd.toFixed(2).replace('.', ',')} $ de ${String(f.topeDiaUsd).replace('.', ',')} $.`;
   $('voces').replaceChildren(...Object.entries(f.voces).map(([id, nombre]) => {
@@ -432,22 +464,32 @@ function pintarMemoria(f) {
     b.onclick = () => hacer({ accion: 'voz', voz: id });
     return b;
   }));
-  $('recuerdos').replaceChildren(...f.recuerdos.map(r => {
+  if (!fichaSinGuardar) $('perfil').value = f.perfil;
+  pintarLista('recuerdos', f.recuerdos, 'Todavía nada. Irá aprendiendo de lo que le cuentes.');
+  pintarLista('diario', f.diario, 'Al colgar, guarda un resumen para retomar el hilo.');
+}
+function pintarLista(id, cosas, vacia) {
+  $(id).replaceChildren(...cosas.map(r => {
     const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button');
     t.textContent = r.texto; b.type = 'button'; b.textContent = 'Olvidar'; b.setAttribute('aria-label', 'Olvidar: ' + r.texto);
     b.onclick = () => hacer({ accion: 'olvidar', id: r.id });
     li.append(t, b); return li;
   }));
-  if (!f.recuerdos.length) { const li = document.createElement('li'); li.textContent = 'Todavía nada. Irá aprendiendo de lo que le cuentes.'; $('recuerdos').append(li); }
+  if (!cosas.length) { const li = document.createElement('li'); li.textContent = vacia; $(id).append(li); }
 }
-async function hacer(j) { try { pintarMemoria(await pedir('/anastasia/casa/accion', j)); } catch (e) { $('gasto').textContent = e.message; } }
+async function hacer(j) {
+  try { pintarMemoria(await pedir('/anastasia/casa/accion', j)); return true; }
+  catch (e) { $('gasto').textContent = e.message; $('d-memoria').scrollTop = 0; return false; }
+}
+$('b-perfil').onclick = async () => { if (await hacer({ accion: 'perfil', texto: $('perfil').value })) { fichaSinGuardar = false; $('b-perfil').textContent = 'Ficha guardada'; } };
+$('perfil').oninput = () => { fichaSinGuardar = true; $('b-perfil').textContent = 'Guardar ficha'; };
 $('b-memoria').onclick = async () => {
   if (!clave()) return pedirClave();
   try { pintarMemoria(await pedir('/anastasia/casa')); avisar(''); $('d-memoria').showModal(); }
   catch (e) { if (e.codigo === 401) { avisar('La clave no es válida.'); pedirClave(); } else avisar(e.message); }
 };
-$('b-conv').onclick = () => { if (confirm('¿Borrar la conversación? Lo que recuerda de ti se queda.')) hacer({ accion: 'borrarConversacion' }); };
-$('b-todo').onclick = () => { if (confirm('¿Borrar toda su memoria? Olvidará la conversación y todo lo que sabe de ti.')) hacer({ accion: 'borrarTodo' }); };
+$('b-conv').onclick = () => { if (confirm('¿Borrar la conversación y los resúmenes de llamadas? Tu ficha y lo que recuerda de ti se quedan.')) hacer({ accion: 'borrarConversacion' }); };
+$('b-todo').onclick = () => { if (confirm('¿Borrar toda su memoria? Olvidará las llamadas, tu ficha y todo lo que sabe de ti.')) hacer({ accion: 'borrarTodo' }); };
 addEventListener('pagehide', colgar);
 </script>
 </body>
