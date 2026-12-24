@@ -257,9 +257,31 @@ async function pregunta({ sistema, usuario, historial = [], tipo = 'rapido', jso
  * La usa anastasia/casa.js. Mismo orden que pregunta(): Vertex y, si no responde, AI Studio. Recuerda la última ruta
  * que funcionó por `clave` para no perder segundos en plena llamada, y suma el gasto al mismo tope diario.
  *   cuerpo: (modelo, 'vertex'|'studio') => body   ·   precio: [usd/1M entrada, usd/1M salida]   ·   rutaMs: espera máxima por intento
+ *   alLlegar(partes): si se pasa, la respuesta viene por trozos y se avisa de cada uno. Si se corta después del primero, devuelve
+ *   { ok: false, empezado: true } sin probar otra ruta: lo que ya se ha dicho no se puede repetir.
  */
 const rutaBuena = {};
-async function generar({ clave, modelos, cuerpo, precio = PRECIO.rapido, plazoMs = 30000, rutaMs = 20000 }) {
+async function leerFlujo(r, alLlegar) {
+    const partes = [], lector = r.body.getReader(), dec = new TextDecoder();
+    let resto = '', uso = {};
+    for (let fin = false; !fin;) {
+        const { done, value } = await lector.read();
+        fin = done;
+        resto += done ? dec.decode() : dec.decode(value, { stream: true });
+        const lineas = resto.split(/\r?\n/);
+        resto = done ? '' : lineas.pop();
+        for (const l of lineas) {
+            if (!l.startsWith('data:')) continue;
+            const j = JSON.parse(l.slice(5));
+            if (j.error) throw new Error(j.error.message || 'flujo cortado');
+            if (j.usageMetadata) uso = j.usageMetadata;
+            const p = ((((j.candidates || [])[0] || {}).content || {}).parts) || [];
+            if (p.length) { partes.push(...p); alLlegar(p); }
+        }
+    }
+    return { candidates: [{ content: { parts: partes } }], usageMetadata: uso };
+}
+async function generar({ clave, modelos, cuerpo, precio = PRECIO.rapido, plazoMs = 30000, rutaMs = 20000, alLlegar }) {
     rodarDia();
     if (gasto.usdDia >= TOPE_DIA) return { ok: false, error: `tope diario de IA alcanzado (${TOPE_DIA} $)` };
     const fin = Date.now() + plazoMs;
@@ -274,7 +296,8 @@ async function generar({ clave, modelos, cuerpo, precio = PRECIO.rapido, plazoMs
     rutas.sort((a, b) => (b.id === rutaBuena[clave]) - (a.id === rutaBuena[clave]));
 
     const descartados = new Set();
-    let ultimo = proveedores.length ? null : 'sin credencial de Gemini / Vertex AI';
+    let ultimo = proveedores.length ? null : 'sin credencial de Gemini / Vertex AI', empezado = false;
+    const metodo = alLlegar ? 'streamGenerateContent?alt=sse' : 'generateContent', avisar = alLlegar && (p => { empezado = true; alLlegar(p); });
     for (const { prov, tok, modelo, id } of rutas) {
         if (descartados.has(prov)) continue;
         const queda = fin - Date.now();
@@ -283,8 +306,8 @@ async function generar({ clave, modelos, cuerpo, precio = PRECIO.rapido, plazoMs
             const t = await tok().catch(e => { ultimo = e.message; return null; });
             if (!t) { descartados.add(prov); continue; }
             const url = prov === 'studio'
-                ? `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`
-                : `https://${host}/v1/projects/${p}/locations/${REGION}/publishers/google/models/${modelo}:generateContent`;
+                ? `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:${metodo}`
+                : `https://${host}/v1/projects/${p}/locations/${REGION}/publishers/google/models/${modelo}:${metodo}`;
             const auth = prov === 'studio' ? { 'x-goog-api-key': t } : { Authorization: 'Bearer ' + t };
             const r = await fetch(url, {
                 method: 'POST',
@@ -292,7 +315,7 @@ async function generar({ clave, modelos, cuerpo, precio = PRECIO.rapido, plazoMs
                 body: JSON.stringify(cuerpo(modelo, prov === 'studio' ? 'studio' : 'vertex')),
                 signal: AbortSignal.timeout(Math.min(queda, rutaMs))
             });
-            const j = await r.json().catch(() => ({}));
+            const j = alLlegar && r.ok ? await leerFlujo(r, avisar) : await r.json().catch(() => ({}));
             const partes = ((((j.candidates || [])[0] || {}).content || {}).parts) || [];
             if (r.ok && partes.length) {
                 const u = j.usageMetadata || {};
@@ -309,11 +332,12 @@ async function generar({ clave, modelos, cuerpo, precio = PRECIO.rapido, plazoMs
         } catch (e) {
             ultimo = `${id}: ${e.name === 'TimeoutError' ? 'sin respuesta a tiempo' : e.message}`;
         }
+        if (empezado) break;
     }
     gasto.errores++;
     gasto.ultimoError = ultimo;
     guardarGasto();
-    return { ok: false, error: ultimo || 'sin respuesta de Gemini / Vertex AI' };
+    return { ok: false, empezado, error: ultimo || 'sin respuesta de Gemini / Vertex AI' };
 }
 
 /**

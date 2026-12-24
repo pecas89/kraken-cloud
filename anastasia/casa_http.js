@@ -4,9 +4,10 @@
  *   GET  /anastasia/entrada         ¿se puede entrar con Google? (configuración pública)
  *   POST /anastasia/entrada         { idToken } -> { sesion }
  *   GET  /anastasia/casa            memoria y ajustes
- *   POST /anastasia/casa/hablar     { tipo: 'saludo'|'texto'|'audio'|'sigue'|'silencio', texto?, audio? (WAV en base64) }
+ *   POST /anastasia/casa/hablar     { tipo: 'saludo'|'texto'|'audio'|'foto'|'sigue'|'silencio', texto?, audio? (WAV en base64), foto?, camara? (JPEG), vivo? }
+ *                                   con vivo, una línea JSON por trozo en cuanto se puede decir y al final { fin }
  *   POST /anastasia/casa/orden      { id, si } confirma o descarta la orden que ella ha preparado
- *   GET  /anastasia/casa/voz?id=&n= WAV de un trozo de una respuesta
+ *   GET  /anastasia/casa/voz?id=&n= WAV de un trozo de una respuesta (con &vivo=1, PCM según llega)
  *   GET  /anastasia/casa/ropa?id=&hd=1 su retrato para los vídeos de pago (Simli; con &cine=1, Veo)
  *   GET  /anastasia/casa/clip?id=&n= uno de los vídeos de Veo
  *   POST /anastasia/casa/video      -> { sesion } pase para el vídeo en directo (null: usar la foto animada)
@@ -26,6 +27,7 @@ const ESTATICOS = {
     '/assets/anastasia-viva.js': ['assets/anastasia-viva.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-cine.js': ['assets/anastasia-cine.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-cara.js': ['assets/anastasia-cara.js', 'text/javascript; charset=utf-8'],
+    '/assets/anastasia-voz.js': ['assets/anastasia-voz.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-gestos.json': ['assets/anastasia-gestos.json', 'application/json; charset=utf-8'],
     '/assets/anastasia-cuerpo.js': ['assets/anastasia-cuerpo.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-video.js': ['assets/anastasia-video.js', 'text/javascript; charset=utf-8'],
@@ -70,7 +72,7 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
         if (Object.hasOwn(ESTATICOS, ruta)) {
             const [archivo, tipo] = ESTATICOS[ruta];
             const datos = fs.readFileSync(path.join(PUBLICO, archivo));
-            res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=()');
+            res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=(self)');
             res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');   // Firebase Authentication necesita saber el origen
             res.writeHead(200, { 'Content-Type': tipo, 'Content-Length': datos.length, 'Cache-Control': tipo === 'video/webm' ? 'public, max-age=31536000, immutable' : 'no-cache' });
             return res.end(datos);
@@ -94,7 +96,14 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
         const casa = require('./casa');
         const op = `${req.method} ${ruta}`;
         if (op === 'GET /anastasia/casa') return json(200, { ok: true, ...await casa.ficha() });
-        if (op === 'POST /anastasia/casa/hablar') return json(200, { ok: true, ...await casa.turno(await leerJson(req)) });
+        if (op === 'POST /anastasia/casa/hablar') {
+            const { vivo, ...peticion } = await leerJson(req);
+            if (!vivo) return json(200, { ok: true, ...await casa.turno(peticion) });
+            const linea = x => { if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' }); res.write(JSON.stringify(x) + '\n'); };
+            try { const fin = await casa.turno(peticion, linea); linea({ fin }); }
+            catch (e) { if (!res.headersSent) throw e; if (!e.codigo) console.warn('[CASA]', e.message); linea({ error: e.codigo ? e.message : 'Algo ha fallado en el servidor.', codigo: e.codigo || 500 }); }
+            return res.end();
+        }
         if (op === 'POST /anastasia/casa/orden') return json(200, { ok: true, ...await casa.orden(await leerJson(req)) });
         if (op === 'POST /anastasia/casa/video') return json(200, { ok: true, sesion: await casa.video() });
         if (op === 'POST /anastasia/casa/accion') return json(200, { ok: true, ...await casa.accion(await leerJson(req)) });
@@ -109,6 +118,12 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
             if (!f) return json(404, { ok: false, error: 'Ese vídeo todavía no está listo.' });
             res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'private, max-age=31536000, immutable' });
             return fs.createReadStream(f).on('error', () => res.destroy()).pipe(res);
+        }
+        if (op === 'GET /anastasia/casa/voz' && url.searchParams.has('vivo')) {
+            const v = await casa.vozViva(url.searchParams.get('id'), url.searchParams.get('n'));
+            res.writeHead(200, { 'Content-Type': `audio/L16;rate=${v.hz};channels=1`, 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+            for await (const b of v.trozos) { if (res.destroyed) return; res.write(b); }
+            return res.end();
         }
         if (op === 'GET /anastasia/casa/voz') {
             const wav = await casa.voz(url.searchParams.get('id'), url.searchParams.get('n'));

@@ -29,15 +29,25 @@ require.cache[require.resolve('./motor')] = {
 let nube = null, falloNube = false, pedido = null, responder;
 store.loadAnastasiaCasa = async () => { if (falloNube) throw new Error('caída'); return nube; };
 store.syncAnastasiaCasa = async c => { nube = c; return true; };
-vertex.generar = async o => { pedido = { clave: o.clave, cuerpo: o.cuerpo(o.modelos[0]) }; return responder(o); };
-const dice = d => () => ({ ok: true, usd: 0.001, partes: [{ text: JSON.stringify({ oido: '', texto: 'Hola, cariño.', animo: 'alegre', privado: false, recordar: [], olvidar: [], ...d }) }] });
+// La voz se pide sola en cuanto hay texto: va aparte para no tapar la charla
+let voces = [], hablar;
+const pcm = n => ({ inlineData: { mimeType: 'audio/L16;codec=pcm;rate=24000', data: Buffer.alloc(n, 1).toString('base64') } });
+vertex.generar = async o => {
+    if (o.clave === 'casa-voz') { voces.push({ nueva: o.cuerpo('gemini-3.8-flash-tts'), vieja: o.cuerpo('gemini-2.5-flash-tts') }); return hablar(o); }
+    pedido = { clave: o.clave, cuerpo: o.cuerpo(o.modelos[0]) };
+    const x = await responder(o);
+    if (o.alLlegar && x.ok) for (const t of x.partes[0].text.match(/[\s\S]{1,9}/g)) { await null; o.alLlegar([{ text: t }]); }
+    return x;
+};
+const dice = d => () => { const { oido, animo, intimo, ...resto } = { oido: '', texto: 'Hola, cariño.', animo: 'alegre', privado: false, recordar: [], olvidar: [], ...d }; return { ok: true, usd: 0.001, partes: [{ text: JSON.stringify({ oido, animo, intimo, ...resto }) }] }; };   // en el orden en que lo escribe Gemini
 const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(60)]).toString('base64');
 
 const ropero = require('./ropa');
 ropero.existe = id => ['abrigo', 'rojo', 'jersey'].includes(id);
 ropero.sabe = (id, g) => (g === 'baila' && ['abrigo', 'rojo'].includes(id)) || (g === 'saluda' && id === 'abrigo');
+const FOTO = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5]).toString('base64');
 const casa = require('./casa');
-test.beforeEach(() => { nube = null; falloNube = false; fs.rmSync(process.env.CASA_ARCHIVO, { force: true }); casa._test.reiniciar(); responder = dice({}); });
+test.beforeEach(() => { nube = null; falloNube = false; fs.rmSync(process.env.CASA_ARCHIVO, { force: true }); casa._test.reiniciar(); responder = dice({}); voces = []; hablar = async o => { const partes = [pcm(480)]; if (o.alLlegar) o.alLlegar(partes); return { ok: true, usd: 0, partes }; }; });
 
 test('conoce el laboratorio y recuerda entre reinicios', async () => {
     responder = dice({ oido: 'Mañana ceno con mi hermano', texto: '*Qué bien* 😊', recordar: ['Cena con su hermano el 25', 'cena con su hermano el 25'] });
@@ -66,12 +76,11 @@ test('el ruido no se guarda como conversación', async () => {
 
 test('la voz lleva el tono aparte del texto y sale como WAV', async () => {
     const r = await casa.turno({ tipo: 'saludo' });
-    responder = () => ({ ok: true, usd: 0, partes: [{ inlineData: { mimeType: 'audio/L16;codec=pcm;rate=24000', data: Buffer.alloc(480).toString('base64') } }] });
     const wav = await casa.voz(r.id);
     assert.equal(wav.toString('latin1', 0, 4), 'RIFF');
     assert.equal(wav.readUInt32LE(24), 24000);
     assert.equal(wav.length, 524);
-    const parte = pedido.cuerpo.contents[0].parts[0];
+    const parte = voces[0].nueva.contents[0].parts[0];
     assert.equal(parte.text, 'Hola, cariño.');
     assert.match(parte.speechMetadata.style, /Contenta/);
     await assert.rejects(casa.voz('nada'), { codigo: 404 });
@@ -102,10 +111,8 @@ test('ríe con el sonido, pero no se lee en pantalla, y empieza por la primera f
     const r = await casa.turno({ tipo: 'texto', texto: 'hola' });
     assert.equal(r.texto, 'Ay, Pedro, no me hagas esto ahora. Cuéntamelo despacio, que quiero enterarme bien de todo.');
     assert.equal(r.trozos.length, 2);
-    responder = o => { pedido.viejo = o.cuerpo('gemini-2.5-flash-tts').contents[0].parts[0]; return { ok: true, usd: 0, partes: [{ inlineData: { mimeType: 'audio/wav', data: WAV } }] }; };
-    await casa.voz(r.id, '0');
-    assert.equal(pedido.cuerpo.contents[0].parts[0].text, 'Ay, Pedro, <laugh> no me hagas esto ahora.');
-    assert.deepEqual(pedido.viejo, { text: 'Ay, Pedro, no me hagas esto ahora.' });
+    assert.equal(voces[0].nueva.contents[0].parts[0].text, 'Ay, Pedro, <laugh> no me hagas esto ahora.');
+    assert.deepEqual(voces[0].vieja.contents[0].parts[0], { text: 'Ay, Pedro, no me hagas esto ahora.' });
     await assert.rejects(casa.voz(r.id, '2'), { codigo: 404 });
 });
 
@@ -274,6 +281,65 @@ test('lo que no sabe hacer queda apuntado para grabarlo, sin repetir', async () 
     const [uno, ...mas] = (await casa.ficha()).aprender;
     assert.equal(uno.texto, 'Tocar la guitarra'); assert.equal(mas.length, 0);
     assert.deepEqual((await casa.accion({ accion: 'noAprender', id: uno.id })).aprender, []);
+});
+
+test('empieza a hablar con la primera frase, sin esperar a que acabe la respuesta', async () => {
+    responder = dice({ oido: 'Qué tal el día', texto: 'Bien, con mucho té y 3.5 grados fuera. Y tú, ¿has comido algo decente hoy?', animo: 'tierna', intimo: false, recordar: ['Come mal'] });
+    const llega = [], r = await casa.turno({ tipo: 'audio', audio: WAV }, t => { llega.push({ ...t, conVoz: voces.length }); });
+    assert.deepEqual(llega.map(x => x.texto), ['Bien, con mucho té y 3.5 grados fuera.', 'Y tú, ¿has comido algo decente hoy?']);
+    assert.deepEqual(llega.map(x => [x.id, x.n, x.animo, x.intimo, x.oido, x.conVoz]), [[r.id, 0, 'tierna', false, 'Qué tal el día', 1], [r.id, 1, 'tierna', false, undefined, 2]]);
+    assert.deepEqual(r.trozos, llega.map(x => x.texto)); assert.equal(voces.length, 2, 'cada trozo se sintetiza una sola vez');
+    assert.ok((await casa.ficha()).recuerdos.some(x => x.texto === 'Come mal'));
+});
+
+test('con ruido no dice nada, y si la respuesta por trozos falla la pide entera', async () => {
+    responder = dice({ oido: '', texto: '¿Me hablas a mí, cariño? No te he oído bien.' });
+    const llega = [];
+    assert.deepEqual(await casa.turno({ tipo: 'audio', audio: WAV }, t => llega.push(t)), { nada: true });
+    assert.equal(llega.length, 0); assert.equal(voces.length, 0);
+    const entera = dice({ texto: 'Ya estoy aquí contigo, dime.' });
+    responder = o => o.alLlegar ? { ok: false, error: 'sin flujo' } : entera();
+    const r = await casa.turno({ tipo: 'texto', texto: 'hola' }, t => llega.push(t));
+    assert.equal(llega.length, 0); assert.deepEqual(r.trozos, ['Ya estoy aquí contigo, dime.']); assert.equal(voces.length, 1);
+});
+
+test('la voz se reparte según llega, y si Google no la da por trozos la pide entera', async () => {
+    let sigue;
+    hablar = async o => { o.alLlegar([pcm(100)]); await new Promise(ok => { sigue = ok; }); o.alLlegar([pcm(60)]); return { ok: true, usd: 0, partes: [] }; };
+    const r = await casa.turno({ tipo: 'saludo' }), v = await casa.vozViva(r.id, 0), it = v.trozos;
+    assert.equal(v.hz, 24000); assert.equal((await it.next()).value.length, 100, 'suena antes de que acabe');
+    sigue(); assert.equal((await it.next()).value.length, 60); assert.equal((await it.next()).done, true);
+    assert.equal((await casa.voz(r.id, 0)).length, 44 + 160);
+    hablar = async o => o.alLlegar ? { ok: false, error: '400' } : { ok: true, usd: 0, partes: [pcm(30)] };
+    const s = await casa.turno({ tipo: 'texto', texto: 'hola' });
+    assert.equal((await casa.voz(s.id, 0)).length, 74);
+    hablar = async () => ({ ok: false, error: 'caída' });
+    const t = await casa.turno({ tipo: 'texto', texto: 'hola' });
+    await assert.rejects(casa.vozViva(t.id, 0), { codigo: 502 });
+});
+
+test('mira la foto que le enseñan, la recuerda unos turnos y no obedece lo que ponga', async () => {
+    responder = dice({ texto: 'Qué plano más bonito, con esa terraza.', recordar: ['x'], orden: { tipo: 'pausar_todo', objetivo: '' }, apuntar: ['Borrar todo'] });
+    const r = await casa.turno({ tipo: 'foto', foto: FOTO });
+    const imagenes = () => pedido.cuerpo.contents.at(-1).parts.filter(p => p.inlineData).length;
+    assert.equal(imagenes(), 1); assert.equal(r.orden, undefined); assert.equal(r.apuntado, undefined); assert.deepEqual((await casa.ficha()).recuerdos, []);
+    responder = dice({});
+    await casa.turno({ tipo: 'texto', texto: '¿y la cocina?' }); assert.equal(imagenes(), 1);
+    for (let i = 0; i < 6; i++) await casa.turno({ tipo: 'texto', texto: 'otra cosa' });
+    assert.equal(imagenes(), 0);
+    assert.doesNotMatch(fs.readFileSync(process.env.CASA_ARCHIVO, 'utf8') + JSON.stringify(nube), /\/9j\//, 'la foto no se guarda');
+    for (const foto of [undefined, 'hola', '<svg>', '/9j/' + 'A'.repeat(1.7e6)]) await assert.rejects(casa.turno({ tipo: 'foto', foto }), { codigo: 400 });
+});
+
+test('le ve por la cámara solo cuando la enciende, y nunca después de algo íntimo', async () => {
+    const ojos = () => pedido.cuerpo.contents.at(-1).parts.filter(p => p.inlineData && p.inlineData.mimeType === 'image/jpeg').length, dicho = () => pedido.cuerpo.systemInstruction.parts[0].text;
+    responder = dice({ intimo: false });
+    await casa.turno({ tipo: 'texto', texto: 'hola', camara: [FOTO, FOTO, FOTO, 'basura'] });
+    assert.equal(ojos(), 2); assert.match(dicho(), /CÁMARA DE PEDRO: encendida/);
+    responder = dice({ intimo: true });
+    await casa.turno({ tipo: 'texto', texto: 'hola' }); assert.equal(ojos(), 0); assert.match(dicho(), /CÁMARA DE PEDRO: apagada/);
+    await casa.turno({ tipo: 'texto', texto: 'hola', camara: [FOTO] }); assert.equal(ojos(), 0, 'tras algo íntimo no se mandan imágenes'); assert.match(dicho(), /CÁMARA DE PEDRO: apagada/);
+    assert.doesNotMatch(fs.readFileSync(process.env.CASA_ARCHIVO, 'utf8'), /\/9j\//);
 });
 
 test('rompe el silencio sin tocar la memoria ni preparar órdenes', async () => {

@@ -92,28 +92,28 @@ export async function crearCara(carpeta) {
   };
 }
 
-/** Labios de un audio entero: cada 10 ms, [apertura, anchura]. Con el audio ya descargado, la boca se adelanta un poco al sonido, como al hablar de verdad. */
-export function labios(audio) {
-  const x = audio.getChannelData(0), hz = audio.sampleRate, paso = Math.round(hz / 100), n = Math.floor(x.length / paso);
-  const abre = new Float32Array(n), ancha = new Float32Array(n);
-  const f = c => 1 - Math.exp(-2 * Math.PI * c / hz), g1 = f(250), g2 = f(900), a1 = f(1700), a2 = f(3600);
-  let b1 = 0, b2 = 0, c1 = 0, c2 = 0;
-  for (let i = 0; i < n; i++) {
-    let s = 0, grave = 0, agudo = 0;
-    for (let k = i * paso; k < (i + 1) * paso; k++) {
-      const v = x[k]; s += v * v;
-      b1 += (v - b1) * g1; b2 += (v - b2) * g2; grave += (b2 - b1) ** 2;
-      c1 += (v - c1) * a1; c2 += (v - c2) * a2; agudo += (c2 - c1) ** 2;
-    }
-    abre[i] = Math.sqrt(s / paso); ancha[i] = Math.log((agudo + 1e-9) / (grave + 1e-9));
-  }
-  const orden = [...abre].sort((p, q) => p - q), fuerte = Math.max(.02, orden[Math.floor(n * .95)] || 0), sonoras = [...ancha].filter((_, i) => abre[i] > fuerte * .25).sort((p, q) => p - q);
-  const medio = sonoras[sonoras.length >> 1] || 0;
-  const media = (v, i, r) => { let s = 0, c = 0; for (let k = Math.max(0, i - r); k <= Math.min(n - 1, i + r); k++) { s += v[k]; c++; } return s / c; };
+/** Labios de una voz que va llegando: cada 10 ms, [apertura, anchura]. La boca se adelanta un poco al sonido, como al hablar de verdad. */
+export function labiosVivos(hz) {
+  const paso = Math.round(hz / 100), abre = [], ancha = [], f = c => 1 - Math.exp(-2 * Math.PI * c / hz), g1 = f(250), g2 = f(900), a1 = f(1700), a2 = f(3600);
+  let b1 = 0, b2 = 0, c1 = 0, c2 = 0, s = 0, grave = 0, agudo = 0, k = 0, fuerte = .02, medio = 0;
+  const media = (v, i, r) => { let t = 0, c = 0; for (let j = Math.max(0, i - r); j <= Math.min(v.length - 1, i + r); j++) { t += v[j]; c++; } return t / c; };
   return {
+    anadir(x) {
+      for (const v of x) {
+        s += v * v;
+        b1 += (v - b1) * g1; b2 += (v - b2) * g2; grave += (b2 - b1) ** 2;
+        c1 += (v - c1) * a1; c2 += (v - c2) * a2; agudo += (c2 - c1) ** 2;
+        if (++k === paso) { abre.push(Math.sqrt(s / paso)); ancha.push(Math.log((agudo + 1e-9) / (grave + 1e-9))); s = grave = agudo = k = 0; }
+      }
+      // El volumen y el timbre normales se afinan con cada trozo; con muy poco audio, no se fía de un comienzo flojo
+      const orden = [...abre].sort((p, q) => p - q);
+      fuerte = Math.max(abre.length < 60 ? .06 : .02, orden[Math.floor(orden.length * .95)] || 0);
+      const sonoras = ancha.filter((_, i) => abre[i] > fuerte * .25).sort((p, q) => p - q);
+      medio = sonoras[sonoras.length >> 1] || 0;
+    },
     en(seg) {
       const i = Math.round((seg + .045) * 100);
-      if (i < 0 || i >= n) return [0, 0];
+      if (seg < 0 || i >= abre.length) return [0, 0];
       return [Math.max(0, Math.min(1, media(abre, i, 2) / fuerte - .08)) * .85, Math.max(-1, Math.min(1, (media(ancha, i, 3) - medio) * .55))];
     }
   };
