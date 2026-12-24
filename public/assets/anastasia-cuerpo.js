@@ -30,10 +30,10 @@ export async function crearCuerpo(viva) {
     },
     /** Uno al azar de los que tenga, o vacío. */
     alguno: (...ids) => { const hay = ids.filter(g => suyos.includes(g)); return hay[Math.floor(Math.random() * hay.length)] || ''; },
-    /** Los vídeos de un gesto; si son varios, cada vez en otro orden. */
+    /** Los vídeos de un gesto; si tiene varias series, cada vez en otro orden. */
     pasos(g) {
       if (!suyos.includes(g)) return [];
-      const ns = Object.keys(GESTOS[g].clips).map(n => [Math.random(), n]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
+      const ns = (GESTOS[g].series || [Object.keys(GESTOS[g].clips)]).map(n => [Math.random(), n]).sort((p, q) => p[0] - q[0]).flatMap(x => x[1]);
       return GESTOS[g].de === 'pie' ? ['levanta', ...ns, 'sienta'] : ns;
     },
     conMusica: g => !!(GESTOS[g] || {}).musica,

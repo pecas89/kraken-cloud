@@ -45,20 +45,58 @@
   "que": "levantarse, bailar con música y volver a sentarse",
   "de": "pie",
   "clips": {
-   "baile1": [
-    "She does lively salsa steps from side to side, her hips swaying, her shoulders rolling and her arms moving gracefully at chest height. Her hair bounces. She smiles at the camera.",
-    21
+   "salsa1": [
+    "She never stops moving: she dances salsa for the whole video with quick steps from side to side, her hips swinging with every beat, her shoulders rolling, her arms flowing in the air and her hair bouncing. She smiles at the camera.",
+    21,
+    {
+     "hasta": "libre"
+    }
    ],
+   "salsa2": [
+    "She never stops moving: she keeps dancing salsa, spins around once on the spot with her hair flying, sways her hips from side to side and at the very end lowers her arms, laughing.",
+    22,
+    {
+     "desde": "salsa1"
+    }
+   ],
+   "pop1": [
+    "She never stops moving: she dances pop for the whole video, bouncing on the beat, swinging her hips, waving both arms above her head from side to side and shaking her long hair, laughing with joy.",
+    23,
+    {
+     "hasta": "libre",
+     "movido": true
+    }
+   ],
+   "pop2": [
+    "She never stops moving: she keeps dancing on the beat, steps forward and back, shakes her shoulders, points at the camera inviting the viewer to dance and at the very end lowers her arms, laughing.",
+    24,
+    {
+     "desde": "pop1",
+     "movido": true
+    }
+   ]
+  },
+  "musica": true,
+  "series": [
+   [
+    "salsa1",
+    "salsa2"
+   ],
+   [
+    "pop1",
+    "pop2"
+   ]
+  ]
+ },
+ "celebra": {
+  "que": "levantarse y celebrarlo con los puños en alto",
+  "de": "pie",
+  "clips": {
    "baile2": [
     "She raises both arms, turns around once on the spot with her hair flying, and keeps swaying to the rhythm, laughing at the camera.",
     22
-   ],
-   "baile3": [
-    "She snaps her fingers, steps forward and back, shakes her shoulders playfully, points at the camera inviting the viewer to dance and laughs.",
-    23
    ]
-  },
-  "musica": true
+  }
  },
  "abrazo": {
   "que": "abrir los brazos y darle un abrazo",

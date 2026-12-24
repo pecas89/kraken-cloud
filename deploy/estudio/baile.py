@@ -14,10 +14,11 @@ FOTOS = os.path.join(AQUI, '..', '..', 'public', 'assets')
 COMFY = os.environ.get('COMFY', '/content/ComfyUI')
 VERSION_COMFY = '934c2c68a64adcc0e4b7dce23a1fb3f203704556'
 WAN = 'https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/'
+LIGERO = 'https://huggingface.co/lightx2v/Wan2.2-Distill-Loras/resolve/57adea585d1d21085e2dfc91ce3c7b646cdd9345/'      # dibuja en 4 pasos en vez de 40
 RIFE = 'https://huggingface.co/Comfy-Org/frame_interpolation/resolve/aa7009be4d1471ea0bac91d6fe4d7e4b637cbbfc/'
 PESOS = {
     'diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors': WAN, 'diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors': WAN,
-    'loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors': WAN, 'loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors': WAN,
+    'loras/wan2.2_i2v_A14b_high_noise_lora_rank64_lightx2v_4step_1022.safetensors': LIGERO, 'loras/wan2.2_i2v_A14b_low_noise_lora_rank64_lightx2v_4step_1022.safetensors': LIGERO,
     'text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors': WAN, 'vae/wan_2.1_vae.safetensors': WAN, 'frame_interpolation/rife_v4.26.safetensors': RIFE
 }
 PUERTO = 8188
@@ -26,38 +27,48 @@ ELLA = 'the blonde woman with bright blue eyes and long wavy hair, wearing a bla
 FIN = ' Fixed webcam, no camera movement, no cuts. Photorealistic, natural daylight, realistic skin and hair, smooth natural motion.'
 SITIO = {'pie': f'Webcam video in a bright office. {ELLA} stands on the carpet behind her desk, facing the camera. ', 'mesa': f'Webcam video call. {ELLA} sits at her desk in front of the camera with a keyboard. '}
 EVITAR = 'camera movement, zoom, cut, text, subtitles, watermark, extra fingers, extra limbs, deformed hands, distorted face, morphing, undressing, other people, static image, blurry'
-# nombre: (foto con la que empieza, foto con la que acaba, texto, semilla)
+# nombre: (foto con la que empieza, foto con la que acaba o None, texto, semilla, movido). Si empieza por @, sigue donde acabó ese otro clip.
+# Con la misma foto al principio y al final, el gesto sale corto y se queda quieta: por eso los bailes van en cadena y solo el último vuelve a la foto.
 CLIPS = {
-    'levanta': ('pc', 'pie', f'Webcam video in a bright office. {ELLA} sits at her desk, smiles playfully, pushes her chair back, stands up and walks backwards a few steps until she stands in the middle of the office facing the camera.', 11),
-    'sienta': ('pie', 'pc', f'Webcam video in a bright office. {ELLA} stands in the middle of the office laughing, walks towards the desk, pulls the chair, sits down in front of the camera and rests her hands next to the keyboard, smiling.', 12)
+    'levanta': ('pc', 'pie', f'Webcam video in a bright office. {ELLA} sits at her desk, smiles playfully, pushes her chair back, stands up and walks backwards a few steps until she stands in the middle of the office facing the camera.', 11, False),
+    'sienta': ('pie', 'pc', f'Webcam video in a bright office. {ELLA} stands in the middle of the office laughing, walks towards the desk, pulls the chair, sits down in front of the camera and rests her hands next to the keyboard, smiling.', 12, False)
 }
-for _g in json.load(open(os.path.join(FOTOS, 'anastasia-gestos.json'))).values():
+for _g in sorted(json.load(open(os.path.join(FOTOS, 'anastasia-gestos.json'))).values(), key=lambda g: not g.get('musica')):      # el baile, primero
     _f = 'pie' if _g['de'] == 'pie' else 'pc'
-    for _n, (_t, _s) in _g['clips'].items(): CLIPS[_n] = (_f, _f, SITIO[_g['de']] + ('She dances to upbeat latin music. ' if _g.get('musica') else '') + _t, _s)
+    for _n, (_t, _s, *_o) in _g['clips'].items():
+        _o = _o[0] if _o else {}
+        CLIPS[_n] = ('@' + _o['desde'] if 'desde' in _o else _f, None if _o.get('hasta') == 'libre' else _f, SITIO[_g['de']] + ('She dances to upbeat latin music. ' if _g.get('musica') else '') + _t, _s, _o.get('movido', False))
 
 
 def grafo(nombre, ancho, alto, marcos=81):
-    """Los pasos de ComfyUI para un clip. Primero manda el modelo de mucho ruido (el movimiento) y luego el de poco (el detalle)."""
-    ini, fin, texto, semilla = CLIPS[nombre]; texto += FIN
+    """Los pasos de ComfyUI para un clip."""
+    ini, fin, texto, semilla, movido = CLIPS[nombre]; texto += FIN
     n = lambda clase, **e: dict(class_type=clase, inputs=e)
     g = {
         'clip': n('CLIPLoader', clip_name='umt5_xxl_fp8_e4m3fn_scaled.safetensors', type='wan', device='default'), 'vae': n('VAELoader', vae_name='wan_2.1_vae.safetensors'),
         'si': n('CLIPTextEncode', clip=['clip', 0], text=texto), 'no': n('CLIPTextEncode', clip=['clip', 0], text=EVITAR),
-        'ini': n('LoadImage', image=f'{ini}.png'), 'fin': n('LoadImage', image=f'{fin}.png'),
-        'plan': n('WanFirstLastFrameToVideo', positive=['si', 0], negative=['no', 0], vae=['vae', 0], width=ancho, height=alto, length=marcos, batch_size=1, start_image=['ini', 0], end_image=['fin', 0])
+        'ini': n('LoadImage', image=ini.strip('@') + '.png'),
+        'plan': n('WanFirstLastFrameToVideo', positive=['si', 0], negative=['no', 0], vae=['vae', 0], width=ancho, height=alto, length=marcos, batch_size=1, start_image=['ini', 0])
     }
+    if fin: g['fin'] = n('LoadImage', image=f'{fin}.png'); g['plan']['inputs']['end_image'] = ['fin', 0]
     for t, f in (('alto', 'high'), ('bajo', 'low')):
         g['m' + t] = n('UNETLoader', unet_name=f'wan2.2_i2v_{f}_noise_14B_fp8_scaled.safetensors', weight_dtype='default')
-        g['l' + t] = n('LoraLoaderModelOnly', model=['m' + t, 0], lora_name=f'wan2.2_i2v_lightx2v_4steps_lora_v1_{f}_noise.safetensors', strength_model=1.0)
+        g['l' + t] = n('LoraLoaderModelOnly', model=['m' + t, 0], lora_name=f'wan2.2_i2v_A14b_{f}_noise_lora_rank64_lightx2v_4step_1022.safetensors', strength_model=1.0)
         g['s' + t] = n('ModelSamplingSD3', model=['l' + t, 0], shift=5.0)
-    comun = dict(noise_seed=semilla, steps=4, cfg=1.0, sampler_name='euler', scheduler='simple', positive=['plan', 0], negative=['plan', 1])
-    g['p1'] = n('KSamplerAdvanced', model=['salto', 0], add_noise='enable', latent_image=['plan', 2], start_at_step=0, end_at_step=2, return_with_leftover_noise='enable', **comun)
-    g['p2'] = n('KSamplerAdvanced', model=['sbajo', 0], add_noise='disable', latent_image=['p1', 0], start_at_step=2, end_at_step=10000, return_with_leftover_noise='disable', **comun)
-    g['foto'] = n('VAEDecode', samples=['p2', 0], vae=['vae', 0])
+    # Primero manda el modelo de mucho ruido (el movimiento) y luego el de poco (el detalle). «movido»: los dos primeros pasos sin la versión ligera, que quita movimiento
+    pasos, corte, libres = (6, 3, 2) if movido else (4, 2, 0)
+    comun = dict(noise_seed=semilla, steps=pasos, sampler_name='euler', scheduler='simple', positive=['plan', 0], negative=['plan', 1]); previo = ['plan', 2]
+    def paso(clave, modelo, desde, hasta, cfg=1.0):
+        nonlocal previo
+        g[clave] = n('KSamplerAdvanced', model=[modelo, 0], add_noise='disable' if desde else 'enable', latent_image=previo, start_at_step=desde, end_at_step=hasta, return_with_leftover_noise='enable' if hasta < pasos else 'disable', cfg=cfg, **comun); previo = [clave, 0]
+    if libres: g['puro'] = n('ModelSamplingSD3', model=['malto', 0], shift=5.0); paso('p0', 'puro', 0, libres, 3.5)
+    paso('p1', 'salto', libres, corte); paso('p2', 'sbajo', corte, pasos)
+    g['foto'] = n('VAEDecode', samples=previo, vae=['vae', 0])
     g['rife'] = n('FrameInterpolationModelLoader', model_name='rife_v4.26.safetensors')
     g['suave'] = n('FrameInterpolate', interp_model=['rife', 0], images=['foto', 0], multiplier=2)      # de 16 a 32 fotogramas por segundo
     g['video'] = n('CreateVideo', images=['suave', 0], fps=32.0)
     g['guarda'] = n('SaveVideo', video=['video', 0], filename_prefix='anastasia/' + nombre, format='mp4', codec='h264')
+    g['ultima'] = n('ImageFromBatch', image=['foto', 0], batch_index=marcos - 1, length=1); g['sigue'] = n('SaveImage', images=['ultima', 0], filename_prefix='anastasia/' + nombre)
     return g
 
 def correr(*orden, **k): subprocess.run(orden, check=True, **k)
@@ -77,7 +88,7 @@ def preparar(prueba):
         destino = f'{COMFY}/models/{ruta}'; os.makedirs(os.path.dirname(destino), exist_ok=True)
         if os.path.exists(destino): continue
         if prueba: open(destino, 'w').close(); continue
-        correr('curl', '-sfL', '--retry', '5', '--retry-all-errors', '-C', '-', '-o', destino + '.medias', origen + ruta); os.replace(destino + '.medias', destino); print('   ', ruta.split('/')[1], flush=True)
+        correr('curl', '-sfL', '--retry', '5', '--retry-all-errors', '-C', '-', '-o', destino + '.medias', origen + (ruta if origen != LIGERO else ruta.split('/')[1])); os.replace(destino + '.medias', destino); print('   ', ruta.split('/')[1], flush=True)
 
 def main():
     prueba, (salida, *copia) = '--prueba' in sys.argv, [a for a in sys.argv[1:] if a != '--prueba']; os.makedirs(salida, exist_ok=True)
@@ -97,7 +108,7 @@ def main():
     preparar(prueba)
     from PIL import Image
     for f in ('pc', 'pie'): os.makedirs(COMFY + '/input', exist_ok=True); Image.open(f'{FOTOS}/anastasia-{f}.jpg').convert('RGB').resize((alto[1], alto[0]), Image.LANCZOS).save(f'{COMFY}/input/{f}.png')
-    print('3/3 Grabando…', flush=True)
+    print('3/3 Grabando…', flush=True); subprocess.run(['pkill', '-f', f'main.py --listen 127.0.0.1 --port {PUERTO}']); time.sleep(1)      # por si quedó uno de la vez anterior
     registro = open('/tmp/comfy.log', 'w'); servidor = subprocess.Popen([sys.executable, 'main.py', '--listen', '127.0.0.1', '--port', str(PUERTO), *(['--cpu'] if prueba else [])], cwd=COMFY, stdout=registro, stderr=subprocess.STDOUT)
     try:
         for _ in range(180):
@@ -107,6 +118,12 @@ def main():
         for i, nombre in enumerate(CLIPS, 1):
             destino = f'{salida}/{nombre}.mp4'
             if os.path.exists(destino): print(f'   {i}/{len(CLIPS)} {nombre}: ya estaba', flush=True); continue
+            sigue = CLIPS[nombre][0].startswith('@') and CLIPS[nombre][0][1:]
+            if sigue:
+                f = f'{salida}/{sigue}.png'
+                if prueba: f = f'{COMFY}/input/pie.png'
+                elif not os.path.exists(f): print(f'   {i}/{len(CLIPS)} {nombre}: falta {sigue}', flush=True); continue
+                shutil.copy(f, f'{COMFY}/input/{sigue}.png')
             t = time.time(); ident = pedir('/prompt', {'prompt': grafo(nombre, alto[1], alto[0])})['prompt_id']
             if prueba: pedir('/queue', {'delete': [ident]}); print('   ', nombre, 'aceptado'); continue
             while True:
@@ -114,7 +131,10 @@ def main():
                 if h and h['status'].get('completed'): break
                 if h and h['status'].get('status_str') == 'error': break
                 if servidor.poll() is not None: sys.exit('El programa de vídeo se ha parado:\n' + open('/tmp/comfy.log').read()[-2000:])
-            f = [x for o in h.get('outputs', {}).values() for l in o.values() if isinstance(l, list) for x in l if isinstance(x, dict) and str(x.get('filename', '')).endswith('.mp4')]
+            hechos = [x for o in h.get('outputs', {}).values() for l in o.values() if isinstance(l, list) for x in l if isinstance(x, dict) and x.get('type') == 'output']
+            f, foto = ([x for x in hechos if x['filename'].endswith(e)] for e in ('.mp4', '.png'))
+            if foto and any(c[0] == '@' + nombre for c in CLIPS.values()):
+                for c in [salida, *copia]: shutil.copy(f"{COMFY}/output/{foto[0]['subfolder']}/{foto[0]['filename']}", f'{c}/{nombre}.png')
             if not f: print(f'   {i}/{len(CLIPS)} {nombre}: ha fallado', json.dumps(h['status'].get('messages', []))[-900:], flush=True); continue
             shutil.copy(f"{COMFY}/output/{f[0]['subfolder']}/{f[0]['filename']}", destino + '.medias'); os.replace(destino + '.medias', destino)
             for c in copia: shutil.copy(destino, c)
