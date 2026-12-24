@@ -23,21 +23,25 @@ PESOS = {
 }
 PUERTO = 8188
 
-ELLA = 'the blonde woman with bright blue eyes and long wavy hair, wearing a black turtleneck, a taupe wool blazer and black trousers'
+ROPA = {'': 'a black turtleneck, a taupe wool blazer and black trousers', '-rojo': 'an elegant deep red long-sleeved knit dress', '-noche': 'an elegant black long-sleeved evening dress and pearl earrings', '-jersey': 'an oversized cream cable-knit sweater and blue jeans'}
+CON_TODO = ['levanta', 'sienta', 'saluda', 'vuelta', 'salsa1', 'salsa2']      # lo que se graba también con la ropa que no es el abrigo
 FIN = ' Fixed webcam, no camera movement, no cuts. Photorealistic, natural daylight, realistic skin and hair, smooth natural motion.'
-SITIO = {'pie': f'Webcam video in a bright office. {ELLA} stands on the carpet behind her desk, facing the camera. ', 'mesa': f'Webcam video call. {ELLA} sits at her desk in front of the camera with a keyboard. '}
 EVITAR = 'camera movement, zoom, cut, text, subtitles, watermark, extra fingers, extra limbs, deformed hands, distorted face, morphing, undressing, other people, static image, blurry'
 # nombre: (foto con la que empieza, foto con la que acaba o None, texto, semilla, movido). Si empieza por @, sigue donde acabó ese otro clip.
 # Con la misma foto al principio y al final, el gesto sale corto y se queda quieta: por eso los bailes van en cadena y solo el último vuelve a la foto.
-CLIPS = {
-    'levanta': ('pc', 'pie', f'Webcam video in a bright office. {ELLA} sits at her desk, smiles playfully, pushes her chair back, stands up and walks backwards a few steps until she stands in the middle of the office facing the camera.', 11, False),
-    'sienta': ('pie', 'pc', f'Webcam video in a bright office. {ELLA} stands in the middle of the office laughing, walks towards the desk, pulls the chair, sits down in front of the camera and rests her hands next to the keyboard, smiling.', 12, False)
-}
-for _g in sorted(json.load(open(os.path.join(FOTOS, 'anastasia-gestos.json'))).values(), key=lambda g: not g.get('musica')):      # el baile, primero
-    _f = 'pie' if _g['de'] == 'pie' else 'pc'
-    for _n, (_t, _s, *_o) in _g['clips'].items():
-        _o = _o[0] if _o else {}
-        CLIPS[_n] = ('@' + _o['desde'] if 'desde' in _o else _f, None if _o.get('hasta') == 'libre' else _f, SITIO[_g['de']] + ('She dances to upbeat latin music. ' if _g.get('musica') else '') + _t, _s, _o.get('movido', False))
+CLIPS = {}
+def _clips(r):
+    ella = 'the blonde woman with bright blue eyes and long wavy hair, wearing ' + ROPA[r]; pc, pie = 'pc' + r, 'pie' + r; oficina = f'Webcam video in a bright office. {ella} '
+    yield 'levanta', (pc, pie, oficina + 'sits at her desk, smiles playfully, pushes her chair back, stands up and walks backwards a few steps until she stands in the middle of the office facing the camera.', 11, False)
+    yield 'sienta', (pie, pc, oficina + 'stands in the middle of the office laughing, walks towards the desk, pulls the chair, sits down in front of the camera and rests her hands next to the keyboard, smiling.', 12, False)
+    for g in sorted(json.load(open(os.path.join(FOTOS, 'anastasia-gestos.json'))).values(), key=lambda g: not g.get('musica')):      # el baile, primero
+        de_pie = g['de'] == 'pie'; foto = pie if de_pie else pc
+        sitio = oficina + 'stands on the carpet behind her desk, facing the camera. ' if de_pie else f'Webcam video call. {ella} sits at her desk in front of the camera with a keyboard. '
+        for n, (texto, semilla, *o) in g['clips'].items():
+            o = o[0] if o else {}
+            yield n, ('@' + o['desde'] + r if 'desde' in o else foto, None if o.get('hasta') == 'libre' else foto, sitio + ('She dances to upbeat latin music. ' if g.get('musica') else '') + texto, semilla, o.get('movido', False))
+for _r in ROPA:      # primero todo con el abrigo; después, lo principal con cada conjunto
+    CLIPS.update({n + _r: c for n, c in _clips(_r) if not _r or n in CON_TODO})
 
 
 def grafo(nombre, ancho, alto, marcos=81):
@@ -107,7 +111,7 @@ def main():
         if int(mb) < 20000: alto = 832, 480; print('Es pequeña: saldrá con menos nitidez. Con A100 o L4 queda mejor.')
     preparar(prueba)
     from PIL import Image
-    for f in ('pc', 'pie'): os.makedirs(COMFY + '/input', exist_ok=True); Image.open(f'{FOTOS}/anastasia-{f}.jpg').convert('RGB').resize((alto[1], alto[0]), Image.LANCZOS).save(f'{COMFY}/input/{f}.png')
+    for f in [a + r for r in ROPA for a in ('pc', 'pie')]: os.makedirs(COMFY + '/input', exist_ok=True); Image.open(f'{FOTOS}/anastasia-{f}.jpg').convert('RGB').resize((alto[1], alto[0]), Image.LANCZOS).save(f'{COMFY}/input/{f}.png')
     print('3/3 Grabando…', flush=True); subprocess.run(['pkill', '-f', f'main.py --listen 127.0.0.1 --port {PUERTO}']); time.sleep(1)      # por si quedó uno de la vez anterior
     registro = open('/tmp/comfy.log', 'w'); servidor = subprocess.Popen([sys.executable, 'main.py', '--listen', '127.0.0.1', '--port', str(PUERTO), *(['--cpu'] if prueba else [])], cwd=COMFY, stdout=registro, stderr=subprocess.STDOUT)
     try:
