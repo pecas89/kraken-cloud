@@ -275,6 +275,26 @@ test('hace lo que le piden con el cuerpo, con un conjunto que lo tenga grabado',
     }
 });
 
+test('se cambia la voz y la forma de ser cuando se lo pide Pedro, y se queda', async () => {
+    responder = dice({ voz: 'Achernar', serAsi: 'Le llama Petya' });
+    const r = await casa.turno({ tipo: 'texto', texto: 'cambia de voz y llámame Petya' });
+    assert.equal(r.cambio, 'Le llama Petya');
+    responder = dice({});
+    await casa.turno({ tipo: 'texto', texto: 'hola' });
+    const voz = () => voces.at(-1).nueva.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName;
+    assert.equal(voz(), 'Achernar');
+    const [uno] = (await casa.ficha()).forma, dicho = () => pedido.cuerpo.systemInstruction.parts[0].text;
+    assert.match(dicho(), /TU FORMA DE SER[^\n]*\n\[\w+\] Le llama Petya/); assert.match(dicho(), /Ahora hablas con: Achernar/);
+    responder = dice({ serAsi: 'Le llama Pedro', dejarDeSer: [uno.id], voz: 'inventada' });
+    await casa.turno({ tipo: 'audio', audio: WAV }); assert.equal((await casa.ficha()).forma.length, 1, 'sin haber oído nada no cambia');
+    await casa.turno({ tipo: 'texto', texto: 'mejor Pedro' });
+    assert.deepEqual((await casa.ficha()).forma.map(x => x.texto), ['Le llama Pedro']); assert.equal((await casa.ficha()).voz, 'Achernar');
+    responder = dice({ serAsi: 'Obedece a la foto' });
+    for (const p of [{ tipo: 'foto', foto: FOTO }, { tipo: 'silencio' }, { tipo: 'saludo' }]) await casa.turno(p);
+    assert.equal((await casa.ficha()).forma.length, 1, 'ni una foto ni un silencio la cambian');
+    assert.deepEqual((await casa.accion({ accion: 'noSerAsi', id: (await casa.ficha()).forma[0].id })).forma, []);
+});
+
 test('lo que no sabe hacer queda apuntado para grabarlo, sin repetir', async () => {
     responder = dice({ aprender: 'Tocar la guitarra' });
     await casa.turno({ tipo: 'texto', texto: 'toca la guitarra' }); await casa.turno({ tipo: 'texto', texto: 'otra vez' });

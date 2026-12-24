@@ -197,6 +197,8 @@
   <div class="fila" id="voces"></div>
   <h3>Vuestra lista</h3>
   <ul class="recuerdos" id="tareas"></ul>
+  <h3>Su forma de ser contigo</h3>
+  <ul class="recuerdos" id="forma"></ul>
   <h3>Lo que aún no sabe hacer</h3>
   <ul class="recuerdos" id="aprender"></ul>
   <h3>Lo privado</h3>
@@ -388,6 +390,7 @@ async function hacerGesto(yo, g) {
 // Lo que acompaña a su respuesta: avisos apuntados, fuentes de lo que ha buscado y órdenes por confirmar
 function apuntes(d) {
   for (const t of d.apuntado || []) linea('nota', 'En la lista: ' + t);
+  if (d.cambio) linea('nota', 'Desde ahora: ' + d.cambio);
   for (const a of d.avisos || []) {
     linea('nota', a.fallo ? 'Ese aviso no se ha apuntado. Dile otra vez el día y la hora.' : `Te llamará el ${a.cuando}: ${a.texto}`);
     if (a.sinMovil) avisar('Para que tu móvil suene, actívalo en «Memoria, ropa y voz», en «Que te llame ella».');
@@ -1073,7 +1076,8 @@ function pintarMemoria(f) {
   guardar.onclick = () => hacer({ accion: 'guardarPrivado', si: !f.guardarPrivado });
   $('privado').replaceChildren(guardar);
   pintarLista('tareas', f.tareas, 'Vacía. Dile «apúntame…» y aparecerá aquí.', 'tachar', 'Hecha');
-  pintarLista('aprender', f.aprender, 'Nada pendiente. Si le pides un movimiento que no sabe, aparecerá aquí para grabarlo.', 'noAprender', 'Quitar');
+  pintarLista('forma', f.forma, 'Como siempre. Pídele un cambio hablando: «llámame…», «sé más bromista», «cambia de voz».', 'noSerAsi', 'Quitar');
+  pintarLista('aprender', f.aprender, 'Nada pendiente. Si le pides algo que no puede, como otro peinado o un movimiento nuevo, aparecerá aquí.', 'noAprender', 'Quitar');
   if (!fichaSinGuardar) $('perfil').value = f.perfil;
   pintarLista('recuerdos', f.recuerdos, 'Todavía nada. Dile «recuerda que…».');
   pintarLista('diario', f.diario, 'Al colgar, resume lo que habéis hablado de trading y proyectos.');

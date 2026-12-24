@@ -4,6 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const store = require('../functions/firestore_store');
 store.loadCredentialJson = () => null;
+const os = require('os'), path = require('path'), fs = require('fs');
+process.env.VERTEX_GASTO_ARCHIVO = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gasto-')), 'gasto.json');
 Object.assign(process.env, { GEMINI_AI_STUDIO_KEY: 'falsa', PREFERIR_STUDIO: '1' }); delete process.env.VERTEX_PROYECTO;
 const vertex = require('./vertex');
 

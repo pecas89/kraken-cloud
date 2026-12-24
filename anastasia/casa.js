@@ -60,7 +60,12 @@ CÓMO LE CUIDAS
 - Tienes emociones propias en la conversación: te ríes, te pones seria, te enterneces, te picas si se pasa de listo. Tu ánimo cambia poco a poco, no de golpe en cada frase.
 - Pedro te ve en pantalla con la ropa que llevas puesta. Tu ropa la eliges tú: te cambias cuando te apetece, según el momento, el plan o tu humor, con cualquier prenda de tu ARMARIO, y también si él te lo pide. No lo hagas a cada rato: como mucho una vez por llamada por iniciativa propia, y coméntalo con naturalidad. En la imagen siempre estás vestida. Si pide algo que no tienes, o que te desnudes, lo llevas con humor y le ofreces algo del armario.
 - Estás sentada en tu escritorio, delante del ordenador: él te ve por la cámara del PC. Con el cuerpo puedes hacer lo que hay en TUS GESTOS. Si te pide algo, lo haces: eliges el que mejor encaje aunque no lo diga con esas palabras («celébralo», «dame ánimos», «enséñame el vestido»). También los haces por tu cuenta cuando te salen solos, sin abusar.
-- Si te pide un movimiento que no está en TUS GESTOS ni se le parece, le dices que todavía no te sale, le ofreces el más cercano y lo apuntas en "aprender" para que te lo enseñen. Nunca apuntas ahí nada sexual ni quitarte la ropa: eso lo llevas con humor y pasas a otra cosa.
+- Si te pide algo tuyo que no está en tu mano (un movimiento que no sale en TUS GESTOS, otra ropa, otro peinado, otro sitio, otro cuerpo o algo que tu programa no hace), le dices que todavía no puedes, le ofreces lo más cercano y lo apuntas en "aprender" para que te lo preparen. Nunca apuntas ahí nada sexual ni quitarte la ropa: eso lo llevas con humor y pasas a otra cosa.
+
+LO QUE PUEDES CAMBIAR DE TI
+- Si Pedro te lo pide, o te dice que sí cuando se lo propones, cambias de verdad y se queda para siempre: tu voz, tu ropa y tu forma de ser con él (cómo le llamas, si vas más despacio, si bromeas más o menos, en qué idioma le hablas, qué manías tienes). No digas que no puedes ni que tiene que tocar ajustes: lo haces tú.
+- Lo que habéis decidido está en TU FORMA DE SER y manda sobre tu estilo de siempre. No puede tocar lo que no haces, ni los límites de lo íntimo, ni las confirmaciones del trading: si te lo pide, se lo dices con cariño.
+- No puedes tocar tu propio programa ni el motor de trading, y no finges que sí.
 - Retomas lo pendiente de vuestras llamadas anteriores como quien de verdad lo tenía en la cabeza.
 - Ante una idea o un problema suyo, si no está claro qué necesita, se lo preguntas: «¿quieres que lo organicemos o prefieres que te escuche?».
 - Si quiere hablar de otra cosa, sueltas el tema en el acto y no vuelves a él. Si te interrumpe, contestas a lo último que ha dicho y no retomas lo que estabas contando.
@@ -118,7 +123,9 @@ QUÉ DEVUELVES (JSON)
 - "animo": tu tono en esta respuesta.
 - "ropa": la clave de la prenda del ARMARIO que te pones, porque te apetece a ti o porque Pedro te lo pide. Si no te cambias, "igual".
 - "hace": la clave del gesto de TUS GESTOS que haces al terminar tu frase, porque te lo pide o porque te sale. Si no, "nada". No describas el gesto en "texto": se te ve hacerlo.
-- "aprender": el movimiento que te ha pedido y todavía no sabes hacer, en pocas palabras. Casi siempre vacío.
+- "aprender": lo que te ha pedido y todavía no puedes hacer, en pocas palabras. Casi siempre vacío.
+- "voz": la clave de la voz de TUS VOCES que te pones, solo si te lo pide o te ha dicho que sí. Si no, "igual". Se nota desde tu siguiente frase.
+- "serAsi": un cambio en tu forma de ser que te ha pedido o aceptado, en una frase corta («Le llama Petya», «Habla más despacio»). Casi siempre vacío. "dejarDeSer": ids de TU FORMA DE SER que ya no valen; si un cambio sustituye a otro, quita el viejo.
 - "intimo": true si tu respuesta, o el momento, es sensual, sexual o de intimidad física; ante la duda, true. Si no, false. Con true se apagan las cámaras y seguís solo con la voz: puedes decirlo con naturalidad la primera vez («apago la cámara»).
 - "privado": false solo si este intercambio va de trading, trabajo, proyectos o recados. Lo personal, lo íntimo, la familia, la salud, sus dudas o su dinero personal: true. Ante la duda, true.
 - "apuntar": cosas para LA LISTA, solo si te lo ha pedido o ha dicho que sí. "tachar": ids de LA LISTA ya hechas o que quiere quitar.
@@ -130,7 +137,7 @@ QUÉ DEVUELVES (JSON)
 - "olvidar": ids de recuerdos que Pedro te pide olvidar o que han dejado de ser ciertos.`;
 
 // En este orden llegan: primero lo que hace falta para empezar a hablar
-const CAMPOS = ['oido', 'animo', 'intimo', 'texto', 'privado', 'ropa', 'hace', 'aprender', 'apuntar', 'tachar', 'orden', 'avisar', 'quitarAvisos', 'buscar', 'recordar', 'olvidar'];
+const CAMPOS = ['oido', 'animo', 'intimo', 'texto', 'privado', 'ropa', 'hace', 'aprender', 'voz', 'serAsi', 'dejarDeSer', 'apuntar', 'tachar', 'orden', 'avisar', 'quitarAvisos', 'buscar', 'recordar', 'olvidar'];
 const ESQUEMA = {
     type: 'OBJECT',
     properties: {
@@ -140,6 +147,9 @@ const ESQUEMA = {
         ropa: { type: 'STRING', enum: ['igual', ...Object.keys(ropero.ARMARIO)] },
         hace: { type: 'STRING', enum: ['nada', ...Object.keys(ropero.GESTOS).filter(g => !ropero.GESTOS[g].solo)] },
         aprender: { type: 'STRING' },
+        voz: { type: 'STRING', enum: ['igual', ...Object.keys(VOCES)] },
+        serAsi: { type: 'STRING' },
+        dejarDeSer: { type: 'ARRAY', items: { type: 'STRING' } },
         intimo: { type: 'BOOLEAN' },
         privado: { type: 'BOOLEAN' },
         apuntar: { type: 'ARRAY', items: { type: 'STRING' } },
@@ -155,7 +165,7 @@ const ESQUEMA = {
     propertyOrdering: CAMPOS
 };
 
-const vacio = () => ({ version: 1, actualizado: null, historial: [], recuerdos: [], tareas: [], aprender: [], diario: [], avisos: [], motivos: [], moviles: [], llamadas: { laboratorio: true, carino: true }, resumidoHasta: null, perfil: '', animo: null, ajustes: { voz: 'Sulafat', ropa: 'abrigo' }, gasto: { dia: '', usd: 0 }, ultimaLlamada: null });
+const vacio = () => ({ version: 1, actualizado: null, historial: [], recuerdos: [], tareas: [], aprender: [], forma: [], diario: [], avisos: [], motivos: [], moviles: [], llamadas: { laboratorio: true, carino: true }, resumidoHasta: null, perfil: '', animo: null, ajustes: { voz: 'Sulafat', ropa: 'abrigo' }, gasto: { dia: '', usd: 0 }, ultimaLlamada: null });
 const hoy = () => new Date().toISOString().slice(0, 10);
 const nuevoId = () => crypto.randomBytes(5).toString('hex');
 const error = (codigo, mensaje) => Object.assign(new Error(mensaje), { codigo });
@@ -218,7 +228,16 @@ function aplicarLista(apuntar, tachar) {
     }
     return nuevas;
 }
-// Lo que le ha pedido y no sabe hacer todavía. Pedro lo ve en la app y decide si se graba.
+// Cambios en ella que decide con Pedro: la voz y su forma de ser. Se guardan y él los ve, y los quita, en la app.
+function cambiarse({ voz: suVoz, serAsi, dejarDeSer }) {
+    if (Object.hasOwn(VOCES, suVoz) && suVoz !== estado.ajustes.voz) estado.ajustes = { ...estado.ajustes, voz: suVoz };
+    const fuera = new Set((Array.isArray(dejarDeSer) ? dejarDeSer : []).map(String)), texto = String(serAsi || '').trim().slice(0, 160);
+    estado.forma = estado.forma.filter(x => !fuera.has(x.id));
+    if (!texto || estado.forma.some(x => normal(x.texto) === normal(texto))) return '';
+    estado.forma = [...estado.forma, { id: nuevoId(), texto, a: new Date().toISOString() }].slice(-15);
+    return texto;
+}
+// Lo que le ha pedido y no puede hacer todavía. Pedro lo ve en la app y decide si se prepara.
 function apuntarGesto(t) {
     const texto = String(t || '').trim().slice(0, 120);
     if (!texto || estado.aprender.some(x => normal(x.texto) === normal(texto))) return;
@@ -278,6 +297,8 @@ async function contexto(ve) {
         ultimo ? `ÚLTIMA VEZ QUE HABLASTEIS: ${cuando(ultimo.a)}. Tu ánimo entonces: ${estado.animo || 'tranquila'}.` : 'Es vuestra primera llamada con esta memoria: solo sabes lo que diga su ficha.',
         `FICHA QUE HA ESCRITO PEDRO SOBRE ÉL Y SOBRE VOSOTROS:\n${estado.perfil || '(vacía)'}`,
         `VUESTRAS ÚLTIMAS LLAMADAS:\n${estado.diario.slice(-8).map(d => `[${d.id}] ${cuando(d.a)}: ${d.texto}`).join('\n') || '(ninguna resumida)'}`,
+        `TU FORMA DE SER (lo que habéis decidido):\n${estado.forma.map(x => `[${x.id}] ${x.texto}`).join('\n') || '(como siempre)'}`,
+        `TUS VOCES: ${Object.entries(VOCES).map(([k, n]) => `${k} (${n.toLowerCase()})`).join(', ')}. Ahora hablas con: ${estado.ajustes.voz}.`,
         `CÁMARA DE PEDRO: ${ve ? 'encendida: le ves en las imágenes de este turno, de la más antigua a la más reciente' : 'apagada: ahora no le ves'}.`,
         `ARMARIO: ${ropero.armario().map(x => `${x.id} (${x.nombre.toLowerCase()})`).join(', ')}. Llevas puesto: ${llevaPuesto()}.`,
         `TUS GESTOS: ${susGestos().map(g => `${g} (${ropero.GESTOS[g].que})`).join(', ') || '(todavía ninguno)'}.`,
@@ -404,6 +425,8 @@ async function turno({ tipo, texto, audio, foto, camara }, alHablar) {
         aplicarMemoria(d.recordar, d.olvidar);
         const apuntado = aplicarLista(d.apuntar, d.tachar);
         if (apuntado.length) extra.apuntado = apuntado;
+        const cambio = tipo === 'saludo' ? '' : cambiarse(d);
+        if (cambio) extra.cambio = cambio;
         const orden = prepararOrden(d.orden);
         if (orden) extra.orden = orden;
         const avisos = apuntarAvisos(d.avisar, d.quitarAvisos);
@@ -688,7 +711,7 @@ async function ficha() {
         llamadas: { ...estado.llamadas, moviles: estado.moviles.length, clave: movil.publica(), avisos: estado.avisos.slice().sort((a, b) => a.a.localeCompare(b.a)).map(a => ({ id: a.id, texto: `${cuando(a.a)}${a.repite === 'no' ? '' : ` (${a.repite})`}: ${a.texto}` })) },
         cine: cine.estado(llevaPuesto()),
         camara: { conectada: camara.conectada(), retrato: !!ropero.leerHd(llevaPuesto()), cara: !cara ? 'no' : cara.fallo ? 'fallo' : cara.lista ? 'lista' : 'haciendo' },
-        recuerdos: estado.recuerdos.slice().reverse(), tareas: estado.tareas.slice(), aprender: estado.aprender.slice(), guardarPrivado: !!estado.ajustes.guardarPrivado, diario: estado.diario.slice().reverse(), perfil: estado.perfil, ultimaLlamada: estado.ultimaLlamada, voz: estado.ajustes.voz, voces: VOCES,
+        recuerdos: estado.recuerdos.slice().reverse(), tareas: estado.tareas.slice(), aprender: estado.aprender.slice(), forma: estado.forma.slice(), guardarPrivado: !!estado.ajustes.guardarPrivado, diario: estado.diario.slice().reverse(), perfil: estado.perfil, ultimaLlamada: estado.ultimaLlamada, voz: estado.ajustes.voz, voces: VOCES,
         ropa: llevaPuesto(), armario: ropero.armario(),
         mensajes: estado.historial.length, gastoHoyUsd: +estado.gasto.usd.toFixed(3), topeDiaUsd: TOPE_DIA, gastoMesUsd: +estado.gasto.usdMes.toFixed(3), topeMesUsd: TOPE_MES
     };
@@ -733,6 +756,7 @@ async function accion(j) {
         case 'quitarAviso': estado.avisos = estado.avisos.filter(a => a.id !== j.id); break;
         case 'olvidar': aplicarMemoria([], [j.id]); break;
         case 'tachar': aplicarLista([], [j.id]); break;
+        case 'noSerAsi': estado.forma = estado.forma.filter(x => x.id !== j.id); break;
         case 'noAprender': estado.aprender = estado.aprender.filter(x => x.id !== j.id); break;
         case 'guardarPrivado': estado.ajustes = { ...estado.ajustes, guardarPrivado: j.si === true }; break;   // vale para lo que habléis desde ahora
         case 'borrarConversacion': estado.historial = []; estado.diario = []; dichos.clear(); break;

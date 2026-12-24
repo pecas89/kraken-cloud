@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const store = require('../functions/firestore_store');
 
-const GASTO_FILE = path.join(__dirname, '..', 'functions', 'anastasia_vertex_gasto.json');
+const GASTO_FILE = process.env.VERTEX_GASTO_ARCHIVO || path.join(__dirname, '..', 'functions', 'anastasia_vertex_gasto.json');
 
 const REGION = process.env.VERTEX_REGION || 'global';
 const MODELOS_STUDIO = {

@@ -187,7 +187,8 @@
 </div>
 
 <script>
-const API = (new URLSearchParams(location.search).get('api')) || 'https://34-24-255-179.sslip.io';
+// ?api= solo admite este mismo equipo, para pruebas: la clave de mando nunca debe viajar a un servidor puesto en un enlace
+const API = (q => /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(q) ? q : 'https://34-24-255-179.sslip.io')(new URLSearchParams(location.search).get('api') || '');
 const ui = { est: 'Todas', turno: 'Todos', tf: 'Todos', lado: 'Ambos', q: '' };
 let st = null, connOk = false, chatOcupado = false;
 const $ = id => document.getElementById(id);
