@@ -7,8 +7,8 @@
  *   POST /anastasia/casa/hablar     { tipo: 'saludo'|'texto'|'audio'|'sigue'|'silencio', texto?, audio? (WAV en base64) }
  *   POST /anastasia/casa/orden      { id, si } confirma o descarta la orden que ella ha preparado
  *   GET  /anastasia/casa/voz?id=&n= WAV de un trozo de una respuesta
- *   GET  /anastasia/casa/ropa?id=   foto de una prenda ya hecha (con &hd=1, su retrato para el vídeo)
- *   GET  /anastasia/casa/clip?id=&n= uno de sus vídeos (y ropa?cine=1, el retrato del que salen)
+ *   GET  /anastasia/casa/ropa?id=&hd=1 su retrato para los vídeos de pago (Simli; con &cine=1, Veo)
+ *   GET  /anastasia/casa/clip?id=&n= uno de los vídeos de Veo
  *   POST /anastasia/casa/video      -> { sesion } pase para el vídeo en directo (null: usar la foto animada)
  *   POST /anastasia/casa/accion     { accion, ... }
  * Todo salvo la página y la entrada exige x-kraken-token (clave de mando o sesión de Google).
@@ -17,16 +17,17 @@
 
 const fs = require('fs');
 const path = require('path');
+const ropero = require('./ropa');
 const PUBLICO = path.join(__dirname, '..', 'public');
 const ESTATICOS = {
     '/llamada': ['llamada.html', 'text/html; charset=utf-8'],
     '/llamada.html': ['llamada.html', 'text/html; charset=utf-8'],
     '/assets/anastasia-casa.jpg': ['assets/anastasia-casa.jpg', 'image/jpeg'],
-    '/assets/anastasia-pc.jpg': ['assets/anastasia-pc.jpg', 'image/jpeg'],
     '/assets/anastasia-viva.js': ['assets/anastasia-viva.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-cine.js': ['assets/anastasia-cine.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-cara.js': ['assets/anastasia-cara.js', 'text/javascript; charset=utf-8'],
-    ...Object.fromEntries(['calla', 'habla', 'piensa', 'rie', 'beso', 'baile'].map(n => [`/assets/anastasia/${n}.webm`, [`assets/anastasia/${n}.webm`, 'video/webm']])),
+    '/assets/anastasia-gestos.json': ['assets/anastasia-gestos.json', 'application/json; charset=utf-8'],
+    '/assets/anastasia-cuerpo.js': ['assets/anastasia-cuerpo.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-video.js': ['assets/anastasia-video.js', 'text/javascript; charset=utf-8'],
     '/assets/simli-client.js': ['assets/simli-client.js', 'text/javascript; charset=utf-8'],
     '/llamada-sw.js': ['llamada-sw.js', 'text/javascript; charset=utf-8'],
@@ -34,6 +35,13 @@ const ESTATICOS = {
     '/assets/anastasia-icono-192.png': ['assets/anastasia-icono-192.png', 'image/png'],
     '/assets/anastasia-icono-512.png': ['assets/anastasia-icono-512.png', 'image/png']
 };
+// Las fotos y los vídeos de cada conjunto, según lo que haya en la carpeta al arrancar
+for (const id of Object.keys(ropero.ARMARIO)) {
+    const foto = `assets/anastasia-pc${id === 'abrigo' ? '' : '-' + id}.jpg`, carpeta = path.join(PUBLICO, 'assets/anastasia', id);
+    if (fs.existsSync(path.join(PUBLICO, foto))) ESTATICOS['/' + foto] = [foto, 'image/jpeg'];
+    if (fs.existsSync(carpeta)) for (const f of fs.readdirSync(carpeta)) if (/^\w+\.webm$/.test(f)) ESTATICOS[`/assets/anastasia/${id}/${f}`] = [`assets/anastasia/${id}/${f}`, 'video/webm'];
+}
+ESTATICOS['/assets/anastasia/musica.webm'] = ['assets/anastasia/musica.webm', 'video/webm'];
 const MAX_CUERPO = 3 * 1024 * 1024;   // ~25 s de WAV 16 kHz mono en base64, con margen
 const HORA = 60 * 60 * 1000;
 
@@ -91,7 +99,7 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
         if (op === 'POST /anastasia/casa/video') return json(200, { ok: true, sesion: await casa.video() });
         if (op === 'POST /anastasia/casa/accion') return json(200, { ok: true, ...await casa.accion(await leerJson(req)) });
         if (op === 'GET /anastasia/casa/ropa') {
-            const p = (url.searchParams.has('cine') ? casa.retratoCine : url.searchParams.has('hd') ? casa.retratoHd : casa.prenda)(url.searchParams.get('id'));
+            const p = (url.searchParams.has('cine') ? casa.retratoCine : casa.retratoHd)(url.searchParams.get('id'));
             if (!p) return json(404, { ok: false, error: 'Esa foto todavía no está lista.' });
             res.writeHead(200, { 'Content-Type': p.tipo, 'Content-Length': p.datos.length, 'Cache-Control': 'private, no-cache' });
             return res.end(p.datos);

@@ -1,0 +1,233 @@
+{
+ "escucha": {
+  "que": "escuchar con interés, colocándose el pelo",
+  "de": "mesa",
+  "clips": {
+   "escucha": [
+    "She listens with interest: she leans in a little, tucks a strand of hair behind her ear, nods, smiles with her mouth closed and goes back to her pose.",
+    32
+   ]
+  },
+  "solo": true
+ },
+ "trabaja": {
+  "que": "teclear un momento",
+  "de": "mesa",
+  "clips": {
+   "trabaja": [
+    "She glances down and types something quickly on the keyboard, looks at the screen, then looks back at the camera and smiles with her mouth closed.",
+    33
+   ]
+  },
+  "solo": true
+ },
+ "saluda": {
+  "que": "saludar con la mano",
+  "de": "mesa",
+  "clips": {
+   "saluda": [
+    "She lights up, lifts one hand from the keyboard, waves hello at the camera with a big smile and puts her hand back on the desk.",
+    31
+   ]
+  }
+ },
+ "besomano": {
+  "que": "mandar un beso con la mano",
+  "de": "mesa",
+  "clips": {
+   "besomano": [
+    "She smiles tenderly, brings one hand to her lips, blows a kiss to the camera and puts her hand back on the desk.",
+    34
+   ]
+  }
+ },
+ "baila": {
+  "que": "levantarse, bailar con música y volver a sentarse",
+  "de": "pie",
+  "clips": {
+   "baile1": [
+    "She does lively salsa steps from side to side, her hips swaying, her shoulders rolling and her arms moving gracefully at chest height. Her hair bounces. She smiles at the camera.",
+    21
+   ],
+   "baile2": [
+    "She raises both arms, turns around once on the spot with her hair flying, and keeps swaying to the rhythm, laughing at the camera.",
+    22
+   ],
+   "baile3": [
+    "She snaps her fingers, steps forward and back, shakes her shoulders playfully, points at the camera inviting the viewer to dance and laughs.",
+    23
+   ]
+  },
+  "musica": true
+ },
+ "abrazo": {
+  "que": "abrir los brazos y darle un abrazo",
+  "de": "mesa",
+  "clips": {
+   "abrazo": [
+    "She smiles warmly, opens both arms wide towards the camera, leans forward and hugs the air as if hugging the viewer with her eyes closed, then sits back and rests her hands on the desk.",
+    51
+   ]
+  }
+ },
+ "guino": {
+  "que": "guiñar un ojo",
+  "de": "mesa",
+  "clips": {
+   "guino": [
+    "She tilts her head, gives a playful wink with one eye, smiles mischievously and goes back to her pose. Her hands stay on the desk.",
+    52
+   ]
+  }
+ },
+ "corazon": {
+  "que": "hacer un corazón con las manos",
+  "de": "mesa",
+  "clips": {
+   "corazon": [
+    "She raises both hands in front of her chest, joins her fingers and thumbs into a heart shape, holds it towards the camera smiling, and puts her hands back on the desk.",
+    53
+   ]
+  }
+ },
+ "aplaude": {
+  "que": "aplaudir y celebrar",
+  "de": "mesa",
+  "clips": {
+   "aplaude": [
+    "She claps her hands happily in front of her chest, laughing and celebrating good news, raises both fists with joy and puts her hands back on the desk.",
+    54
+   ]
+  }
+ },
+ "carcajada": {
+  "que": "reírse a carcajadas",
+  "de": "mesa",
+  "clips": {
+   "carcajada": [
+    "She bursts into heartfelt laughter, throws her head back a little, covers her mouth with one hand, wipes a tear of laughter and goes back to her pose smiling.",
+    55
+   ]
+  }
+ },
+ "pulgar": {
+  "que": "levantar el pulgar, de acuerdo",
+  "de": "mesa",
+  "clips": {
+   "pulgar": [
+    "She nods with conviction, raises one thumb up to the camera with a big smile and puts her hand back on the desk.",
+    56
+   ]
+  }
+ },
+ "nono": {
+  "que": "decir que no con el dedo, en broma",
+  "de": "mesa",
+  "clips": {
+   "nono": [
+    "She raises one index finger and wags it from side to side saying no, playfully shaking her head with a teasing smile, and puts her hand back on the desk.",
+    57
+   ]
+  }
+ },
+ "sorpresa": {
+  "que": "sorprenderse, con las manos en la cara",
+  "de": "mesa",
+  "clips": {
+   "sorpresa": [
+    "She opens her eyes and mouth wide in happy surprise, brings both hands to her cheeks, laughs and puts her hands back on the desk.",
+    58
+   ]
+  }
+ },
+ "medita": {
+  "que": "pensarlo con la mano en la barbilla y tener una idea",
+  "de": "mesa",
+  "clips": {
+   "medita": [
+    "She rests her chin on one hand and looks up, thinking, taps her cheek with a finger, then raises the finger with a bright smile as if she had an idea, and puts her hand back on the desk.",
+    59
+   ]
+  }
+ },
+ "estira": {
+  "que": "estirarse y bostezar",
+  "de": "mesa",
+  "clips": {
+   "estira": [
+    "She stretches both arms up above her head, yawns gently with her eyes closed, shakes her hair, laughs and puts her hands back on the desk.",
+    60
+   ]
+  }
+ },
+ "cafe": {
+  "que": "beber de su taza",
+  "de": "mesa",
+  "clips": {
+   "cafe": [
+    "She takes a white coffee mug from the side of the desk, just outside the picture, takes a small sip with pleasure, puts the mug back out of the picture and rests her hands on the desk.",
+    61
+   ]
+  }
+ },
+ "susurra": {
+  "que": "acercarse para contar un secreto",
+  "de": "mesa",
+  "clips": {
+   "susurra": [
+    "She looks to both sides, leans in close to the camera, puts one hand beside her mouth and whispers a secret, then giggles and sits back with her hands on the desk.",
+    62
+   ]
+  }
+ },
+ "brindis": {
+  "que": "brindar con una copa",
+  "de": "mesa",
+  "clips": {
+   "brindis": [
+    "She takes a glass of sparkling wine from the side of the desk, just outside the picture, raises it to the camera in a toast, smiles, takes a sip, puts the glass back out of the picture and rests her hands on the desk.",
+    63
+   ]
+  }
+ },
+ "sentadabaila": {
+  "que": "bailar un poco sin levantarse",
+  "de": "mesa",
+  "clips": {
+   "sentadabaila": [
+    "She dances in her chair to a happy song: she moves her shoulders and head to the rhythm, raises both hands and sways them, smiling at the camera, and puts her hands back on the desk.",
+    64
+   ]
+  }
+ },
+ "vuelta": {
+  "que": "levantarse y dar una vuelta para enseñar su ropa",
+  "de": "pie",
+  "clips": {
+   "vuelta": [
+    "She turns around slowly once on the spot like a fashion model showing her outfit, one hand on her hip, and faces the camera again with a proud smile and her arms relaxed at her sides.",
+    71
+   ]
+  }
+ },
+ "salta": {
+  "que": "levantarse y saltar de alegría",
+  "de": "pie",
+  "clips": {
+   "salta": [
+    "She jumps up and down with joy, raising both fists and cheering like someone who has just won, laughing, and ends standing still with her arms relaxed at her sides.",
+    72
+   ]
+  }
+ },
+ "reverencia": {
+  "que": "levantarse y hacer una reverencia",
+  "de": "pie",
+  "clips": {
+   "reverencia": [
+    "She spreads her arms elegantly and takes a theatrical bow like an actress after a show, straightens up laughing and relaxes her arms at her sides.",
+    73
+   ]
+  }
+ }
+}

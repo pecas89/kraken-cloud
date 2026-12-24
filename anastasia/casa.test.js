@@ -33,6 +33,9 @@ vertex.generar = async o => { pedido = { clave: o.clave, cuerpo: o.cuerpo(o.mode
 const dice = d => () => ({ ok: true, usd: 0.001, partes: [{ text: JSON.stringify({ oido: '', texto: 'Hola, cariño.', animo: 'alegre', privado: false, recordar: [], olvidar: [], ...d }) }] });
 const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(60)]).toString('base64');
 
+const ropero = require('./ropa');
+ropero.existe = id => ['abrigo', 'rojo', 'jersey'].includes(id);
+ropero.sabe = (id, g) => (g === 'baila' && ['abrigo', 'rojo'].includes(id)) || (g === 'saluda' && id === 'abrigo');
 const casa = require('./casa');
 test.beforeEach(() => { nube = null; falloNube = false; fs.rmSync(process.env.CASA_ARCHIVO, { force: true }); casa._test.reiniciar(); responder = dice({}); });
 
@@ -124,26 +127,18 @@ test('usa la ficha privada y retoma la llamada anterior', async () => {
     assert.deepEqual([f.perfil, f.diario, f.recuerdos, f.mensajes], ['', [], [], 0]);
 });
 
-test('se cambia de ropa: solo del armario, y cada prenda se paga una vez', async () => {
+test('se cambia de ropa cuando se lo piden o cuando le apetece, solo con lo que hay en el armario', async () => {
     responder = dice({ ropa: 'rojo' });
+    for (const tipo of ['saludo', 'silencio']) assert.equal((await casa.turno({ tipo })).ropa, 'rojo');
     assert.equal((await casa.turno({ tipo: 'texto', texto: 'Ponte el vestido rojo' })).ropa, 'rojo');
-    let fotos = 0;
-    responder = () => { fotos++; return { ok: true, usd: 0.07, partes: [{ inlineData: { mimeType: 'image/png', data: Buffer.from([0x89, 1, 2]).toString('base64') } }] }; };
-    const [f] = await Promise.all([casa.accion({ accion: 'ropa', ropa: 'rojo' }), casa.accion({ accion: 'ropa', ropa: 'rojo' })]);
-    await casa.accion({ accion: 'ropa', ropa: 'abrigo' });
-    await casa.accion({ accion: 'ropa', ropa: 'rojo' });
-    assert.equal(fotos, 1);
-    assert.equal(f.ropa, 'rojo');
-    assert.equal(casa.prenda('rojo').tipo, 'image/png');
-    responder = dice({ ropa: 'rojo' });
+    assert.match(pedido.cuerpo.systemInstruction.parts[0].text, /ARMARIO: abrigo \(abrigo y cuello alto\), rojo \(vestido rojo\), jersey \(jersey crema y vaqueros\)\. Llevas puesto: abrigo/);
+    const gasto = (await casa.ficha()).gastoHoyUsd, f = await casa.accion({ accion: 'ropa', ropa: 'rojo' });
+    assert.equal(f.ropa, 'rojo'); assert.equal(f.gastoHoyUsd, gasto, 'no cuesta nada');
     assert.equal((await casa.turno({ tipo: 'texto', texto: 'hola' })).ropa, undefined, 'ya lo lleva puesto');
-    for (const mala of ['bikini', '../casa', 'toString', undefined]) {
+    for (const mala of ['noche', 'desnuda', '__proto__', '../x', undefined]) {   // «noche» no tiene todavía sus clips
         await assert.rejects(casa.accion({ accion: 'ropa', ropa: mala }), { codigo: 400 });
-        assert.equal(casa.prenda(mala), null);
+        responder = dice({ ropa: mala }); assert.equal((await casa.turno({ tipo: 'texto', texto: 'x' })).ropa, undefined);
     }
-    assert.equal((await casa.accion({ accion: 'ropaMala', ropa: 'rojo' })).ropa, 'abrigo');
-    responder = () => ({ ok: false, error: 'x' });
-    await assert.rejects(casa.accion({ accion: 'ropa', ropa: 'rojo' }), { codigo: 502 });
 });
 
 test('vídeo en directo: retrato, creación de la cara y pase', async t => {
@@ -194,7 +189,7 @@ test('vídeo en directo: retrato, creación de la cara y pase', async t => {
         pase = { status: 500, d: {} };
         assert.equal(await casa.video(), null, 'si Simli falla, la llamada sigue con la foto');
         responder = () => ({ ok: true, usd: 0, partes: [{ inlineData: { mimeType: 'image/png', data: 'iQEC' } }] });
-        await casa.accion({ accion: 'ropa', ropa: 'lino' });
+        await casa.accion({ accion: 'ropa', ropa: 'jersey' });
         assert.equal(await casa.video(), null, 'sin cara grabada con esa ropa');
         const antes = (await casa.ficha()).gastoHoyUsd;
         assert.equal(+((await casa.accion({ accion: 'colgar', segundos: 60, video: 600 })).gastoHoyUsd - antes).toFixed(3), 0.1);
@@ -259,28 +254,26 @@ test('respeta también el tope del mes', async () => {
     await assert.rejects(casa.turno({ tipo: 'saludo' }), { codigo: 429, message: /Este mes/ });
 });
 
-test('baila solo cuando se lo pide Pedro, y con la ropa del baile', async () => {
-    fs.mkdirSync(process.env.ROPA_CARPETA, { recursive: true }); fs.writeFileSync(path.join(process.env.ROPA_CARPETA, 'jersey.img'), Buffer.from([0xff, 0xd8, 0xff]));
+test('hace lo que le piden con el cuerpo, con un conjunto que lo tenga grabado', async () => {
+    responder = dice({ texto: 'Vale, pero no te rías.', hace: 'baila' });
+    await casa.accion({ accion: 'ropa', ropa: 'rojo' });
+    let r = await casa.turno({ tipo: 'texto', texto: 'alégrame el día' });
+    assert.equal(r.hace, 'baila'); assert.equal(r.ropa, undefined);
+    assert.match(pedido.cuerpo.systemInstruction.parts[0].text, /TUS GESTOS: saluda \(saludar con la mano\), baila \(/);
     await casa.accion({ accion: 'ropa', ropa: 'jersey' });
-    responder = dice({ texto: 'Vale, pero no te rías.', baila: true });
-    const r = await casa.turno({ tipo: 'texto', texto: 'báilame algo' });
-    assert.equal(r.baila, true); assert.equal(r.ropa, 'abrigo');
-    for (const tipo of ['saludo', 'silencio']) assert.equal((await casa.turno({ tipo })).baila, undefined);
-    responder = dice({ baila: false });
-    assert.equal((await casa.turno({ tipo: 'texto', texto: 'hola' })).baila, undefined);
+    r = await casa.turno({ tipo: 'texto', texto: 'báilame algo' });
+    assert.equal(r.hace, 'baila'); assert.equal(r.ropa, 'abrigo');
+    for (const hace of ['nada', 'abrazo', 'escucha', '../x', undefined]) {   // sin grabar, reservado, inventado
+        responder = dice({ hace }); assert.equal((await casa.turno({ tipo: 'texto', texto: 'x' })).hace, undefined, String(hace));
+    }
 });
 
-test('se cambia de ropa por su cuenta, pero sin gastar: solo con lo que ya está hecho', async () => {
-    fs.mkdirSync(process.env.ROPA_CARPETA, { recursive: true }); fs.writeFileSync(path.join(process.env.ROPA_CARPETA, 'jersey.img'), Buffer.from([0xff, 0xd8, 0xff]));
-    fs.rmSync(path.join(process.env.ROPA_CARPETA, 'rojo.img'), { force: true });
-    responder = dice({ ropa: 'jersey' });
-    assert.equal((await casa.turno({ tipo: 'saludo' })).ropa, 'jersey');
-    assert.match(pedido.cuerpo.systemInstruction.parts[0].text, /rojo \(vestido rojo; aún no la has estrenado[^)]*\)/);
-    responder = dice({ ropa: 'rojo' });
-    assert.equal((await casa.turno({ tipo: 'silencio' })).ropa, undefined);
-    assert.equal((await casa.turno({ tipo: 'texto', texto: 'ponte el rojo' })).ropa, 'rojo');
-    responder = dice({ ropa: 'desnuda' });
-    assert.equal((await casa.turno({ tipo: 'texto', texto: 'quítatela' })).ropa, undefined);
+test('lo que no sabe hacer queda apuntado para grabarlo, sin repetir', async () => {
+    responder = dice({ aprender: 'Tocar la guitarra' });
+    await casa.turno({ tipo: 'texto', texto: 'toca la guitarra' }); await casa.turno({ tipo: 'texto', texto: 'otra vez' });
+    const [uno, ...mas] = (await casa.ficha()).aprender;
+    assert.equal(uno.texto, 'Tocar la guitarra'); assert.equal(mas.length, 0);
+    assert.deepEqual((await casa.accion({ accion: 'noAprender', id: uno.id })).aprender, []);
 });
 
 test('rompe el silencio sin tocar la memoria ni preparar órdenes', async () => {

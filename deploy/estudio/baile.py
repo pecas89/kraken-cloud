@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Graba a Anastasia de cuerpo entero (levantarse, bailar, sentarse y gestos en la mesa) con una tarjeta gráfica de Google Colab.
+Graba lo que Anastasia sabe hacer con el cuerpo (public/assets/anastasia-gestos.json) con una tarjeta gráfica de Google Colab.
 Lo lanza deploy/estudio/baile.ipynb. Usa Wan 2.2 I2V 14B y Wan2.2-Lightning (Apache 2.0) y RIFE (MIT), a través de ComfyUI (GPL).
 
 Cada clip empieza y acaba en una de las dos fotos (anastasia-pc.jpg sentada, anastasia-pie.jpg de pie), así se enlazan sin corte.
@@ -24,31 +24,22 @@ PUERTO = 8188
 
 ELLA = 'the blonde woman with bright blue eyes and long wavy hair, wearing a black turtleneck, a taupe wool blazer and black trousers'
 FIN = ' Fixed webcam, no camera movement, no cuts. Photorealistic, natural daylight, realistic skin and hair, smooth natural motion.'
-BAILE = f'Webcam video in a bright office. {ELLA} stands on the carpet facing the camera and dances to upbeat latin music. '
-MESA = f'Webcam video call. {ELLA} sits at her desk in front of the camera with a keyboard. '
+SITIO = {'pie': f'Webcam video in a bright office. {ELLA} stands on the carpet behind her desk, facing the camera. ', 'mesa': f'Webcam video call. {ELLA} sits at her desk in front of the camera with a keyboard. '}
 EVITAR = 'camera movement, zoom, cut, text, subtitles, watermark, extra fingers, extra limbs, deformed hands, distorted face, morphing, undressing, other people, static image, blurry'
-# nombre: (foto con la que empieza, foto con la que acaba, texto, semilla, rápido)
+# nombre: (foto con la que empieza, foto con la que acaba, texto, semilla)
 CLIPS = {
-    'levanta': ('pc', 'pie', f'Webcam video in a bright office. {ELLA} sits at her desk, smiles playfully, pushes her chair back, stands up and walks backwards a few steps until she stands in the middle of the office facing the camera.', 11, True),
-    'sienta': ('pie', 'pc', f'Webcam video in a bright office. {ELLA} stands in the middle of the office laughing, walks towards the desk, pulls the chair, sits down in front of the camera and rests her hands next to the keyboard, smiling.', 12, True),
-    'baile1': ('pie', 'pie', BAILE + 'She does lively salsa steps from side to side, her hips swaying, her shoulders rolling and her arms moving gracefully at chest height. Her hair bounces. She smiles at the camera.', 21, True),
-    'baile2': ('pie', 'pie', BAILE + 'She raises both arms, turns around once on the spot with her hair flying, and keeps swaying to the rhythm, laughing at the camera.', 22, True),
-    'baile3': ('pie', 'pie', BAILE + 'She snaps her fingers, steps forward and back, shakes her shoulders playfully, points at the camera inviting the viewer to dance and laughs.', 23, True),
-    'saluda': ('pc', 'pc', MESA + 'She lights up, lifts one hand from the keyboard, waves hello at the camera with a big smile and puts her hand back on the desk.', 31, True),
-    'escucha': ('pc', 'pc', MESA + 'She listens with interest: she leans in a little, tucks a strand of hair behind her ear, nods, smiles with her mouth closed and goes back to her pose.', 32, True),
-    'trabaja': ('pc', 'pc', MESA + 'She glances down and types something quickly on the keyboard, looks at the screen, then looks back at the camera and smiles with her mouth closed.', 33, True),
-    'besomano': ('pc', 'pc', MESA + 'She smiles tenderly, brings one hand to her lips, blows a kiss to the camera and puts her hand back on the desk.', 34, True),
-    'baile1_lento': ('pie', 'pie', None, 41, False),      # los mismos bailes con más pasos: mejor movimiento, tardan unas diez veces más
-    'baile3_lento': ('pie', 'pie', None, 43, False)
+    'levanta': ('pc', 'pie', f'Webcam video in a bright office. {ELLA} sits at her desk, smiles playfully, pushes her chair back, stands up and walks backwards a few steps until she stands in the middle of the office facing the camera.', 11),
+    'sienta': ('pie', 'pc', f'Webcam video in a bright office. {ELLA} stands in the middle of the office laughing, walks towards the desk, pulls the chair, sits down in front of the camera and rests her hands next to the keyboard, smiling.', 12)
 }
+for _g in json.load(open(os.path.join(FOTOS, 'anastasia-gestos.json'))).values():
+    _f = 'pie' if _g['de'] == 'pie' else 'pc'
+    for _n, (_t, _s) in _g['clips'].items(): CLIPS[_n] = (_f, _f, SITIO[_g['de']] + ('She dances to upbeat latin music. ' if _g.get('musica') else '') + _t, _s)
 
 
 def grafo(nombre, ancho, alto, marcos=81):
     """Los pasos de ComfyUI para un clip. Primero manda el modelo de mucho ruido (el movimiento) y luego el de poco (el detalle)."""
-    ini, fin, texto, semilla, rapido = CLIPS[nombre]
-    texto = (texto or CLIPS[nombre.split('_')[0]][2]) + FIN
+    ini, fin, texto, semilla = CLIPS[nombre]; texto += FIN
     n = lambda clase, **e: dict(class_type=clase, inputs=e)
-    pasos, mitad, cfg = (4, 2, 1.0) if rapido else (20, 10, 3.5)
     g = {
         'clip': n('CLIPLoader', clip_name='umt5_xxl_fp8_e4m3fn_scaled.safetensors', type='wan', device='default'), 'vae': n('VAELoader', vae_name='wan_2.1_vae.safetensors'),
         'si': n('CLIPTextEncode', clip=['clip', 0], text=texto), 'no': n('CLIPTextEncode', clip=['clip', 0], text=EVITAR),
@@ -57,11 +48,11 @@ def grafo(nombre, ancho, alto, marcos=81):
     }
     for t, f in (('alto', 'high'), ('bajo', 'low')):
         g['m' + t] = n('UNETLoader', unet_name=f'wan2.2_i2v_{f}_noise_14B_fp8_scaled.safetensors', weight_dtype='default')
-        if rapido: g['l' + t] = n('LoraLoaderModelOnly', model=['m' + t, 0], lora_name=f'wan2.2_i2v_lightx2v_4steps_lora_v1_{f}_noise.safetensors', strength_model=1.0)
-        g['s' + t] = n('ModelSamplingSD3', model=[('l' if rapido else 'm') + t, 0], shift=5.0)
-    comun = dict(noise_seed=semilla, steps=pasos, cfg=cfg, sampler_name='euler', scheduler='simple', positive=['plan', 0], negative=['plan', 1])
-    g['p1'] = n('KSamplerAdvanced', model=['salto', 0], add_noise='enable', latent_image=['plan', 2], start_at_step=0, end_at_step=mitad, return_with_leftover_noise='enable', **comun)
-    g['p2'] = n('KSamplerAdvanced', model=['sbajo', 0], add_noise='disable', latent_image=['p1', 0], start_at_step=mitad, end_at_step=10000, return_with_leftover_noise='disable', **comun)
+        g['l' + t] = n('LoraLoaderModelOnly', model=['m' + t, 0], lora_name=f'wan2.2_i2v_lightx2v_4steps_lora_v1_{f}_noise.safetensors', strength_model=1.0)
+        g['s' + t] = n('ModelSamplingSD3', model=['l' + t, 0], shift=5.0)
+    comun = dict(noise_seed=semilla, steps=4, cfg=1.0, sampler_name='euler', scheduler='simple', positive=['plan', 0], negative=['plan', 1])
+    g['p1'] = n('KSamplerAdvanced', model=['salto', 0], add_noise='enable', latent_image=['plan', 2], start_at_step=0, end_at_step=2, return_with_leftover_noise='enable', **comun)
+    g['p2'] = n('KSamplerAdvanced', model=['sbajo', 0], add_noise='disable', latent_image=['p1', 0], start_at_step=2, end_at_step=10000, return_with_leftover_noise='disable', **comun)
     g['foto'] = n('VAEDecode', samples=['p2', 0], vae=['vae', 0])
     g['rife'] = n('FrameInterpolationModelLoader', model_name='rife_v4.26.safetensors')
     g['suave'] = n('FrameInterpolate', interp_model=['rife', 0], images=['foto', 0], multiplier=2)      # de 16 a 32 fotogramas por segundo
@@ -103,8 +94,6 @@ def main():
         except (OSError, subprocess.CalledProcessError): sys.exit('Falta la tarjeta gráfica. Menú «Entorno de ejecución» → «Cambiar tipo de entorno de ejecución» → A100 (o L4), guarda y vuelve a darle al botón.')
         print('Tarjeta gráfica:', tarjeta, flush=True)
         if int(mb) < 20000: alto = 832, 480; print('Es pequeña: saldrá con menos nitidez. Con A100 o L4 queda mejor.')
-        if int(mb) < 30000:
-            for n in [n for n, c in CLIPS.items() if not c[4]]: del CLIPS[n]       # los de muchos pasos tardarían media hora cada uno
     preparar(prueba)
     from PIL import Image
     for f in ('pc', 'pie'): os.makedirs(COMFY + '/input', exist_ok=True); Image.open(f'{FOTOS}/anastasia-{f}.jpg').convert('RGB').resize((alto[1], alto[0]), Image.LANCZOS).save(f'{COMFY}/input/{f}.png')

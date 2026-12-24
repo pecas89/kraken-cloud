@@ -1,6 +1,7 @@
 /**
- * ARMARIO DE ANASTASIA — cada prenda se genera una sola vez con Gemini a partir de su retrato y se guarda en
- * functions/anastasia_ropa/. La lista es cerrada a propósito: ropa de diario y elegante, nunca texto libre.
+ * ARMARIO DE ANASTASIA — conjuntos ya dibujados para su escritorio: la foto public/assets/anastasia-pc[-<id>].jpg y sus vídeos en
+ * public/assets/anastasia/<id>/ (deploy/estudio/). Cambiarse no cuesta nada. La lista es cerrada a propósito: ropa de diario y
+ * elegante, nunca texto libre. Los retratos con Gemini solo sirven para los vídeos de pago (Simli y Veo).
  */
 'use strict';
 
@@ -9,21 +10,23 @@ const path = require('path');
 const vertex = require('./vertex');
 
 const CARPETA = process.env.ROPA_CARPETA || path.join(__dirname, '..', 'functions', 'anastasia_ropa');
-const RETRATO = path.join(__dirname, '..', 'public', 'assets', 'anastasia-casa.jpg');
+const PUBLICO = path.join(__dirname, '..', 'public', 'assets');
 const MODELOS = (process.env.CASA_MODELOS_FOTO || 'gemini-3.1-flash-image,gemini-2.5-flash-image').split(',').map(x => x.trim()).filter(Boolean);
 const PRECIO = [0.5, 60];   // ~0,07 $ por foto
 
 const ARMARIO = {
-    abrigo: { nombre: 'Abrigo y cuello alto', ingles: 'a fine black turtleneck under a tailored taupe wool blazer' },   // el retrato original
-    jersey: { nombre: 'Jersey crema', ingles: 'a cosy oversized cream cable-knit sweater' },
+    abrigo: { nombre: 'Abrigo y cuello alto', ingles: 'a fine black turtleneck under a tailored taupe wool blazer' },
+    rojo: { nombre: 'Vestido rojo', ingles: 'an elegant deep red long-sleeved knit dress with a high neckline' },
     noche: { nombre: 'Vestido negro', ingles: 'an elegant long-sleeved black evening dress with a modest neckline and small pearl earrings' },
-    rojo: { nombre: 'Vestido rojo', ingles: 'an elegant deep red long-sleeved dress with a modest neckline' },
-    lino: { nombre: 'Camisa de lino', ingles: 'a relaxed white linen button-up shirt' },
-    sudadera: { nombre: 'Sudadera gris', ingles: 'a comfortable heather-grey hoodie' }
+    jersey: { nombre: 'Jersey crema y vaqueros', ingles: 'a cosy oversized cream cable-knit sweater and blue jeans' }
 };
-const existe = id => Object.hasOwn(ARMARIO, id);
-const archivo = id => path.join(CARPETA, id + '.img');
-const hecha = id => existe(id) && (id === 'abrigo' || fs.existsSync(archivo(id)));
+const suyo = (id, n) => Object.hasOwn(ARMARIO, id) && fs.existsSync(path.join(PUBLICO, 'anastasia', id, n + '.webm'));
+const existe = id => id === 'abrigo' || suyo(id, 'calla');       // un conjunto entra en el armario cuando están sus clips
+// Lo que sabe hacer con el cuerpo: { id: { que, de: 'mesa'|'pie', clips, musica?, solo? } }. Un gesto cuenta cuando ese conjunto tiene todos sus vídeos.
+const GESTOS = JSON.parse(fs.readFileSync(path.join(PUBLICO, 'anastasia-gestos.json'), 'utf8'));
+const sabe = (id, g) => Object.hasOwn(GESTOS, g) && [...Object.keys(GESTOS[g].clips), ...(GESTOS[g].de === 'pie' ? ['levanta', 'sienta'] : [])].every(n => suyo(id, n));
+const armario = () => Object.entries(ARMARIO).filter(([id]) => module.exports.existe(id)).map(([id, x]) => ({ id, nombre: x.nombre, gestos: Object.keys(GESTOS).filter(g => module.exports.sabe(id, g)) }));
+const RETRATO = path.join(PUBLICO, 'anastasia-pc.jpg');
 
 const enMarcha = {};
 // Genera una foto y la guarda. Devuelve { ok, usd }. Dos peticiones iguales a la vez comparten la misma generación.
@@ -45,10 +48,6 @@ function generar(destino, referencia, texto, tamano) {
     })().finally(() => { delete enMarcha[destino]; });
     return enMarcha[destino];
 }
-const coser = id => hecha(id) ? Promise.resolve({ ok: true, usd: 0 }) : generar(archivo(id), abrirFoto(RETRATO),
-    `Edit this photo of a fictional, AI-generated adult woman. Change only her clothing: she now wears ${ARMARIO[id].ingles}. Keep everything else identical and in exactly the same position and scale: face, expression, hair, pose, hands, what she holds, framing, background and lighting. Photorealistic, tasteful everyday styling.`,
-    () => ({}));
-
 // Retrato nítido de cintura para arriba, del que sale el vídeo. El original tiene la cara a unos 80 píxeles.
 const archivoHd = id => path.join(CARPETA, 'hd-' + id + '.img');
 const retratar = id => generar(archivoHd(id), abrirFoto(id !== 'abrigo' && fs.existsSync(archivoHd('abrigo')) ? archivoHd('abrigo') : RETRATO),
@@ -66,9 +65,7 @@ function abrirFoto(ruta) {
     const datos = fs.readFileSync(ruta);
     return { datos, tipo: datos[0] === 0x89 ? 'image/png' : datos.toString('latin1', 0, 4) === 'RIFF' ? 'image/webp' : 'image/jpeg' };
 }
-const leer = id => hecha(id) ? abrirFoto(id === 'abrigo' ? RETRATO : archivo(id)) : null;
 const leerHd = id => existe(id) && fs.existsSync(archivoHd(id)) ? abrirFoto(archivoHd(id)) : null;
 const leerCine = id => existe(id) && fs.existsSync(archivoCine(id) + '.img') ? abrirFoto(archivoCine(id) + '.img') : null;
-const tirar = id => { if (existe(id) && id !== 'abrigo') fs.rmSync(archivo(id), { force: true }); };
 
-module.exports = { ARMARIO, existe, hecha, coser, retratar, posar, leer, leerHd, leerCine, archivoCine, tirar };
+module.exports = { ARMARIO, GESTOS, existe, sabe, armario, retratar, posar, leerHd, leerCine, archivoCine };

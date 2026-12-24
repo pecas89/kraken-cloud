@@ -3,22 +3,24 @@
  * Cada clip empieza y acaba en la postura de la foto. «habla» lleva al lado cinco formas de la boca; el sonido elige cuál se ve.
  * Aquí se decide qué clip toca y con qué mezcla; lo pinta anastasia-viva.js.
  */
-const CARPETA = '/assets/anastasia/', VERSION = 2,   // súbela al cambiar los clips: el móvil los guarda
+const VERSION = 2,   // súbela al cambiar los clips: el móvil los guarda
   BUCLES = ['calla', 'habla'], GESTOS = ['piensa', 'rie', 'beso'];
 const FUNDIDO = { habla: .13, piensa: .2, calla: .2, rie: .18, beso: .2 };
 
-export async function crearCara() {
+/** carpeta: la de los clips de un conjunto de ropa. */
+export async function crearCara(carpeta) {
   const clips = {};
-  let actual = '', anterior = '', cruce = 1, espera = '', previo = 0, estado = 'inicio', animo = 'tranquila', ultimo = { rie: -1e9, beso: -1e9 }, rota = false;
+  let actual = '', anterior = '', cruce = 1, espera = '', previo = 0, estado = 'inicio', animo = 'tranquila', ultimo = { rie: -1e9, beso: -1e9 }, rota = false, cerrada = false;
   const boca = [0, 0, 0, 0, 0];
 
   async function cargar(n) {
-    const r = await fetch(CARPETA + n + '.webm?v=' + VERSION);
+    const r = await fetch(carpeta + n + '.webm?v=' + VERSION);
     if (!r.ok) throw new Error('No se ha podido cargar ' + n);
     const v = document.createElement('video');
     v.muted = v.playsInline = true; v.loop = BUCLES.includes(n); v.preload = 'auto'; v.disablePictureInPicture = true;
     v.src = URL.createObjectURL(await r.blob());
     await new Promise((ok, mal) => { v.onloadeddata = ok; v.onerror = () => mal(new Error('Este móvil no abre ' + n)); setTimeout(() => mal(new Error('Tarda demasiado ' + n)), 20000); v.load(); });
+    if (cerrada) return URL.revokeObjectURL(v.src);
     clips[n] = { v, nombre: n };
   }
   const arrancar = n => { const p = clips[n].v.play(); if (p) p.then(() => { rota = false; }).catch(e => { if (e.name === 'NotAllowedError') rota = true; }); };
@@ -54,7 +56,8 @@ export async function crearCara() {
 
   return {
     get lista() { return !rota; },
-    get clip() { return actual; },
+    clips: () => Object.values(clips),
+    cerrar() { cerrada = true; Object.values(clips).forEach(c => { c.v.pause(); URL.revokeObjectURL(c.v.src); }); },
     animo(a) { animo = a; },
     estado(e) {
       const antes = estado; estado = e;

@@ -28,10 +28,18 @@ test('los sonidos agudos ensanchan la boca y los graves la redondean', async () 
     assert.ok(l.en(.2)[1] > .3); assert.ok(l.en(1.2)[1] < -.3);
 });
 
-test('el servidor entrega los cinco clips de su cara', () => {
-    const fuente = fs.readFileSync(path.join(__dirname, 'casa_http.js'), 'utf8');
-    for (const n of ['calla', 'habla', 'piensa', 'rie', 'beso', 'baile']) {
-        assert.ok(fuente.includes(`'${n}'`), n);
-        assert.equal(fs.readFileSync(path.join(PUBLICO, 'assets/anastasia', n + '.webm')).readUInt32BE(0), 0x1A45DFA3, n + ' es un WebM');
+test('el servidor entrega las fotos y los vídeos de todos los conjuntos', async () => {
+    const ropero = require('./ropa'), { manejar } = require('./casa_http');
+    const pide = ruta => new Promise(ok => manejar({ method: 'GET', headers: {} }, { setHeader() { }, writeHead(codigo, cab) { this.c = [codigo, cab]; }, end(d) { ok([...this.c, d]); } }, new URL('http://x' + ruta), {}));
+    assert.equal((await pide('/assets/anastasia/musica.webm'))[0], 200);
+    assert.ok(ropero.armario().some(x => x.id === 'abrigo'));
+    for (const { id, gestos } of ropero.armario()) {
+        const suyos = gestos.flatMap(g => [...Object.keys(ropero.GESTOS[g].clips), ...(ropero.GESTOS[g].de === 'pie' ? ['levanta', 'sienta'] : [])]);
+        assert.equal((await pide(`/assets/anastasia-pc${id === 'abrigo' ? '' : '-' + id}.jpg`))[0], 200, id);
+        for (const n of ['calla', 'habla', 'piensa', 'rie', 'beso', ...suyos]) {
+            const [codigo, cab, datos] = await pide(`/assets/anastasia/${id}/${n}.webm`);
+            assert.equal(codigo, 200, `${id}/${n}`); assert.equal(cab['Content-Type'], 'video/webm');
+            assert.equal(datos.readUInt32BE(0), 0x1A45DFA3, `${id}/${n} es un WebM`);
+        }
     }
 });
