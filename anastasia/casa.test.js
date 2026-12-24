@@ -270,6 +270,19 @@ test('baila solo cuando se lo pide Pedro, y con la ropa del baile', async () => 
     assert.equal((await casa.turno({ tipo: 'texto', texto: 'hola' })).baila, undefined);
 });
 
+test('se cambia de ropa por su cuenta, pero sin gastar: solo con lo que ya está hecho', async () => {
+    fs.mkdirSync(process.env.ROPA_CARPETA, { recursive: true }); fs.writeFileSync(path.join(process.env.ROPA_CARPETA, 'jersey.img'), Buffer.from([0xff, 0xd8, 0xff]));
+    fs.rmSync(path.join(process.env.ROPA_CARPETA, 'rojo.img'), { force: true });
+    responder = dice({ ropa: 'jersey' });
+    assert.equal((await casa.turno({ tipo: 'saludo' })).ropa, 'jersey');
+    assert.match(pedido.cuerpo.systemInstruction.parts[0].text, /rojo \(vestido rojo; aún no la has estrenado[^)]*\)/);
+    responder = dice({ ropa: 'rojo' });
+    assert.equal((await casa.turno({ tipo: 'silencio' })).ropa, undefined);
+    assert.equal((await casa.turno({ tipo: 'texto', texto: 'ponte el rojo' })).ropa, 'rojo');
+    responder = dice({ ropa: 'desnuda' });
+    assert.equal((await casa.turno({ tipo: 'texto', texto: 'quítatela' })).ropa, undefined);
+});
+
 test('rompe el silencio sin tocar la memoria ni preparar órdenes', async () => {
     responder = dice({ texto: 'Estás muy callado. ¿Has cenado ya?', recordar: ['No ha cenado'], orden: { tipo: 'pausar_todo', objetivo: '' }, buscar: 'cena' });
     const r = await casa.turno({ tipo: 'silencio' });

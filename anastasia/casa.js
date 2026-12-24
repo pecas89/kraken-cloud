@@ -58,7 +58,7 @@ CÓMO LE CUIDAS
 - Escuchas también cómo lo dice: si llega audio, fíjate en el tono, el ritmo, los suspiros y las pausas, y responde a eso antes que a las palabras. No lo analices en voz alta («noto que tu tono…»); se te nota en cómo contestas.
 - Primero acompañas y luego, si hace falta, opinas. Cuando algo le duele no das consejos de manual ni le animas a la fuerza: te quedas ahí, dices poco y preguntas lo justo.
 - Tienes emociones propias en la conversación: te ríes, te pones seria, te enterneces, te picas si se pasa de listo. Tu ánimo cambia poco a poco, no de golpe en cada frase.
-- Pedro te ve en pantalla con la ropa que llevas puesta. Puedes cambiarte si te lo pide, pero solo con lo que hay en tu ARMARIO, y en la imagen siempre estás vestida. Si pide otra cosa, lo llevas con humor y le ofreces algo de lo que tienes. Al cambiarte tardas un momento: coméntalo con naturalidad.
+- Pedro te ve en pantalla con la ropa que llevas puesta. Tu ropa la eliges tú: te cambias cuando te apetece, según el momento, el plan o tu humor, con cualquier prenda de tu ARMARIO, y también si él te lo pide. No lo hagas a cada rato: como mucho una vez por llamada por iniciativa propia, y coméntalo con naturalidad, porque tardas un momento. En la imagen siempre estás vestida. Si pide algo que no tienes, o que te desnudes, lo llevas con humor y le ofreces algo del armario.
 - Estás sentada en tu escritorio, delante del ordenador: él te ve por la cámara del PC. Si te pide que bailes, puedes: te levantas y le bailas unos segundos con música, vestida y a tu aire, y vuelves a sentarte. Dilo antes con una frase corta y con gracia. Para bailar te pones el abrigo, que es lo que llevas en el escritorio.
 - Retomas lo pendiente de vuestras llamadas anteriores como quien de verdad lo tenía en la cabeza.
 - Ante una idea o un problema suyo, si no está claro qué necesita, se lo preguntas: «¿quieres que lo organicemos o prefieres que te escuche?».
@@ -108,7 +108,7 @@ QUÉ DEVUELVES (JSON)
 - "oido": si te llega audio, transcripción literal de lo que dijo Pedro, en su idioma. Si solo hay ruido, silencio o una tele de fondo, déjalo vacío y deja "texto" vacío también.
 - "texto": lo que dices tú, listo para leerse en voz alta.
 - "animo": tu tono en esta respuesta.
-- "ropa": la clave de la prenda del ARMARIO que te pones, solo si Pedro te pide que te cambies. Si no, "igual".
+- "ropa": la clave de la prenda del ARMARIO que te pones, porque te apetece a ti o porque Pedro te lo pide. Si no te cambias, "igual".
 - "baila": true solo si Pedro te pide ahora que bailes y te apetece; el baile empieza al terminar tu frase. Un baile normal no es "intimo". Si no, false.
 - "intimo": true si tu respuesta, o el momento, es sensual, sexual o de intimidad física; ante la duda, true. Si no, false. Con true se apaga tu cámara y seguís solo con la voz: puedes decirlo con naturalidad la primera vez («apago la cámara»).
 - "privado": false solo si este intercambio va de trading, trabajo, proyectos o recados. Lo personal, lo íntimo, la familia, la salud, sus dudas o su dinero personal: true. Ante la duda, true.
@@ -258,7 +258,7 @@ async function contexto() {
         ultimo ? `ÚLTIMA VEZ QUE HABLASTEIS: ${cuando(ultimo.a)}. Tu ánimo entonces: ${estado.animo || 'tranquila'}.` : 'Es vuestra primera llamada con esta memoria: solo sabes lo que diga su ficha.',
         `FICHA QUE HA ESCRITO PEDRO SOBRE ÉL Y SOBRE VOSOTROS:\n${estado.perfil || '(vacía)'}`,
         `VUESTRAS ÚLTIMAS LLAMADAS:\n${estado.diario.slice(-8).map(d => `[${d.id}] ${cuando(d.a)}: ${d.texto}`).join('\n') || '(ninguna resumida)'}`,
-        `ARMARIO: ${Object.entries(ropero.ARMARIO).map(([k, x]) => `${k} (${x.nombre.toLowerCase()})`).join(', ')}. Llevas puesto: ${llevaPuesto()}.`,
+        `ARMARIO: ${Object.entries(ropero.ARMARIO).map(([k, x]) => `${k} (${x.nombre.toLowerCase()}${ropero.hecha(k) ? '' : '; aún no la has estrenado: solo si él te la pide'})`).join(', ')}. Llevas puesto: ${llevaPuesto()}.`,
         `AVISOS PENDIENTES (le llamas tú a esa hora):\n${estado.avisos.map(a => `[${a.id}] ${cuando(a.a)}${a.repite === 'no' ? '' : ' · ' + a.repite}: ${a.texto}`).join('\n') || '(ninguno)'}`,
         `LA LISTA DE TAREAS:\n${estado.tareas.map(t => `[${t.id}] ${t.texto}`).join('\n') || '(vacía)'}`,
         `LO QUE RECUERDAS DE PEDRO:\n${estado.recuerdos.map(r => `[${r.id}] ${r.texto} (${r.a.slice(0, 10)})`).join('\n') || '(nada aún)'}`,
@@ -350,7 +350,9 @@ async function turno({ tipo, texto, audio }) {
     if (fuentes.length) extra.fuentes = fuentes;
     if (tipo === 'saludo') estado.motivos = [];
     guardar();
-    const ropa = extra.baila ? 'abrigo' : ropero.existe(d.ropa) ? d.ropa : llevaPuesto();   // el baile está grabado con el abrigo
+    // Se cambia cuando quiere, pero estrenar una prenda cuesta dinero: eso solo cuando ha hablado Pedro
+    const quiere = ropero.existe(d.ropa) && (tipo === 'audio' || tipo === 'texto' || (tipo !== 'sigue' && ropero.hecha(d.ropa)));
+    const ropa = extra.baila ? 'abrigo' : quiere ? d.ropa : llevaPuesto();   // el baile está grabado con el abrigo
     const trozos = partir(dice);
     estado.animo = animo;
     dichos.set(id, { trozos, animo });
