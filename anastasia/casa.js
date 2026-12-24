@@ -255,6 +255,9 @@ async function turno({ tipo, texto, audio }) {
     } else if (tipo === 'saludo') {
         anotado = { rol: 'nota', texto: `(Pedro te llama. ${cuando(ahora)}.)`, a: ahora };
         parte = { text: `${anotado.texto} Contesta tú al teléfono con una sola frase, distinta de otras veces y acorde a la hora. Si hay algo pendiente de la última vez, puedes preguntarlo.` };
+    } else if (tipo === 'silencio') {
+        anotado = { rol: 'nota', texto: `(Lleváis un rato callados en la llamada. ${cuando(ahora)}.)`, a: ahora };
+        parte = { text: `${anotado.texto} Rompe tú el silencio con una o dos frases cortas y naturales: algo tuyo, una pregunta sobre su día o algo que os quedó a medias. No repitas lo que ya habéis dicho, no le reproches que calle y, si ya habías roto el silencio antes, dile solo algo suave que no pida respuesta.` };
     } else if (tipo === 'audio') {
         if (!/^UklGR[A-Za-z0-9+/]+=*$/.test(audio || '')) throw error(400, 'El audio no llegó bien.');
         parte = { inlineData: { mimeType: 'audio/wav', data: audio } };
@@ -295,8 +298,8 @@ async function turno({ tipo, texto, audio }) {
     const animo = ANIMOS[d.animo] ? d.animo : 'tranquila';
     const id = nuevoId();
     estado.historial.push(anotado, { rol: 'anastasia', texto: dice, a: new Date().toISOString() });
-    // Al contar un resultado no hace nada más: así un texto de internet no puede darle órdenes
-    const libre = tipo !== 'sigue', extra = {};
+    // Al contar un resultado o romper un silencio no hace nada más: así un texto de internet no puede darle órdenes
+    const libre = tipo !== 'sigue' && tipo !== 'silencio', extra = {};
     if (tipo === 'saludo') porDecir = ordenLista = null;   // restos de la llamada anterior
     if (libre) {
         aplicarMemoria(d.recordar, d.olvidar);

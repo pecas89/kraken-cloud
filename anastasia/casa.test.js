@@ -208,6 +208,15 @@ test('lo íntimo se marca para no salir hacia el vídeo; ante la duda, también'
     }
 });
 
+test('rompe el silencio sin tocar la memoria ni preparar órdenes', async () => {
+    responder = dice({ texto: 'Estás muy callado. ¿Has cenado ya?', recordar: ['No ha cenado'], orden: { tipo: 'pausar_todo', objetivo: '' }, buscar: 'cena' });
+    const r = await casa.turno({ tipo: 'silencio' });
+    assert.equal(r.texto, 'Estás muy callado. ¿Has cenado ya?');
+    assert.match(pedido.cuerpo.contents.at(-1).parts[0].text, /callados en la llamada.*Rompe tú el silencio/s);
+    assert.equal(r.orden, undefined); assert.equal(r.sigue, undefined);
+    assert.ok(!(await casa.ficha()).recuerdos.some(x => /cenado/.test(x.texto)));
+});
+
 test('órdenes: no pasa nada sin confirmar, caducan y no se repiten', async t => {
     const pide = async orden => { responder = dice({ orden }); return (await casa.turno({ tipo: 'texto', texto: 'x' })).orden; };
     hechos.length = 0;

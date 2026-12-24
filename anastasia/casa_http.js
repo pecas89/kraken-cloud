@@ -4,7 +4,7 @@
  *   GET  /anastasia/entrada         ¿se puede entrar con Google? (configuración pública)
  *   POST /anastasia/entrada         { idToken } -> { sesion }
  *   GET  /anastasia/casa            memoria y ajustes
- *   POST /anastasia/casa/hablar     { tipo: 'saludo'|'texto'|'audio'|'sigue', texto?, audio? (WAV en base64) }
+ *   POST /anastasia/casa/hablar     { tipo: 'saludo'|'texto'|'audio'|'sigue'|'silencio', texto?, audio? (WAV en base64) }
  *   POST /anastasia/casa/orden      { id, si } confirma o descarta la orden que ella ha preparado
  *   GET  /anastasia/casa/voz?id=&n= WAV de un trozo de una respuesta
  *   GET  /anastasia/casa/ropa?id=   foto de una prenda ya hecha (con &hd=1, su retrato para el vídeo)
@@ -24,6 +24,8 @@ const ESTATICOS = {
     '/assets/anastasia-casa.jpg': ['assets/anastasia-casa.jpg', 'image/jpeg'],
     '/assets/anastasia-viva.js': ['assets/anastasia-viva.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-cine.js': ['assets/anastasia-cine.js', 'text/javascript; charset=utf-8'],
+    '/assets/anastasia-cara.js': ['assets/anastasia-cara.js', 'text/javascript; charset=utf-8'],
+    ...Object.fromEntries(['calla', 'habla', 'piensa', 'rie', 'beso'].map(n => [`/assets/anastasia/${n}.webm`, [`assets/anastasia/${n}.webm`, 'video/webm']])),
     '/assets/anastasia-video.js': ['assets/anastasia-video.js', 'text/javascript; charset=utf-8'],
     '/assets/simli-client.js': ['assets/simli-client.js', 'text/javascript; charset=utf-8'],
     '/llamada-sw.js': ['llamada-sw.js', 'text/javascript; charset=utf-8'],
@@ -61,7 +63,7 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
             const datos = fs.readFileSync(path.join(PUBLICO, archivo));
             res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=()');
             res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');   // Firebase Authentication necesita saber el origen
-            res.writeHead(200, { 'Content-Type': tipo, 'Cache-Control': 'no-cache' });
+            res.writeHead(200, { 'Content-Type': tipo, 'Content-Length': datos.length, 'Cache-Control': tipo === 'video/webm' ? 'public, max-age=31536000, immutable' : 'no-cache' });
             return res.end(datos);
         }
         if (bloqueado(ip)) return json(429, { ok: false, error: 'Demasiados intentos de clave fallidos. Espera 15 minutos.' });

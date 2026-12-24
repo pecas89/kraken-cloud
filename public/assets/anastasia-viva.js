@@ -1,6 +1,7 @@
 /**
  * Da vida al retrato de Anastasia (anastasia-casa.jpg, 936 × 1248) deformando la foto en la GPU:
  * respiración, balanceo, parpadeo, mirada, gesto según el ánimo y boca movida por el sonido real de su voz.
+ * Con la ropa de la foto, la cabeza sale de clips ya dibujados (anastasia-cara.js) y esto le añade respiración, hombros y cámara.
  * La ropa es una segunda foto con el mismo encuadre: la cara sale siempre de la original.
  * Los números del sombreador son píxeles de esa foto; si cambia el retrato, hay que volver a medirlos.
  */
@@ -15,6 +16,10 @@ uniform vec4 uMarco;              // recorte visible: x, y, ancho, alto (en píx
 uniform vec3 uAjAntes, uAjAhora;  // alineado de la ropa: dx, dy, escala
 uniform float uT, uBoca, uAncha, uCierre, uAliento, uGiro, uLado, uSonrisa, uCeja, uMezcla;
 uniform vec2 uMira;
+uniform sampler2D uC0, uC1;       // cabeza en movimiento: clip que se va y clip que llega
+uniform vec2 uTc0, uTc1;          // tamaño de esos vídeos
+uniform float uViva, uCruce, uHombros, uB4;
+uniform vec4 uBocas;
 const vec2 TAM = vec2(936., 1248.);
 
 float bulto(vec2 p, vec2 c, vec2 r) { vec2 d = (p - c) / r; return exp(-dot(d, d)); }
@@ -33,6 +38,29 @@ vec2 parpado(vec2 p, vec2 c, float inclina, float w, float sube, float baja) {
 
 vec3 prenda(sampler2D t, vec2 p, vec3 aj) { return texture2D(t, ((p - vec2(412., 330.)) * aj.z + vec2(412., 330.) + aj.xy) / TAM).rgb; }
 
+// Un fotograma de la cabeza (512 × 512) y, encima, la forma de la boca que pide el sonido (240 × 200 cada una, a la derecha)
+vec3 cabezaDe(sampler2D t, vec2 tam, vec2 l, float conBoca) {
+  vec3 c = texture2D(t, clamp(l, .5, 511.5) / tam).rgb;
+  vec2 q = l - vec2(136., 252.);
+  float borde = min(min(q.x, 240. - q.x), min(q.y, 200. - q.y)), pesa = (dot(uBocas, vec4(1.)) + uB4) * conBoca;
+  if (borde > 1. && pesa > .004) {
+    vec3 b = uBocas.x * texture2D(t, (q + vec2(512., 0.)) / tam).rgb + uBocas.y * texture2D(t, (q + vec2(752., 0.)) / tam).rgb
+           + uBocas.z * texture2D(t, (q + vec2(512., 200.)) / tam).rgb + uBocas.w * texture2D(t, (q + vec2(752., 200.)) / tam).rgb
+           + uB4 * texture2D(t, (q + vec2(512., 400.)) / tam).rgb;
+    c = mix(c, b * conBoca / pesa, min(1., pesa) * smoothstep(1., 20., borde));
+  }
+  return c;
+}
+vec3 enMovimiento(vec2 p) {
+  vec3 foto = texture2D(uFoto, p / TAM).rgb;
+  vec2 l = (p - vec2(158., 58.)) * (512. / 520.);
+  float borde = min(min(l.x, 512. - l.x), min(l.y, 512. - l.y));
+  if (borde <= 4.) return foto;
+  vec3 c = cabezaDe(uC1, uTc1, l, step(800., uTc1.x));
+  if (uCruce < .999) c = mix(cabezaDe(uC0, uTc0, l, step(800., uTc0.x)), c, uCruce);
+  return mix(foto, c, smoothstep(4., 48., borde));
+}
+
 void main() {
   vec2 p = uMarco.xy + v * uMarco.zw;
 
@@ -43,6 +71,11 @@ void main() {
   // Mechones sueltos
   float pelo = smoothstep(330., 560., p.y) * (1. - smoothstep(700., 860., p.y)) * (bulto(p, vec2(220., 560.), vec2(110., 260.)) + bulto(p, vec2(640., 560.), vec2(120., 260.)));
   p.x += sin(uT * .9 + p.y * .008) * 3.2 * pelo;
+
+  // Hombros: acompañan un poco a la cabeza
+  p.x += uHombros * smoothstep(560., 900., p.y);
+  vec3 viva = vec3(0.);
+  if (uViva > .001) { viva = enMovimiento(p); if (uViva > .999) { gl_FragColor = vec4(viva, 1.); return; } }
 
   // Cabeza: gira sobre el cuello y la cara se adelanta un poco al pelo, como en un giro de verdad
   float cabeza = 1. - smoothstep(.55, 1.25, length((p - vec2(425., 290.)) / vec2(330., 330.)));
@@ -88,7 +121,7 @@ void main() {
   // Ropa: todo menos la cara y el cuello alto de la foto original
   float cara = 1. - smoothstep(.80, 1.06, length((fuera - vec2(412., 318.)) / vec2(132., 186.)));
   vec3 ropa = mix(prenda(uAntes, fuera, uAjAntes), prenda(uAhora, fuera, uAjAhora), uMezcla);
-  gl_FragColor = vec4(mix(ropa, foto, cara), 1.);
+  gl_FragColor = vec4(mix(mix(ropa, foto, cara), viva, uViva), 1.);
 }`;
 
 // Busca el desplazamiento y la escala con los que la cara de la foto nueva cae sobre la original.
@@ -142,9 +175,16 @@ export function darVida(lienzo, foto) {
     return t;
   };
   const propia = { t: textura(foto, 0), aj: [0, 0, 1] };
+  // Cada clip guarda su textura y solo se sube a la GPU cuando cambia el fotograma
+  function capa(c, i) {
+    gl.activeTexture(gl.TEXTURE0 + i);
+    if (!c.t) { c.t = textura(Object.assign(document.createElement('canvas'), { width: 2, height: 2 }), i); c.en = -1; }
+    gl.bindTexture(gl.TEXTURE_2D, c.t);
+    if (c.v.currentTime !== c.en && c.v.readyState >= 2 && !c.v.seeking) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c.v); c.en = c.v.currentTime; }
+  }
   let antes = propia, ahora = propia, mezcla = 1;
   const e = { boca: 0, ancha: 0, sonrisa: .15, ceja: 0, mx: 0, my: 0, giro: 0, lado: 0 }, meta = { sonrisa: .15, ceja: 0, mx: 0, my: 0 };
-  let parpadeo = -1, proximo = 1.5, proximaMirada = 2, estado = 'inicio', fijo = null, previo = 0, nitidez = 2, lentos = 0;
+  let parpadeo = -1, proximo = 1.5, proximaMirada = 2, estado = 'inicio', fijo = null, previo = 0, nitidez = 2, lentos = 0, cara = null, presencia = 0;
   const hacia = (k, v, ritmo, dt) => { e[k] += (v - e[k]) * (1 - Math.exp(-ritmo * dt)); };
 
   function pintar(ms, boca = 0, ancha = 0) {
@@ -171,11 +211,26 @@ export function darVida(lienzo, foto) {
     hacia('lado', (Math.sin(t * .41 + 2) + Math.sin(t * .97) * .5) * habla + e.mx * .5, 3, dt);
     if (mezcla < 1) mezcla = Math.min(1, mezcla + dt / 1.4);
 
-    const z = Math.max(w / ANCHO, h / ALTO), vw = w / z, vh = h / z;   // como object-fit:cover, sin enseñar los bordes
+    // Su cara en movimiento solo encaja con la ropa de la foto original
+    const f = cara && cara.lista && !fijo ? cara.tic(ms, boca, ancha) : null;
+    presencia = !f ? 0 : (antes === propia ? 1 - mezcla : 0) + (ahora === propia ? mezcla : 0);
+    if (f && presencia > 0) {
+      capa(f.nuevo, 4); if (f.viejo) capa(f.viejo, 3);
+      const viejo = f.viejo || f.nuevo;
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, viejo.t);
+      gl.uniform2f(u.uTc0, viejo.v.videoWidth, viejo.v.videoHeight); gl.uniform2f(u.uTc1, f.nuevo.v.videoWidth, f.nuevo.v.videoHeight);
+      gl.uniform1f(u.uCruce, f.viejo ? f.cruce : 1); gl.uniform4f(u.uBocas, ...f.bocas.slice(0, 4)); gl.uniform1f(u.uB4, f.bocas[4]);
+    }
+    gl.uniform1f(u.uViva, presencia); gl.uniform1i(u.uC0, 3); gl.uniform1i(u.uC1, 4);
+    gl.uniform1f(u.uHombros, (Math.sin(t * .63 + .6) * 3.2 + Math.sin(t * .37) * 2.6) * presencia);
+
+    // Como en una videollamada: el móvil que la graba también se mueve un poco
+    const cerca = 1 + presencia * (.035 + .012 * Math.sin(t * .23)), z = Math.max(w / ANCHO, h / ALTO) * cerca, vw = w / z, vh = h / z;   // como object-fit:cover, sin enseñar los bordes
+    const px = Math.max(0, Math.min(ANCHO - vw, 440 - vw / 2 + presencia * (Math.sin(t * .31) * 5 + Math.sin(t * .83) * 1.6))), py = Math.max(0, (ALTO - vh) * .12 + presencia * (Math.sin(t * .27 + 1) * 4 + Math.sin(t * .71) * 1.4));
     const g = fijo || { boca: e.boca, ancha: e.ancha, cierre, aliento: Math.sin(t * 1.5) * .5 + .5, giro: e.giro, lado: e.lado, sonrisa: e.sonrisa, ceja: e.ceja, mx: e.mx, my: e.my };
-    gl.uniform4f(u.uMarco, (ANCHO - vw) / 2 + 6, (ALTO - vh) * .12 + 6, vw - 12, vh - 12);
+    gl.uniform4f(u.uMarco, px + 6, py + 6, vw - 12, vh - 12);
     gl.uniform1f(u.uT, fijo ? 0 : t); gl.uniform1f(u.uBoca, g.boca); gl.uniform1f(u.uAncha, g.ancha); gl.uniform1f(u.uCierre, g.cierre);
-    gl.uniform1f(u.uAliento, g.aliento); gl.uniform1f(u.uGiro, g.giro); gl.uniform1f(u.uLado, g.lado); gl.uniform1f(u.uSonrisa, g.sonrisa);
+    gl.uniform1f(u.uAliento, g.aliento * (1 + presencia * .5)); gl.uniform1f(u.uGiro, g.giro); gl.uniform1f(u.uLado, g.lado); gl.uniform1f(u.uSonrisa, g.sonrisa);
     gl.uniform1f(u.uCeja, g.ceja); gl.uniform2f(u.uMira, g.mx, g.my); gl.uniform1f(u.uMezcla, mezcla * mezcla * (3 - 2 * mezcla));
     gl.uniform3fv(u.uAjAntes, antes.aj); gl.uniform3fv(u.uAjAhora, ahora.aj);
     [propia, antes, ahora].forEach((x, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x.t); });
@@ -184,8 +239,11 @@ export function darVida(lienzo, foto) {
   }
   return {
     pintar,
-    estado(x) { if (x !== estado) { estado = x; proximaMirada = 0; } },
-    animo(a) { const g = GESTOS[a] || GESTOS.tranquila; meta.sonrisa = g[0]; meta.ceja = g[1]; },
+    ponerCara(c) { cara = c; },
+    despedida() { if (cara) cara.despedida(); },
+    get enMovimiento() { return presencia > .5; },
+    estado(x) { if (cara) cara.estado(x); if (x !== estado) { estado = x; proximaMirada = 0; } },
+    animo(a) { if (cara) cara.animo(a); const g = GESTOS[a] || GESTOS.tranquila; meta.sonrisa = g[0]; meta.ceja = g[1]; },
     // Devuelve false si la foto no encaja con su cara; entonces se queda como estaba.
     vestir(im) {
       let nueva = propia;

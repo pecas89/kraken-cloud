@@ -28,7 +28,7 @@
   :focus-visible { outline:2px solid var(--miel); outline-offset:3px; }
 
   .movil { position:relative; height:100dvh; max-width:480px; margin:0 auto; display:flex; flex-direction:column; overflow:hidden; }
-  .retrato { isolation:isolate; position:absolute; inset:0 0 auto; height:66%; border:0; padding:0; background:none; overflow:hidden; display:block; width:100%; }
+  .retrato { isolation:isolate; position:absolute; inset:0; height:100%; border:0; padding:0; background:none; overflow:hidden; display:block; width:100%; }
   .retrato img { width:100%; height:100%; object-fit:cover; object-position:50% 12%; display:block; transform-origin:50% 35%; transform:scale(calc(1 + var(--nivel,0) * .018)); transition:filter .8s; }
   .retrato canvas { position:absolute; inset:0; width:100%; height:100%; transition:filter .8s; }
   .retrato video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 12%; opacity:0; }
@@ -36,17 +36,15 @@
   .movil[data-video] #video { opacity:1; }
   #cine { position:absolute; inset:0; z-index:1; visibility:hidden; }
   .movil[data-cine] #cine { visibility:visible; }
-  .movil[data-cine] .retrato { height:100%; }
-  .movil[data-cine] .retrato::after { background:linear-gradient(#15110e80 0,#15110e00 16%,#15110e00 46%,#15110eb3 66%,#15110ef2 100%); }
-  .movil[data-cine] :is(h1,.estado,.suyo,.tuyo,.nota) { text-shadow:0 1px 10px #15110ecc; }
-  .movil[data-cine] :is(.estado,.tuyo,.nota) { color:#e2d6c8; }
+  .movil :is(h1,.estado,.suyo,.tuyo,.nota) { text-shadow:0 1px 10px #15110ecc; }
+  .movil :is(.estado,.tuyo,.nota) { color:#e2d6c8; }
   .ideas { display:flex; gap:8px; overflow-x:auto; margin:10px -22px 0; padding:0 22px; scrollbar-width:none; visibility:hidden; }
   .ideas .boton { flex:none; min-height:44px; background:#241c16d9; font-size:14px; }
   .movil:is([data-estado=escucha],[data-estado=texto]) .ideas { visibility:visible; }
   .movil:has(.orden:not([hidden])) .ideas, .movil:has(#dialogo[hidden]) .ideas { display:none; }
   .hd { display:block; width:100%; border-radius:12px; margin:0 0 12px; }
   .hd[hidden] { display:none; }
-  .retrato::after { content:""; position:absolute; inset:0; z-index:4; background:linear-gradient(#15110e99 0,#15110e00 22%,#15110e00 48%,#15110ecc 82%,var(--noche) 100%); }
+  .retrato::after { content:""; position:absolute; inset:0; z-index:4; background:linear-gradient(#15110e80 0,#15110e00 16%,#15110e00 46%,#15110eb3 66%,#15110ef2 100%); }
   .movil[data-estado=inicio] .retrato :is(img,canvas) { filter:saturate(.85) brightness(.85); }
 
   .arriba { position:relative; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:calc(env(safe-area-inset-top) + 14px) 18px 0; pointer-events:none; }
@@ -292,7 +290,8 @@ async function decir(d, yo) {
       fuente.buffer = audio;
       fuente.connect(analisisVoz);
       fuente.onended = fin;
-      fuente.start();
+      suLabios = labiosDe ? labiosDe(audio) : null;
+      fuente.start(); vozDesde = ctx.currentTime;
     });
     fuente = null;
     if (yo.callada) break;
@@ -449,7 +448,16 @@ function escuchar() {
   vaciarOido(); oido.vigila = false;
   oido.activo = !soloTexto && !silenciado;
   poner(soloTexto ? 'texto' : silenciado ? 'mudo' : 'escucha');
+  if (llamada) llamada.callados = Date.now();
 }
+// Si los dos os quedáis callados, habla ella. Dos veces como mucho: después espera a que le hables.
+setInterval(() => {
+  const yo = llamada;
+  if (!yo || estado !== 'escucha' || yo.ocupada || oido.hablando || document.hidden || !$('orden').hidden || yo.sola >= 2) return;
+  if (Date.now() - yo.callados < (yo.sola ? 45000 : 20000)) return;
+  yo.sola++;
+  turno({ tipo: 'silencio', rotulo: 'Va a decirte algo…' });
+}, 1000);
 
 // ---- La llamada ----
 async function turno(peticion) {
@@ -465,6 +473,7 @@ async function turno(peticion) {
     if (d.nada && veniaDeCorte) yo.falsas++;
     if (!d.nada) {
       if (d.oido) linea('tuyo', d.oido);
+      if (peticion.tipo === 'audio' || peticion.tipo === 'texto') yo.sola = 0;
       if (d.sigue) yo.sigue = true;
       await decir(d, yo);
       if (!yo.cortada) await pausa(250);
@@ -485,7 +494,7 @@ async function turno(peticion) {
 async function llamar() {
   if (llamada) return;
   if (!clave()) return pedirClave();
-  const yo = llamada = { n: ++numero, corta: new AbortController(), desde: 0, falsas: 0, video: 0, intentosVideo: 0 }; camaraApagada = false;
+  const yo = llamada = { n: ++numero, corta: new AbortController(), desde: 0, falsas: 0, sola: 0, callados: Date.now(), video: 0, intentosVideo: 0 }; camaraApagada = false;
   avisar(''); quitarOrden(); $('t-llamar').textContent = 'Llamar'; $('dialogo').replaceChildren(); $('dialogo').hidden = false;
   $('llamar').hidden = true; $('mandos').hidden = false; $('b-memoria').hidden = true;
   silenciado = soloTexto = false; pintarMandos();
@@ -521,7 +530,7 @@ function colgar() {
   $('mandos').hidden = $('escribir').hidden = $('dialogo').hidden = true;
   $('llamar').hidden = $('b-memoria').hidden = false; $('reloj').textContent = '';
   poner('inicio', segundos > 3 ? 'Llamada terminada · ' + minutos(segundos) : '');
-  if (cine && segundos > 3) cine.despedida();
+  if (cine && segundos > 3) cine.despedida(); else if (viva && segundos > 3) viva.despedida();
   if (segundos > 3) pedir('/anastasia/casa/accion', { accion: 'colgar', segundos, video: Math.round(yo.video) }).catch(() => { });
 }
 const minutos = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -556,12 +565,13 @@ $('escribir').onsubmit = e => {
 
 // ---- El hilo de voz: dibuja el sonido real, azul el tuyo y miel el suyo ----
 const hilo = $('hilo'), trazo = hilo.getContext('2d'), onda = new Uint8Array(512), quieto = matchMedia('(prefers-reduced-motion:reduce)');
-let nivelSuave = 0;
+let nivelSuave = 0, labiosDe = null, suLabios = null, vozDesde = 0;
 // Boca: el volumen la abre; los sonidos agudos (e, i, s) la ensanchan y los graves (o, u) la recogen.
 const espectro = new Uint8Array(256), muestras = new Float32Array(512);
 function boca(ms) {
   if (estado !== 'habla') return [0, 0];
   if (!fuente) return [Math.max(0, Math.sin(ms / 78) * .5 + Math.sin(ms / 131) * .4) * .55, Math.sin(ms / 210) * .5];   // voz del móvil: no da el sonido
+  if (suLabios) return suLabios.en(ctx.currentTime - vozDesde - Math.min(.4, ctx.outputLatency || 0));   // con auriculares el sonido llega más tarde
   analisisVoz.getFloatTimeDomainData(muestras); analisisVoz.getByteFrequencyData(espectro);
   let s = 0; for (const x of muestras) s += x * x;
   const hz = ctx.sampleRate / 512, banda = (a, b) => { let t = 0, n = 0; for (let i = Math.round(a / hz); i < b / hz; i++) { t += espectro[i]; n++; } return t / n; };
@@ -598,6 +608,8 @@ const vivaLista = (async () => {
   $('viva').hidden = false;
   viva = darVida($('viva'), $('foto'));
   if (!viva) $('viva').hidden = true;
+  if (viva) import('/assets/anastasia-cara.js').then(async m => { labiosDe = m.labios; const c = await m.crearCara(); if (viva) viva.ponerCara(c); })
+    .catch(e => console.warn('Sin su cara en movimiento:', e.message));
   $('viva').addEventListener('webglcontextlost', () => { viva = null; $('viva').hidden = true; });
 })().catch(e => { viva = null; $('viva').hidden = true; console.warn('Retrato fijo:', e.message); });
 
