@@ -56,12 +56,19 @@ const retratar = id => generar(archivoHd(id), abrirFoto(id !== 'abrigo' && fs.ex
     // Simli admite hasta 5 MB: 2K solo donde se puede pedir JPEG
     (modelo, via) => /^gemini-2\.5/.test(modelo) ? {} : via === 'vertex' ? { imageSize: '2K', imageOutputOptions: { mimeType: 'image/jpeg', compressionQuality: 92 } } : { imageSize: '1K' });
 
+// Retrato vertical, encuadrado como una videollamada: es el primer y el último fotograma de sus vídeos (anastasia/cine.js).
+const archivoCine = id => path.join(CARPETA, 'cine-' + id);
+const posar = id => generar(archivoCine(id) + '.img', abrirFoto([archivoCine('abrigo') + '.img', archivoHd('abrigo')].find(f => id !== 'abrigo' && fs.existsSync(f)) || RETRATO),
+    `Create a new photorealistic vertical photograph of the same fictional, AI-generated adult woman, as seen on a phone video call. Keep her exact identity: face shape, blue eyes, long wavy blonde hair and natural makeup. She faces the camera directly and is centred, framed from the thighs up, with her head in the upper third of the picture. Relaxed shoulders, both hands empty and resting loosely in front of her waist, lips closed in a slight warm smile. She wears ${ARMARIO[id].ingles}. Background: a cosy living room in warm evening light, softly out of focus. Real skin texture, sharp eyes, soft window light. Tasteful everyday styling, no text, nothing covering her face or hands.`,
+    (modelo, via) => ({ aspectRatio: '9:16', ...(/^gemini-2\.5/.test(modelo) ? {} : via === 'vertex' ? { imageSize: '2K', imageOutputOptions: { mimeType: 'image/jpeg', compressionQuality: 92 } } : { imageSize: '1K' }) }));
+
 function abrirFoto(ruta) {
     const datos = fs.readFileSync(ruta);
     return { datos, tipo: datos[0] === 0x89 ? 'image/png' : datos.toString('latin1', 0, 4) === 'RIFF' ? 'image/webp' : 'image/jpeg' };
 }
 const leer = id => hecha(id) ? abrirFoto(id === 'abrigo' ? RETRATO : archivo(id)) : null;
 const leerHd = id => existe(id) && fs.existsSync(archivoHd(id)) ? abrirFoto(archivoHd(id)) : null;
+const leerCine = id => existe(id) && fs.existsSync(archivoCine(id) + '.img') ? abrirFoto(archivoCine(id) + '.img') : null;
 const tirar = id => { if (existe(id) && id !== 'abrigo') fs.rmSync(archivo(id), { force: true }); };
 
-module.exports = { ARMARIO, existe, hecha, coser, retratar, leer, leerHd, tirar };
+module.exports = { ARMARIO, existe, hecha, coser, retratar, posar, leer, leerHd, leerCine, archivoCine, tirar };

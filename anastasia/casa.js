@@ -18,6 +18,7 @@ const vertex = require('./vertex');
 const store = require('../functions/firestore_store');
 const ropero = require('./ropa');
 const camara = require('./video');
+const cine = require('./cine');
 const movil = require('./avisos');
 
 const ARCHIVO = process.env.CASA_ARCHIVO || path.join(__dirname, '..', 'functions', 'anastasia_casa.json');
@@ -448,6 +449,7 @@ function arrancar() {
     setInterval(() => {
         if (ocupado) return;
         ocupado = true;
+        revelar();
         revisarLlamadas().catch(e => console.warn('[CASA] llamadas:', e.message)).finally(() => { ocupado = false; });
     }, 30000).unref();
 }
@@ -530,6 +532,7 @@ async function ficha() {
     const cara = await caraDe(llevaPuesto());
     return {
         llamadas: { ...estado.llamadas, moviles: estado.moviles.length, clave: movil.publica(), avisos: estado.avisos.slice().sort((a, b) => a.a.localeCompare(b.a)).map(a => ({ id: a.id, texto: `${cuando(a.a)}${a.repite === 'no' ? '' : ` (${a.repite})`}: ${a.texto}` })) },
+        cine: cine.estado(llevaPuesto()),
         camara: { conectada: camara.conectada(), retrato: !!ropero.leerHd(llevaPuesto()), cara: !cara ? 'no' : cara.fallo ? 'fallo' : cara.lista ? 'lista' : 'haciendo' },
         recuerdos: estado.recuerdos.slice().reverse(), diario: estado.diario.slice().reverse(), perfil: estado.perfil, ultimaLlamada: estado.ultimaLlamada, voz: estado.ajustes.voz, voces: VOCES,
         ropa: llevaPuesto(), armario: Object.entries(ropero.ARMARIO).map(([id, x]) => ({ id, nombre: x.nombre, lista: ropero.hecha(id) })),
@@ -561,6 +564,7 @@ async function video() {
 }
 
 let grabando = false;
+const revelar = () => cine.mirar().catch(e => console.warn('[CASA] cine:', e.message));
 async function accion(j) {
     await cargar();
     switch (j.accion) {
@@ -587,6 +591,22 @@ async function accion(j) {
             estado.ajustes = { ...estado.ajustes, ropa: j.ropa };
             break;
         }
+        case 'posar': {
+            const v = cine.estado(llevaPuesto());
+            if (v.haciendo || v.listos.length) throw error(409, 'Con esta ropa ya tiene vídeos.');
+            comprobarTope();
+            const r = await ropero.posar(llevaPuesto());
+            sumarGasto(r.usd);
+            if (!r.ok) { guardar(); throw error(502, 'No ha salido el retrato. Prueba otra vez en un momento.'); }
+            cine.borrar(llevaPuesto());
+            break;
+        }
+        case 'rodar':
+            if (!ropero.leerCine(llevaPuesto())) throw error(400, 'Primero hay que hacer su retrato.');
+            cine.rodar(llevaPuesto());
+            revelar();
+            break;
+        case 'borrarCine': cine.borrar(llevaPuesto()); break;
         case 'retrato': {
             comprobarTope();
             const r = await ropero.retratar(llevaPuesto());
@@ -619,4 +639,4 @@ async function accion(j) {
     return ficha();
 }
 
-module.exports = { turno, voz, ficha, accion, orden, arrancar, video, prenda: ropero.leer, retratoHd: ropero.leerHd, _test: { reiniciar() { estado = null; miradaCara = 0; dichos.clear(); trabajo = { a: 0, dato: null }; }, enCurso: () => enCurso, partir, deRoma, revisarLlamadas, estado: () => estado } };
+module.exports = { turno, voz, ficha, accion, orden, arrancar, video, prenda: ropero.leer, retratoHd: ropero.leerHd, retratoCine: ropero.leerCine, clip: cine.ruta, _test: { reiniciar() { estado = null; miradaCara = 0; dichos.clear(); trabajo = { a: 0, dato: null }; }, enCurso: () => enCurso, partir, deRoma, revisarLlamadas, estado: () => estado } };

@@ -28,14 +28,25 @@
   :focus-visible { outline:2px solid var(--miel); outline-offset:3px; }
 
   .movil { position:relative; height:100dvh; max-width:480px; margin:0 auto; display:flex; flex-direction:column; overflow:hidden; }
-  .retrato { position:absolute; inset:0 0 auto; height:66%; border:0; padding:0; background:none; overflow:hidden; display:block; width:100%; }
+  .retrato { isolation:isolate; position:absolute; inset:0 0 auto; height:66%; border:0; padding:0; background:none; overflow:hidden; display:block; width:100%; }
   .retrato img { width:100%; height:100%; object-fit:cover; object-position:50% 12%; display:block; transform-origin:50% 35%; transform:scale(calc(1 + var(--nivel,0) * .018)); transition:filter .8s; }
   .retrato canvas { position:absolute; inset:0; width:100%; height:100%; transition:filter .8s; }
-  .retrato video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 12%; opacity:0; transition:opacity .7s; }
-  .movil[data-video] .retrato video { opacity:1; }
+  .retrato video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 12%; opacity:0; }
+  #video { transition:opacity .7s; z-index:3; }
+  .movil[data-video] #video { opacity:1; }
+  #cine { position:absolute; inset:0; z-index:1; visibility:hidden; }
+  .movil[data-cine] #cine { visibility:visible; }
+  .movil[data-cine] .retrato { height:100%; }
+  .movil[data-cine] .retrato::after { background:linear-gradient(#15110e80 0,#15110e00 16%,#15110e00 46%,#15110eb3 66%,#15110ef2 100%); }
+  .movil[data-cine] :is(h1,.estado,.suyo,.tuyo,.nota) { text-shadow:0 1px 10px #15110ecc; }
+  .movil[data-cine] :is(.estado,.tuyo,.nota) { color:#e2d6c8; }
+  .ideas { display:flex; gap:8px; overflow-x:auto; margin:10px -22px 0; padding:0 22px; scrollbar-width:none; visibility:hidden; }
+  .ideas .boton { flex:none; min-height:44px; background:#241c16d9; font-size:14px; }
+  .movil:is([data-estado=escucha],[data-estado=texto]) .ideas { visibility:visible; }
+  .movil:has(.orden:not([hidden])) .ideas, .movil:has(#dialogo[hidden]) .ideas { display:none; }
   .hd { display:block; width:100%; border-radius:12px; margin:0 0 12px; }
   .hd[hidden] { display:none; }
-  .retrato::after { content:""; position:absolute; inset:0; background:linear-gradient(#15110e99 0,#15110e00 22%,#15110e00 48%,#15110ecc 82%,var(--noche) 100%); }
+  .retrato::after { content:""; position:absolute; inset:0; z-index:4; background:linear-gradient(#15110e99 0,#15110e00 22%,#15110e00 48%,#15110ecc 82%,var(--noche) 100%); }
   .movil[data-estado=inicio] .retrato :is(img,canvas) { filter:saturate(.85) brightness(.85); }
 
   .arriba { position:relative; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:calc(env(safe-area-inset-top) + 14px) 18px 0; pointer-events:none; }
@@ -93,13 +104,13 @@
   .recuerdos { list-style:none; margin:0; padding:0; }
   .recuerdos li { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0; border-top:1px solid var(--borde); font-size:15px; }
   .recuerdos button { flex:none; min-height:44px; border:0; background:none; color:var(--miel); font-weight:500; padding:0 4px 0 12px; }
-  @media (max-height:700px) { .dialogo { height:112px; } .mando i { width:56px; height:56px; } h1 { font-size:32px; } .retrato { height:60%; } }
+  @media (max-height:700px) { .ideas { display:none; } .dialogo { height:112px; } .mando i { width:56px; height:56px; } h1 { font-size:32px; } .retrato { height:60%; } }
   @media (prefers-reduced-motion:reduce) { .retrato img { transform:none; transition:none; } }
 </style>
 </head>
 <body>
 <main class="movil" id="movil" data-estado="inicio">
-  <button class="retrato" id="retrato" type="button" aria-label="Interrumpir a Anastasia" disabled><img id="foto" src="/assets/anastasia-casa.jpg" alt="Anastasia"><canvas id="viva" aria-hidden="true" hidden></canvas><video id="video" aria-hidden="true" playsinline autoplay muted></video></button>
+  <button class="retrato" id="retrato" type="button" aria-label="Interrumpir a Anastasia" disabled><img id="foto" src="/assets/anastasia-casa.jpg" alt="Anastasia"><canvas id="viva" aria-hidden="true" hidden></canvas><span id="cine" aria-hidden="true"></span><video id="video" aria-hidden="true" playsinline autoplay muted></video></button>
   <audio id="sonido" autoplay></audio>
   <div class="arriba">
     <span class="reloj" id="reloj" role="timer"></span>
@@ -110,6 +121,7 @@
     <p class="estado" id="estado" role="status">&nbsp;</p>
     <canvas id="hilo" aria-hidden="true"></canvas>
     <div class="dialogo" id="dialogo" aria-live="polite" hidden></div>
+    <div class="ideas" id="ideas" aria-label="Ideas para decirle"></div>
     <div class="orden" id="orden" role="alertdialog" aria-labelledby="t-orden" hidden>
       <p id="t-orden"></p>
       <div class="fila"><button class="boton si" id="orden-si" type="button">Confirmar</button><button class="boton" id="orden-no" type="button">No</button></div>
@@ -155,10 +167,15 @@
   <h3>Su ropa</h3>
   <p id="p-ropa">También puedes pedírselo en la llamada. La primera vez que se pone algo tarda hasta un minuto y cuesta unos 0,07 $.</p>
   <div class="fila" id="armario"></div>
-  <h3>Vídeo en directo</h3>
-  <p id="p-camara" aria-live="polite"></p>
-  <img id="hd" class="hd" alt="Su nuevo retrato" hidden>
-  <div class="fila" id="camara"></div>
+  <h3>Que se mueva de verdad</h3>
+  <p id="p-cine" aria-live="polite"></p>
+  <img id="pose" class="hd" alt="Su nuevo retrato" hidden>
+  <div class="fila" id="b-cine"></div>
+  <details id="simli"><summary>Vídeo en directo con Simli (opcional, de pago)</summary>
+    <p id="p-camara" aria-live="polite"></p>
+    <img id="hd" class="hd" alt="Su nuevo retrato" hidden>
+    <div class="fila" id="camara"></div>
+  </details>
   <h3>Que te llame ella</h3>
   <p id="p-llamadas" aria-live="polite"></p>
   <div class="fila" id="llamadas"></div>
@@ -195,7 +212,7 @@ const pausa = ms => new Promise(r => setTimeout(r, ms));
 
 let llamada = null;      // { n, corta: AbortController, desde }
 let numero = 0, estado = 'inicio', silenciado = false, soloTexto = false;
-let viva = null, puesta = 'abrigo', video = null, analisisVideo = null, camaraApagada = false;
+let cine = null, cineDe = '', viva = null, puesta = 'abrigo', video = null, analisisVideo = null, camaraApagada = false;
 let ctx = null, analisisVoz = null, analisisMicro = null, micro = null, origenMicro = null, nodoMicro = null, oidoListo = null, fuente = null, bloqueoPantalla = null;
 
 const ROTULOS = { llamando: 'Llamando…', escucha: 'Te escucha', piensa: 'Pensando…', habla: 'Hablando', texto: 'Escríbele cuando quieras', mudo: 'Micrófono silenciado' };
@@ -203,6 +220,7 @@ function poner(e, rotulo) {
   estado = e;
   $('movil').dataset.estado = e;
   if (viva) viva.estado(e);
+  if (cine) cine.estado(e);
   $('estado').textContent = rotulo ?? ROTULOS[e] ?? '';
   $('retrato').disabled = e !== 'habla';
 }
@@ -225,7 +243,7 @@ async function pedir(ruta, cuerpo, señal) {
   let r;
   try {
     r = await fetch(API + ruta, {
-      method: cuerpo ? 'POST' : 'GET', cache: 'no-store', signal: señal, keepalive: !!cuerpo && cuerpo.accion === 'colgar',
+      method: cuerpo ? 'POST' : 'GET', cache: ruta.startsWith('/anastasia/casa/clip') ? 'default' : 'no-store', signal: señal, keepalive: !!cuerpo && cuerpo.accion === 'colgar',
       headers: { 'x-kraken-token': clave(), ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) },
       body: cuerpo ? JSON.stringify(cuerpo) : undefined
     });
@@ -234,7 +252,7 @@ async function pedir(ruta, cuerpo, señal) {
     throw new Error('No hay conexión con el servidor de Anastasia.');
   }
   if (r.ok && (r.headers.get('content-type') || '').startsWith('audio/')) return r.arrayBuffer();
-  if (r.ok && (r.headers.get('content-type') || '').startsWith('image/')) return r.blob();
+  if (r.ok && (r.headers.get('content-type') || '').match(/^(image|video)\//)) return r.blob();
   const j = await r.json().catch(() => ({}));
   if (r.ok && j.ok) return j;
   // Un motor sin actualizar contesta 200 con su ficha general, sin "ok".
@@ -259,7 +277,8 @@ async function decir(d, yo) {
     if (conVideo) await video.decir(audio);
     if (llamada !== yo) return;
     if (n === 0) {
-      linea('suyo', d.texto); poner('habla', video && camaraApagada ? 'Hablando · cámara apagada' : undefined); oirInterrupciones(yo);
+      if (cine) { cine.antesDeHablar(d.animo, !yo.saludada); yo.saludada = true; }
+      linea('suyo', d.texto); poner('habla', video && camaraApagada && !cine ? 'Hablando · cámara apagada' : undefined); oirInterrupciones(yo);
       if (viva) viva.animo(d.animo);
       apuntes(d);
       if (d.ropa) cambiarRopa(d.ropa).catch(e => { if (llamada === yo) avisar(e.message); });
@@ -484,6 +503,7 @@ async function llamar() {
   if (sinMicro) { soloTexto = true; pintarMandos(); }
   if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { if (llamada === yo) bloqueoPantalla = w; else w.release(); }).catch(() => { });
   yo.finTono = tono(yo);
+  if (cine) cine.arrancar();
   yo.conectando = ponerVideo(yo);
   yo.desde = Date.now();
   await turno({ tipo: 'saludo' });
@@ -501,6 +521,7 @@ function colgar() {
   $('mandos').hidden = $('escribir').hidden = $('dialogo').hidden = true;
   $('llamar').hidden = $('b-memoria').hidden = false; $('reloj').textContent = '';
   poner('inicio', segundos > 3 ? 'Llamada terminada · ' + minutos(segundos) : '');
+  if (cine && segundos > 3) cine.despedida();
   if (segundos > 3) pedir('/anastasia/casa/accion', { accion: 'colgar', segundos, video: Math.round(yo.video) }).catch(() => { });
 }
 const minutos = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -520,6 +541,12 @@ $('teclado').onclick = () => {
   if (soloTexto) $('texto').focus();
   if (llamada && !llamada.ocupada) escuchar();
 };
+$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Cámbiate de ropa', 'Recuérdame una cosa', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
+  const b = document.createElement('button');
+  b.className = 'boton'; b.type = 'button'; b.textContent = t;
+  b.onclick = () => { if (llamada && !llamada.ocupada && !oido.hablando) { linea('tuyo', t); turno({ tipo: 'texto', texto: t }); } };
+  return b;
+}));
 $('escribir').onsubmit = e => {
   e.preventDefault();
   const t = $('texto').value.trim();
@@ -543,7 +570,7 @@ function boca(ms) {
 }
 (function dibujar(ms = 0) {
   requestAnimationFrame(dibujar);
-  if (viva && (!video || camaraApagada)) viva.pintar(ms, ...boca(ms));
+  if (cine && cine.visible) cine.tic(); else if (viva && (!video || camaraApagada)) viva.pintar(ms, ...boca(ms));
   const w = hilo.clientWidth, h = hilo.clientHeight, dpr = devicePixelRatio || 1;
   if (hilo.width !== Math.round(w * dpr)) { hilo.width = Math.round(w * dpr); hilo.height = Math.round(h * dpr); }
   const de = estado === 'habla' ? (video && !camaraApagada ? analisisVideo : analisisVoz) : estado === 'escucha' ? analisisMicro : null;
@@ -590,7 +617,7 @@ function cambiarRopa(id) {
   if (cambiandose) return cambiandose;
   return cambiandose = (async () => {
     const f = await pedir('/anastasia/casa/accion', { accion: 'ropa', ropa: id });
-    if (await ponerPrenda(id)) { if (llamada) cambiarVideo(llamada); return f; }
+    if (await ponerPrenda(id)) { ponerCine(f.cine); if (llamada) cambiarVideo(llamada); return f; }
     await pedir('/anastasia/casa/accion', { accion: 'ropaMala', ropa: id });
     await ponerPrenda('abrigo');
     throw new Error('Esa prenda no le quedó bien en la foto. Pídesela otra vez y la intento de nuevo.');
@@ -628,9 +655,38 @@ async function cambiarVideo(yo) {   // otra ropa es otra cara grabada: cambia cu
   await ponerVideo(yo);
 }
 
+// ---- Vídeos suyos: sustituyen a la foto animada en cuanto están los dos imprescindibles ----
+let colaCine = Promise.resolve(), relojCine = 0;
+function ponerCine(c) {
+  clearTimeout(relojCine);
+  if (c.haciendo) relojCine = setTimeout(async () => {
+    const f = await pedir('/anastasia/casa').catch(() => null);
+    if (!f) return ponerCine(c);
+    if ($('d-memoria').open) pintarCine(f);
+    ponerCine(f.cine);
+  }, 15000);
+  const id = ['quieta', 'habla'].every(n => c.listos.includes(n)) ? c.ropa + '-' + c.version : '';
+  if (id !== cineDe) { if (cine) cine.cerrar(); cine = null; cineDe = id; }
+  if (!id) return;
+  return colaCine = colaCine.then(async () => {
+    const { crearCine } = await import('/assets/anastasia-cine.js');
+    if (cineDe !== id) return;
+    cine = cine || crearCine($('cine'), si => $('movil').toggleAttribute('data-cine', si));
+    for (const n of ['quieta', 'habla', 'saluda', 'escucha', 'animada', 'beso']) {
+      if (!c.listos.includes(n) || cine.tiene(n)) continue;
+      const v = await pedir(`/anastasia/casa/clip?id=${c.ropa}&n=${n}&v=${c.version}`);
+      if (cineDe !== id) return;
+      cine.cargar(n, v);
+    }
+  }).catch(e => console.warn('Sin sus vídeos:', e.message));
+}
+
 async function vestirComoAntes() {
-  if (!clave() || quieto.matches) return;
-  try { await ponerPrenda((await pedir('/anastasia/casa')).ropa); } catch (e) { }
+  if (!clave()) return;
+  const f = await pedir('/anastasia/casa').catch(() => null);
+  if (!f) return;
+  ponerCine(f.cine);
+  if (!quieto.matches) await ponerPrenda(f.ropa).catch(() => { });
 }
 vestirComoAntes();
 
@@ -729,6 +785,40 @@ if (new URLSearchParams(location.search).has('contesta')) {
   entrante(true);
 }
 
+let fotoPose = '';
+async function pintarCine(f, aviso) {
+  const c = f.cine, listos = c.listos.length, boton = (t, si, accion, espera, pregunta) => {
+    const b = document.createElement('button');
+    b.className = 'boton' + (si ? ' si' : ''); b.type = 'button'; b.textContent = t;
+    b.onclick = async () => {
+      if (pregunta && !confirm(pregunta)) return;
+      [...$('b-cine').children].forEach(x => { x.disabled = true; });
+      $('p-cine').textContent = espera;
+      if (accion === 'posar') fotoPose = '';
+      try { const g = await pedir('/anastasia/casa/accion', { accion }); pintarMemoria(g); ponerCine(g.cine); } catch (e) { pintarCine(f, e.message); }
+    };
+    return b;
+  };
+  const precio = `unos ${Math.ceil(c.precio)} o ${Math.ceil(c.precio) + 1} $`, elige = c.retrato && !c.haciendo && !listos && !c.fallos;
+  $('p-cine').textContent = aviso || (c.haciendo ? `Haciendo sus vídeos: ${listos} de ${c.total}. Tarda unos minutos. Puedes cerrar esto y llamarla; aparecerán solos.`
+    : c.fallos ? `${c.motivo} Listos ${listos} de ${c.total}.`
+    : listos ? 'Listo: con esta ropa ya la ves en vídeo.'
+    : elige ? `¿Te gusta? Con este retrato se hacen ${c.total} vídeos suyos. Cuesta ${precio}, una sola vez con esta ropa.`
+    : 'Vídeos de verdad: te saluda, te escucha, habla con las manos y te manda besos. Primero se le hace un retrato: tarda hasta dos minutos y cuesta unos 0,15 $.');
+  const otraVez = boton('Empezar de nuevo', false, 'borrarCine', 'Borrando…', `¿Borrar los vídeos con esta ropa? Volver a hacerlos cuesta ${precio}.`);
+  $('b-cine').replaceChildren(...(c.haciendo ? [] : c.fallos ? [boton('Reintentar los que faltan', true, 'rodar', 'Encargando los vídeos…'), otraVez] : listos ? [otraVez]
+    : elige ? [boton('Me gusta, haz los vídeos', true, 'rodar', 'Encargando los vídeos…'), boton('Hacer otro retrato', false, 'posar', 'Haciendo otro retrato…')]
+    : [boton('Hacer su retrato', true, 'posar', 'Haciendo el retrato…')]));
+  $('pose').hidden = !elige;
+  if (elige && fotoPose !== f.ropa) {
+    fotoPose = f.ropa;
+    try {
+      const url = URL.createObjectURL(await pedir('/anastasia/casa/ropa?cine=1&id=' + f.ropa));
+      if ($('pose').src) URL.revokeObjectURL($('pose').src);
+      $('pose').src = url;
+    } catch (e) { fotoPose = ''; $('pose').hidden = true; }
+  }
+}
 let fotoHd = '';
 async function pintarCamara(f, aviso) {
   const c = f.camara, boton = (t, si, accion, espera) => {
@@ -778,7 +868,8 @@ function pintarMemoria(f) {
     };
     return b;
   }));
-  pintarCamara(f); pintarLlamadas(f.llamadas);
+  pintarCine(f); pintarCamara(f); if (f.camara.cara !== 'no') $('simli').open = true;
+  pintarLlamadas(f.llamadas);
   $('voces').replaceChildren(...Object.entries(f.voces).map(([id, nombre]) => {
     const b = document.createElement('button');
     b.className = 'boton'; b.type = 'button'; b.textContent = nombre; b.setAttribute('aria-pressed', id === f.voz);

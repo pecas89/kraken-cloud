@@ -316,10 +316,34 @@ async function generar({ clave, modelos, cuerpo, precio = PRECIO.rapido, plazoMs
     return { ok: false, error: ultimo || 'sin respuesta de Gemini / Vertex AI' };
 }
 
+/**
+ * largo(modelo, 'predictLongRunning'|'fetchPredictOperation', cuerpo) — operaciones largas (vídeo con Veo). Solo Vertex.
+ * Lanza un error con .estado si Google lo rechaza.
+ */
+const REGION_VIDEO = process.env.VERTEX_REGION_VIDEO || 'us-central1';
+async function largo(modelo, metodo, cuerpo) {
+    const p = proyecto();
+    let fallo = Object.assign(new Error('sin credencial de Vertex AI'), { estado: 401 });
+    for (const tok of p ? [getToken, getGceMetadataToken] : []) {
+        const t = await tok().catch(() => null);
+        if (!t) continue;
+        const r = await fetch(`https://${REGION_VIDEO}-aiplatform.googleapis.com/v1/projects/${p}/locations/${REGION_VIDEO}/publishers/google/models/${modelo}:${metodo}`, {
+            method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(90000)
+        });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok) return j;
+        fallo = Object.assign(new Error(`${modelo}: ${r.status} ${(j.error && j.error.message) || ''}`.slice(0, 260)), { estado: r.status });
+        if (r.status !== 401 && r.status !== 403) break;
+    }
+    throw fallo;
+}
+// Gasto puntual que Pedro ha aceptado en pantalla: cuenta en el total, pero no deja sin IA al resto del día.
+function apuntar(usd) { gasto.usdTotal += usd; guardarGasto(); }
+
 function estadoGasto() {
     rodarDia();
     return { ...gasto, usdDia: +gasto.usdDia.toFixed(3), usdTotal: +gasto.usdTotal.toFixed(3), topeDia: TOPE_DIA };
 }
 function cargarGasto(g) { if (g && typeof g === 'object') Object.assign(gasto, g); }
 
-module.exports = { pregunta, generar, estadoGasto, cargarGasto };
+module.exports = { pregunta, generar, largo, apuntar, estadoGasto, cargarGasto };

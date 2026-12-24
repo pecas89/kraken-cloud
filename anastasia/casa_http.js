@@ -8,6 +8,7 @@
  *   POST /anastasia/casa/orden      { id, si } confirma o descarta la orden que ella ha preparado
  *   GET  /anastasia/casa/voz?id=&n= WAV de un trozo de una respuesta
  *   GET  /anastasia/casa/ropa?id=   foto de una prenda ya hecha (con &hd=1, su retrato para el vídeo)
+ *   GET  /anastasia/casa/clip?id=&n= uno de sus vídeos (y ropa?cine=1, el retrato del que salen)
  *   POST /anastasia/casa/video      -> { sesion } pase para el vídeo en directo (null: usar la foto animada)
  *   POST /anastasia/casa/accion     { accion, ... }
  * Todo salvo la página y la entrada exige x-kraken-token (clave de mando o sesión de Google).
@@ -22,6 +23,7 @@ const ESTATICOS = {
     '/llamada.html': ['llamada.html', 'text/html; charset=utf-8'],
     '/assets/anastasia-casa.jpg': ['assets/anastasia-casa.jpg', 'image/jpeg'],
     '/assets/anastasia-viva.js': ['assets/anastasia-viva.js', 'text/javascript; charset=utf-8'],
+    '/assets/anastasia-cine.js': ['assets/anastasia-cine.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-video.js': ['assets/anastasia-video.js', 'text/javascript; charset=utf-8'],
     '/assets/simli-client.js': ['assets/simli-client.js', 'text/javascript; charset=utf-8'],
     '/llamada-sw.js': ['llamada-sw.js', 'text/javascript; charset=utf-8'],
@@ -86,10 +88,16 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
         if (op === 'POST /anastasia/casa/video') return json(200, { ok: true, sesion: await casa.video() });
         if (op === 'POST /anastasia/casa/accion') return json(200, { ok: true, ...await casa.accion(await leerJson(req)) });
         if (op === 'GET /anastasia/casa/ropa') {
-            const p = (url.searchParams.has('hd') ? casa.retratoHd : casa.prenda)(url.searchParams.get('id'));
+            const p = (url.searchParams.has('cine') ? casa.retratoCine : url.searchParams.has('hd') ? casa.retratoHd : casa.prenda)(url.searchParams.get('id'));
             if (!p) return json(404, { ok: false, error: 'Esa foto todavía no está lista.' });
             res.writeHead(200, { 'Content-Type': p.tipo, 'Content-Length': p.datos.length, 'Cache-Control': 'private, no-cache' });
             return res.end(p.datos);
+        }
+        if (op === 'GET /anastasia/casa/clip') {
+            const f = casa.clip(url.searchParams.get('id'), url.searchParams.get('n'));
+            if (!f) return json(404, { ok: false, error: 'Ese vídeo todavía no está listo.' });
+            res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'private, max-age=31536000, immutable' });
+            return fs.createReadStream(f).on('error', () => res.destroy()).pipe(res);
         }
         if (op === 'GET /anastasia/casa/voz') {
             const wav = await casa.voz(url.searchParams.get('id'), url.searchParams.get('n'));
