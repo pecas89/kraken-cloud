@@ -29,6 +29,8 @@
   .retrato { position:absolute; inset:0 0 auto; height:66%; border:0; padding:0; background:none; overflow:hidden; display:block; width:100%; }
   .retrato img { width:100%; height:100%; object-fit:cover; object-position:50% 12%; display:block; transform-origin:50% 35%; transform:scale(calc(1 + var(--nivel,0) * .018)); transition:filter .8s; }
   .retrato canvas { position:absolute; inset:0; width:100%; height:100%; transition:filter .8s; }
+  .retrato video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 12%; opacity:0; transition:opacity .7s; }
+  .movil[data-video] .retrato video { opacity:1; }
   .retrato::after { content:""; position:absolute; inset:0; background:linear-gradient(#15110e99 0,#15110e00 22%,#15110e00 48%,#15110ecc 82%,var(--noche) 100%); }
   .movil[data-estado=inicio] .retrato :is(img,canvas) { filter:saturate(.85) brightness(.85); }
 
@@ -87,7 +89,8 @@
 </head>
 <body>
 <main class="movil" id="movil" data-estado="inicio">
-  <button class="retrato" id="retrato" type="button" aria-label="Interrumpir a Anastasia" disabled><img id="foto" src="/assets/anastasia-casa.jpg" alt="Anastasia"><canvas id="viva" aria-hidden="true" hidden></canvas></button>
+  <button class="retrato" id="retrato" type="button" aria-label="Interrumpir a Anastasia" disabled><img id="foto" src="/assets/anastasia-casa.jpg" alt="Anastasia"><canvas id="viva" aria-hidden="true" hidden></canvas><video id="video" aria-hidden="true" playsinline autoplay muted></video></button>
+  <audio id="sonido" autoplay></audio>
   <div class="arriba">
     <span class="reloj" id="reloj" role="timer"></span>
     <button class="plano" id="b-memoria" type="button">Memoria, ropa y voz</button>
@@ -170,7 +173,7 @@ const pausa = ms => new Promise(r => setTimeout(r, ms));
 
 let llamada = null;      // { n, corta: AbortController, desde }
 let numero = 0, estado = 'inicio', silenciado = false, soloTexto = false;
-let viva = null, puesta = 'abrigo';
+let viva = null, puesta = 'abrigo', video = null, analisisVideo = null;
 let ctx = null, analisisVoz = null, analisisMicro = null, micro = null, origenMicro = null, nodoMicro = null, oidoListo = null, fuente = null, bloqueoPantalla = null;
 
 const ROTULOS = { llamando: 'Llamando…', escucha: 'Te escucha', piensa: 'Pensando…', habla: 'Hablando', texto: 'Escríbele cuando quieras', mudo: 'Micrófono silenciado' };
@@ -218,12 +221,22 @@ async function decir(d, yo) {
   for (let n = 0; n < d.trozos.length; n++) {
     const audio = await audios[n];
     if (llamada !== yo) return;
+    if (n === 0 && yo.finTono) {   // descuelga: deja de sonar el tono y, si el vídeo está a punto, lo espera
+      await Promise.race([yo.conectando, pausa(6000)]);
+      if (llamada !== yo) return;
+      yo.finTono(); yo.finTono = null;
+    }
+    const conVideo = audio && video && video.vivo;
+    if (conVideo) await video.decir(audio);
+    if (llamada !== yo) return;
     if (n === 0) {
       linea('suyo', d.texto); poner('habla'); oirInterrupciones(yo);
       if (viva) viva.animo(d.animo);
       if (d.ropa) cambiarRopa(d.ropa).catch(e => { if (llamada === yo) avisar(e.message); });
     }
     if (yo.callada) break;
+    if (conVideo) continue;
+    if (video) await video.fin();
     if (!audio) { await vozDelMovil(d.trozos.slice(n).join(' ')); break; }
     await new Promise(fin => {
       fuente = ctx.createBufferSource();
@@ -235,6 +248,7 @@ async function decir(d, yo) {
     fuente = null;
     if (yo.callada) break;
   }
+  if (video) await video.fin();
   oido.vigila = false;
 }
 function vozDelMovil(t) {
@@ -252,6 +266,7 @@ function vozDelMovil(t) {
 }
 function callar() {
   if (llamada) llamada.callada = true;
+  if (video) video.callar();
   if (fuente) { try { fuente.stop(); } catch (e) { } }
   if (window.speechSynthesis) speechSynthesis.cancel();
 }
@@ -362,7 +377,7 @@ async function turno(peticion) {
   if (!yo || yo.ocupada) return;
   const veniaDeCorte = yo.cortada; yo.cortada = false;
   yo.ocupada = true; oido.activo = oido.vigila = false; avisar('');
-  if (peticion.tipo !== 'saludo') poner('piensa');
+  if (peticion.tipo !== 'saludo') { poner('piensa'); if (!video) ponerVideo(yo); }
   try {
     const d = await pedir('/anastasia/casa/hablar', peticion, yo.corta.signal);
     if (llamada !== yo) return;
@@ -387,7 +402,7 @@ async function turno(peticion) {
 async function llamar() {
   if (llamada) return;
   if (!clave()) return pedirClave();
-  const yo = llamada = { n: ++numero, corta: new AbortController(), desde: 0, falsas: 0 };
+  const yo = llamada = { n: ++numero, corta: new AbortController(), desde: 0, falsas: 0, video: 0, intentosVideo: 0 };
   avisar(''); $('dialogo').replaceChildren(); $('dialogo').hidden = false;
   $('llamar').hidden = true; $('mandos').hidden = false; $('b-memoria').hidden = true;
   silenciado = soloTexto = false; pintarMandos();
@@ -405,6 +420,7 @@ async function llamar() {
   if (sinMicro) { soloTexto = true; pintarMandos(); }
   if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { if (llamada === yo) bloqueoPantalla = w; else w.release(); }).catch(() => { });
   yo.finTono = tono(yo);
+  yo.conectando = ponerVideo(yo);
   yo.desde = Date.now();
   await turno({ tipo: 'saludo' });
   if (sinMicro && llamada === yo) avisar(sinMicro);
@@ -413,7 +429,7 @@ function colgar() {
   const yo = llamada;
   if (!yo) return;
   llamada = null;
-  yo.corta.abort(); callar(); soltarMicro();
+  yo.corta.abort(); callar(); soltarMicro(); quitarVideo(yo);
   if (yo.finTono) yo.finTono();
   oido.activo = oido.vigila = false; vaciarOido();
   if (bloqueoPantalla) { bloqueoPantalla.release().catch(() => { }); bloqueoPantalla = null; }
@@ -421,7 +437,7 @@ function colgar() {
   $('mandos').hidden = $('escribir').hidden = $('dialogo').hidden = true;
   $('llamar').hidden = $('b-memoria').hidden = false; $('reloj').textContent = '';
   poner('inicio', segundos > 3 ? 'Llamada terminada · ' + minutos(segundos) : '');
-  if (segundos > 3) pedir('/anastasia/casa/accion', { accion: 'colgar', segundos }).catch(() => { });
+  if (segundos > 3) pedir('/anastasia/casa/accion', { accion: 'colgar', segundos, video: Math.round(yo.video) }).catch(() => { });
 }
 const minutos = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 setInterval(() => { if (llamada && llamada.desde) $('reloj').textContent = minutos((Date.now() - llamada.desde) / 1000); }, 500);
@@ -463,10 +479,10 @@ function boca(ms) {
 }
 (function dibujar(ms = 0) {
   requestAnimationFrame(dibujar);
-  if (viva) viva.pintar(ms, ...boca(ms));
+  if (viva && !video) viva.pintar(ms, ...boca(ms));
   const w = hilo.clientWidth, h = hilo.clientHeight, dpr = devicePixelRatio || 1;
   if (hilo.width !== Math.round(w * dpr)) { hilo.width = Math.round(w * dpr); hilo.height = Math.round(h * dpr); }
-  const de = estado === 'habla' ? analisisVoz : estado === 'escucha' ? analisisMicro : null;
+  const de = estado === 'habla' ? (video ? analisisVideo : analisisVoz) : estado === 'escucha' ? analisisMicro : null;
   let pico = 0;
   if (de) { de.getByteTimeDomainData(onda); for (const x of onda) pico = Math.max(pico, Math.abs(x - 128) / 128); }
   nivelSuave += (Math.min(1, pico * 1.6) - nivelSuave) * .2;
@@ -510,12 +526,44 @@ function cambiarRopa(id) {
   if (cambiandose) return cambiandose;
   return cambiandose = (async () => {
     const f = await pedir('/anastasia/casa/accion', { accion: 'ropa', ropa: id });
-    if (await ponerPrenda(id)) return f;
+    if (await ponerPrenda(id)) { if (llamada) cambiarVideo(llamada); return f; }
     await pedir('/anastasia/casa/accion', { accion: 'ropaMala', ropa: id });
     await ponerPrenda('abrigo');
     throw new Error('Esa prenda no le quedó bien en la foto. Pídesela otra vez y la intento de nuevo.');
   })().finally(() => { cambiandose = null; });
 }
+// ---- Vídeo en directo: si no está configurado o falla, se ve la foto animada y la llamada sigue ----
+async function ponerVideo(yo) {
+  if (yo.conectandoVideo || yo.sinVideo || yo.intentosVideo >= 3) return;
+  yo.conectandoVideo = true;
+  try {
+    const { sesion } = await pedir('/anastasia/casa/video', {}, yo.corta.signal);
+    if (!sesion) { yo.sinVideo = true; return; }
+    yo.intentosVideo++;
+    const { conectar } = await import('/assets/anastasia-video.js');
+    const v = await conectar({ sesion, video: $('video'), audio: $('sonido'), plazo: 12000, alCaer: () => quitarVideo(yo) });
+    if (llamada !== yo) return v.cerrar();
+    video = v; yo.intentosVideo = 0;
+    const s = $('sonido').srcObject;
+    analisisVideo = null;
+    if (s && s.getAudioTracks().length) { analisisVideo = ctx.createAnalyser(); analisisVideo.fftSize = 512; ctx.createMediaStreamSource(s).connect(analisisVideo); }
+    $('movil').dataset.video = '';
+  } catch (e) { if (e.name !== 'AbortError') console.warn('Sin vídeo:', e.message); }
+  finally { yo.conectandoVideo = false; }
+}
+function quitarVideo(yo) {
+  if (!video) return;
+  yo.video += video.segundos();
+  delete $('movil').dataset.video;
+  video.cerrar(); video = null;
+}
+async function cambiarVideo(yo) {   // otra ropa es otra cara grabada: cambia cuando termina de hablar
+  while (llamada === yo && (yo.ocupada || yo.conectandoVideo)) await pausa(150);
+  if (llamada !== yo) return;
+  quitarVideo(yo); yo.sinVideo = false; yo.intentosVideo = 0;
+  await ponerVideo(yo);
+}
+
 async function vestirComoAntes() {
   if (!clave() || quieto.matches) return;
   try { await ponerPrenda((await pedir('/anastasia/casa')).ropa); } catch (e) { }

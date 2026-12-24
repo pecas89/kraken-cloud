@@ -138,3 +138,28 @@ test('se cambia de ropa: solo del armario, y cada prenda se paga una vez', async
     responder = () => ({ ok: false, error: 'x' });
     await assert.rejects(casa.accion({ accion: 'ropa', ropa: 'rojo' }), { codigo: 502 });
 });
+
+test('vídeo en directo: solo con clave y con cara para lo que lleva puesto', async () => {
+    const real = globalThis.fetch, pedidos = [];
+    let respuesta = { ok: true, status: 200, json: async () => ({ session_token: 'pase' }) };
+    globalThis.fetch = async (u, o) => { pedidos.push([u, o.headers['x-simli-api-key'], JSON.parse(o.body).faceId]); return respuesta; };
+    const cara = '00000000-0000-4000-8000-00000000000';
+    try {
+        delete process.env.SIMLI_API_KEY; delete process.env.SIMLI_CARAS;
+        assert.equal(await casa.video(), null);
+        process.env.SIMLI_API_KEY = 'secreta'; process.env.SIMLI_CARAS = `abrigo:${cara}1, rojo:${cara}2, basura`;
+        assert.equal(await casa.video(), 'pase');
+        responder = () => ({ ok: true, usd: 0.07, partes: [{ inlineData: { mimeType: 'image/png', data: 'iQEC' } }] });
+        await casa.accion({ accion: 'ropa', ropa: 'rojo' });
+        assert.equal(await casa.video(), 'pase');
+        await casa.accion({ accion: 'ropa', ropa: 'lino' });
+        assert.equal(await casa.video(), null, 'sin cara grabada con esa ropa');
+        await casa.accion({ accion: 'ropa', ropa: 'abrigo' });
+        process.env.SIMLI_CARAS = cara + '3';
+        respuesta = { ok: false, status: 403, json: async () => ({ detail: 'sin minutos' }) };
+        assert.equal(await casa.video(), null, 'si Simli falla, la llamada sigue con la foto');
+        assert.deepEqual(pedidos, [1, 2, 3].map(n => ['https://api.simli.ai/compose/token', 'secreta', cara + n]));
+        const antes = (await casa.ficha()).gastoHoyUsd;
+        assert.equal(+((await casa.accion({ accion: 'colgar', segundos: 60, video: 600 })).gastoHoyUsd - antes).toFixed(3), 0.1);
+    } finally { globalThis.fetch = real; delete process.env.SIMLI_API_KEY; delete process.env.SIMLI_CARAS; }
+});

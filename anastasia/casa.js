@@ -17,6 +17,7 @@ const crypto = require('crypto');
 const vertex = require('./vertex');
 const store = require('../functions/firestore_store');
 const ropero = require('./ropa');
+const camara = require('./video');
 
 const ARCHIVO = process.env.CASA_ARCHIVO || path.join(__dirname, '..', 'functions', 'anastasia_casa.json');
 const TOPE_DIA = +(process.env.CASA_TOPE_DIA_USD || 1.5);
@@ -352,6 +353,14 @@ async function ficha() {
     };
 }
 
+// Pase para el vídeo en directo, o null si no hay cara grabada para lo que lleva puesto.
+async function video() {
+    await cargar();
+    if (!camara.hay(llevaPuesto())) return null;
+    comprobarTope();
+    return camara.abrir(llevaPuesto()).catch(e => { console.warn('[CASA] vídeo:', e.message); return null; });
+}
+
 async function accion(j) {
     await cargar();
     switch (j.accion) {
@@ -370,7 +379,8 @@ async function accion(j) {
             break;
         }
         case 'ropaMala': ropero.tirar(j.ropa); estado.ajustes = { ...estado.ajustes, ropa: 'abrigo' }; break;   // la foto no encajó con su cara
-        case 'colgar': estado.ultimaLlamada = { a: new Date().toISOString(), segundos: Math.max(0, Math.min(86400, Math.round(+j.segundos || 0))) };
+        case 'colgar': sumarGasto(camara.coste(Math.max(0, Math.min(7200, +j.video || 0))));
+            estado.ultimaLlamada = { a: new Date().toISOString(), segundos: Math.max(0, Math.min(86400, Math.round(+j.segundos || 0))) };
             enCurso = resumir().catch(e => console.warn('[CASA] resumen:', e.message));
             break;
         default: throw error(400, 'Acción desconocida.');
@@ -379,4 +389,4 @@ async function accion(j) {
     return ficha();
 }
 
-module.exports = { turno, voz, ficha, accion, prenda: ropero.leer, _test: { reiniciar() { estado = null; dichos.clear(); trabajo = { a: 0, dato: null }; }, enCurso: () => enCurso, partir } };
+module.exports = { turno, voz, ficha, accion, video, prenda: ropero.leer, _test: { reiniciar() { estado = null; dichos.clear(); trabajo = { a: 0, dato: null }; }, enCurso: () => enCurso, partir } };

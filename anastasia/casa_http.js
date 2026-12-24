@@ -7,6 +7,7 @@
  *   POST /anastasia/casa/hablar     { tipo: 'saludo'|'texto'|'audio', texto?, audio? (WAV en base64) }
  *   GET  /anastasia/casa/voz?id=&n= WAV de un trozo de una respuesta
  *   GET  /anastasia/casa/ropa?id=   foto de una prenda ya hecha
+ *   POST /anastasia/casa/video      -> { sesion } pase para el vídeo en directo (null: usar la foto animada)
  *   POST /anastasia/casa/accion     { accion, ... }
  * Todo salvo la página y la entrada exige x-kraken-token (clave de mando o sesión de Google).
  */
@@ -19,7 +20,9 @@ const ESTATICOS = {
     '/llamada': ['llamada.html', 'text/html; charset=utf-8'],
     '/llamada.html': ['llamada.html', 'text/html; charset=utf-8'],
     '/assets/anastasia-casa.jpg': ['assets/anastasia-casa.jpg', 'image/jpeg'],
-    '/assets/anastasia-viva.js': ['assets/anastasia-viva.js', 'text/javascript; charset=utf-8']
+    '/assets/anastasia-viva.js': ['assets/anastasia-viva.js', 'text/javascript; charset=utf-8'],
+    '/assets/anastasia-video.js': ['assets/anastasia-video.js', 'text/javascript; charset=utf-8'],
+    '/assets/simli-client.js': ['assets/simli-client.js', 'text/javascript; charset=utf-8']
 };
 const MAX_CUERPO = 3 * 1024 * 1024;   // ~25 s de WAV 16 kHz mono en base64, con margen
 const HORA = 60 * 60 * 1000;
@@ -74,6 +77,7 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
         const op = `${req.method} ${ruta}`;
         if (op === 'GET /anastasia/casa') return json(200, { ok: true, ...await casa.ficha() });
         if (op === 'POST /anastasia/casa/hablar') return json(200, { ok: true, ...await casa.turno(await leerJson(req)) });
+        if (op === 'POST /anastasia/casa/video') return json(200, { ok: true, sesion: await casa.video() });
         if (op === 'POST /anastasia/casa/accion') return json(200, { ok: true, ...await casa.accion(await leerJson(req)) });
         if (op === 'GET /anastasia/casa/ropa') {
             const p = casa.prenda(url.searchParams.get('id'));
