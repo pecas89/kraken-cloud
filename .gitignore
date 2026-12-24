@@ -29,3 +29,4 @@ functions/valentina_memoria.json
 *.tmp
 functions/lab_cache/
 functions/lab_noche_resultado.json
+__pycache__/
