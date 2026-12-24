@@ -58,13 +58,13 @@ La URL pública queda así: `https://<ip-con-guiones>.sslip.io`, por ejemplo `ht
 
 ## Entrar con Google en vez de con la clave
 
-1. Firebase → Authentication → Comenzar → Método de acceso → Google → Habilitar.
-2. Authentication → Configuración → Dominios autorizados → agregar el dominio del motor (`<ip-con-guiones>.sslip.io`).
-3. En Cloud Shell, con la cuenta que va a entrar (reinicia el motor unos segundos):
+En Cloud Shell, con la cuenta que va a entrar (reinicia el motor unos segundos; se puede repetir):
 
 ```bash
-CUENTA=$(gcloud config get-value account 2>/dev/null); gcloud compute ssh kraken-engine --quiet --zone us-east1-b --project kraken-trading-cloud --command "F=/opt/kraken-cloud/functions/.env; sudo sed -i '/^ANASTASIA_DUENO_EMAIL=/d' \$F; printf '\nANASTASIA_DUENO_EMAIL=%s\n' '$CUENTA' | sudo tee -a \$F >/dev/null; sudo systemctl restart kraken; echo \"Listo: $CUENTA\""
+curl -fsSL https://raw.githubusercontent.com/pecas89/kraken-cloud/main/deploy/entrar_google.py | python3 -
 ```
+
+Activa Google en Firebase Authentication, autoriza el dominio del motor y apunta esa cuenta en el `.env` de la VM. Ese correo sale como contacto en la ventana de Google. Si falla el primer paso, se hace a mano en Firebase → Authentication → Método de acceso → Google.
 
 Para cerrar todas las sesiones: borrar `functions/anastasia_sesion.key` en la VM y reiniciar el motor.
 
