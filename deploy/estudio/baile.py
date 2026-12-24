@@ -7,7 +7,7 @@ Cada clip empieza y acaba en una de las dos fotos (anastasia-pc.jpg sentada, ana
 Se puede parar y volver a lanzar: los clips que ya están en la carpeta de salida no se repiten.
    python baile.py <carpeta de salida> [carpeta de Drive] [--prueba]      --prueba: comprueba los pasos sin dibujar nada
 """
-import json, os, shutil, subprocess, sys, time, urllib.error, urllib.request
+import hashlib, json, os, shutil, subprocess, sys, time, urllib.error, urllib.request
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 FOTOS = os.path.join(AQUI, '..', '..', 'public', 'assets')
@@ -22,7 +22,7 @@ PESOS = {
 }
 PUERTO = 8188
 
-ELLA = 'the blonde woman with long wavy hair, wearing a black turtleneck, a taupe wool blazer and black trousers'
+ELLA = 'the blonde woman with bright blue eyes and long wavy hair, wearing a black turtleneck, a taupe wool blazer and black trousers'
 FIN = ' Fixed webcam, no camera movement, no cuts. Photorealistic, natural daylight, realistic skin and hair, smooth natural motion.'
 BAILE = f'Webcam video in a bright office. {ELLA} stands on the carpet facing the camera and dances to upbeat latin music. '
 MESA = f'Webcam video call. {ELLA} sits at her desk in front of the camera with a keyboard. '
@@ -91,6 +91,12 @@ def preparar(prueba):
 def main():
     prueba, (salida, *copia) = '--prueba' in sys.argv, [a for a in sys.argv[1:] if a != '--prueba']; os.makedirs(salida, exist_ok=True)
     if os.path.exists(salida + '/terminado.txt'): os.remove(salida + '/terminado.txt')
+    # Si las fotos han cambiado, lo grabado con las viejas no vale
+    huella = hashlib.md5(b''.join(open(f'{FOTOS}/anastasia-{f}.jpg', 'rb').read() for f in ('pc', 'pie'))).hexdigest()
+    if not any(os.path.exists(c + '/fotos.txt') and open(c + '/fotos.txt').read() == huella for c in [salida, *copia]):
+        for n in CLIPS:
+            if os.path.exists(f'{salida}/{n}.mp4'): os.remove(f'{salida}/{n}.mp4')
+    for c in [salida, *copia]: open(c + '/fotos.txt', 'w').write(huella)
     alto = 1248, 720
     if not prueba:
         try: tarjeta, mb = subprocess.run(['nvidia-smi', '--query-gpu=name,memory.total', '--format=csv,noheader,nounits'], capture_output=True, text=True, check=True).stdout.strip().split('\n')[0].split(', ')
