@@ -309,6 +309,7 @@ function pedirConfirmacion(o) {
   };
   $('orden-si').onclick = responder(true); $('orden-no').onclick = responder(false);
   $('orden').hidden = false;
+  $('dialogo').scrollTop = 1e6;
   clearTimeout(caducaOrden); caducaOrden = setTimeout(quitarOrden, 110000);
 }
 function vozDelMovil(t) {
