@@ -317,6 +317,15 @@ const server = http.createServer(async (req, res) => {
         return;
     }
 
+    // [ANASTASIA EN CASA] Llamada de voz privada con Anastasia. Módulo aparte: no toca el motor ni envía órdenes.
+    const casaHttp = require('../anastasia/casa_http');
+    if (casaHttp.esRuta(url)) {
+        return casaHttp.manejar(req, res, parsedUrl, {
+            json: sendJsonGzip, tokenValido: r => esTokenValido(r, null), bloqueado: estaBloqueadoAuth,
+            fallo: registrarFalloAuth, limitar: limitarTasa, ip: ipCliente(req)
+        });
+    }
+
     if (url === '/backtest/resumen') {
         const send = sendJsonGzip;
         const sc = parsedUrl.searchParams.get('script') === 'p6' ? 'p6' : 'p9';

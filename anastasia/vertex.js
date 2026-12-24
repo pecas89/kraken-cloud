@@ -252,10 +252,74 @@ async function pregunta({ sistema, usuario, historial = [], tipo = 'rapido', jso
     return { ok: false, error: ultimo || 'sin respuesta de Gemini / Vertex AI' };
 }
 
+/**
+ * generar({ clave, modelos, cuerpo, precio, plazoMs }) — llamada cruda a generateContent (audio, voz, esquemas).
+ * La usa anastasia/casa.js. Mismo orden que pregunta(): Vertex y, si no responde, AI Studio. Recuerda la última ruta
+ * que funcionó por `clave` para no perder segundos en plena llamada, y suma el gasto al mismo tope diario.
+ *   cuerpo: (modelo) => body   ·   precio: [usd/1M entrada, usd/1M salida]
+ */
+const rutaBuena = {};
+async function generar({ clave, modelos, cuerpo, precio = PRECIO.rapido, plazoMs = 30000 }) {
+    rodarDia();
+    if (gasto.usdDia >= TOPE_DIA) return { ok: false, error: `tope diario de IA alcanzado (${TOPE_DIA} $)` };
+    const fin = Date.now() + plazoMs;
+    const p = proyecto();
+    const studioKey = process.env.GEMINI_AI_STUDIO_KEY || process.env.GEMINI_API_KEY || '';
+    const host = REGION === 'global' ? 'aiplatform.googleapis.com' : `${REGION}-aiplatform.googleapis.com`;
+
+    const proveedores = [];
+    if (p && process.env.PREFERIR_STUDIO !== '1') proveedores.push(['vertex', getToken], ['vertex-gce', getGceMetadataToken]);
+    if (studioKey) proveedores.push(['studio', async () => studioKey]);
+    const rutas = proveedores.flatMap(([prov, tok]) => modelos.map(modelo => ({ prov, tok, modelo, id: `${prov}/${modelo}` })));
+    rutas.sort((a, b) => (b.id === rutaBuena[clave]) - (a.id === rutaBuena[clave]));
+
+    const descartados = new Set();
+    let ultimo = proveedores.length ? null : 'sin credencial de Gemini / Vertex AI';
+    for (const { prov, tok, modelo, id } of rutas) {
+        if (descartados.has(prov)) continue;
+        const queda = fin - Date.now();
+        if (queda < 1000) { ultimo = ultimo || 'Gemini tardó demasiado'; break; }
+        try {
+            const t = await tok().catch(e => { ultimo = e.message; return null; });
+            if (!t) { descartados.add(prov); continue; }
+            const url = prov === 'studio'
+                ? `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`
+                : `https://${host}/v1/projects/${p}/locations/${REGION}/publishers/google/models/${modelo}:generateContent`;
+            const auth = prov === 'studio' ? { 'x-goog-api-key': t } : { Authorization: 'Bearer ' + t };
+            const r = await fetch(url, {
+                method: 'POST',
+                headers: { ...auth, 'Content-Type': 'application/json' },
+                body: JSON.stringify(cuerpo(modelo)),
+                signal: AbortSignal.timeout(Math.min(queda, 20000))
+            });
+            const j = await r.json().catch(() => ({}));
+            const partes = ((((j.candidates || [])[0] || {}).content || {}).parts) || [];
+            if (r.ok && partes.length) {
+                const u = j.usageMetadata || {};
+                const tin = u.promptTokenCount || 0, tout = (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0);
+                const usd = tin / 1e6 * precio[0] + tout / 1e6 * precio[1];
+                gasto.llamadas++; gasto.tokIn += tin; gasto.tokOut += tout;
+                gasto.usdDia += usd; gasto.usdTotal += usd; gasto.ultimoModelo = id;
+                guardarGasto();
+                rutaBuena[clave] = id;
+                return { ok: true, partes, modelo: id, usd };
+            }
+            ultimo = `${id}: ${r.status} ${(j.error && j.error.message) || 'respuesta vacía'}`.slice(0, 260);
+            if (r.status === 401 || r.status === 403) descartados.add(prov);
+        } catch (e) {
+            ultimo = `${id}: ${e.name === 'TimeoutError' ? 'sin respuesta a tiempo' : e.message}`;
+        }
+    }
+    gasto.errores++;
+    gasto.ultimoError = ultimo;
+    guardarGasto();
+    return { ok: false, error: ultimo || 'sin respuesta de Gemini / Vertex AI' };
+}
+
 function estadoGasto() {
     rodarDia();
     return { ...gasto, usdDia: +gasto.usdDia.toFixed(3), usdTotal: +gasto.usdTotal.toFixed(3), topeDia: TOPE_DIA };
 }
 function cargarGasto(g) { if (g && typeof g === 'object') Object.assign(gasto, g); }
 
-module.exports = { pregunta, estadoGasto, cargarGasto };
+module.exports = { pregunta, generar, estadoGasto, cargarGasto };

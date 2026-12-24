@@ -27,3 +27,13 @@ Anastasia es la aplicación independiente de Pedro para operar y auditar estrate
 - `anastasia/vertex.js` — Cliente Gemini API (AI Studio + Vertex AI) con control de presupuesto diario.
 - `anastasia/gerente.js` — Supervisora cuantitativa y chat directo con Pedro.
 - `public/anastasia.html` — Cabina web en vivo (`/anastasia`).
+
+## Llamada de voz (Anastasia en casa)
+
+`/llamada` es una llamada manos libres con Anastasia como esposa y compañera de trading. Carácter en `SISTEMA` de `anastasia/casa.js`.
+
+- `anastasia/casa.js` — carácter, memoria propia (`functions/anastasia_casa.json` + Firestore `anastasia_v1/casa`) y voz. Lee el laboratorio en vivo, pero no puede enviar órdenes.
+- `anastasia/casa_http.js` — rutas `/anastasia/casa/*`, siempre con `x-kraken-token`.
+- `public/llamada.html` — pantalla de la llamada. Necesita `microphone=(self)` en `firebase.json`.
+- Variables opcionales: `CASA_TOPE_DIA_USD` (1,5), `CASA_MODELOS`, `CASA_MODELOS_VOZ`, `CASA_PRECIO_IN`, `CASA_PRECIO_OUT`.
+- Pruebas: `node --test anastasia/casa.test.js`.

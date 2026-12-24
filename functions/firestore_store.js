@@ -405,6 +405,18 @@ async function syncAnastasiaState(estado, force = false) {
     }
 }
 
+// Memoria privada de "Anastasia en casa" (anastasia/casa.js). A diferencia de loadAnastasiaState, aquí un error de
+// lectura se lanza: si se confundiera con "no hay memoria", el siguiente guardado borraría lo que ella recuerda.
+async function loadAnastasiaCasa() {
+    if (!isConfigured()) return null;
+    return fsGetDoc('anastasia_v1', 'casa');
+}
+
+async function syncAnastasiaCasa(casa) {
+    if (!isConfigured() || !casa) return false;
+    return fsPatchDoc('anastasia_v1', 'casa', casa);
+}
+
 async function saveAnastasiaClosedTrade(trade) {
     if (!isConfigured() || !trade) return false;
     const rawId = (trade.real && trade.real.positionId) || trade.dealId || `${trade.casilla || 'op'}_${trade.cerrada || Date.now()}`;
@@ -459,6 +471,8 @@ module.exports = {
     saveDailyPerformanceMetric,
     loadAnastasiaState,
     syncAnastasiaState,
+    loadAnastasiaCasa,
+    syncAnastasiaCasa,
     saveAnastasiaClosedTrade,
     queryAnastasiaClosedTrades
 };

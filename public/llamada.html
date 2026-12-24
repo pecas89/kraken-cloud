@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#15110e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Llamar a Anastasia</title>
+<link rel="apple-touch-icon" href="/assets/anastasia-casa.jpg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark;
+    --noche:#15110e; --cuero:#241c16; --borde:#3d3027; --marfil:#f4ebe0; --ceniza:#b8a898;
+    --miel:#e6bd7c; --ventana:#a8cbdc; --colgar:#c9402f; --llamar:#2f8558;
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html,body { height:100%; margin:0; }
+  body { background:var(--noche); color:var(--marfil); font:400 16px/1.5 Inter,system-ui,sans-serif; -webkit-tap-highlight-color:transparent; overflow:hidden; }
+  button,input { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  :focus-visible { outline:2px solid var(--miel); outline-offset:3px; }
+
+  .movil { position:relative; height:100dvh; max-width:480px; margin:0 auto; display:flex; flex-direction:column; overflow:hidden; }
+  .retrato { position:absolute; inset:0 0 auto; height:66%; border:0; padding:0; background:none; overflow:hidden; display:block; width:100%; }
+  .retrato img { width:100%; height:100%; object-fit:cover; object-position:50% 12%; display:block; transform-origin:50% 35%; transform:scale(calc(1 + var(--nivel,0) * .018)); transition:filter .8s; }
+  .retrato::after { content:""; position:absolute; inset:0; background:linear-gradient(#15110e99 0,#15110e00 22%,#15110e00 48%,#15110ecc 82%,var(--noche) 100%); }
+  .movil[data-estado=inicio] .retrato img { filter:saturate(.85) brightness(.85); }
+
+  .arriba { position:relative; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:calc(env(safe-area-inset-top) + 14px) 18px 0; pointer-events:none; }
+  .arriba > * { pointer-events:auto; }
+  .reloj { font-size:15px; font-variant-numeric:tabular-nums; }
+  .plano { min-height:44px; padding:0 14px; border:0; border-radius:12px; background:#15110e8c; font-weight:500; font-size:15px; }
+
+  .abajo { position:relative; margin-top:auto; display:flex; flex-direction:column; padding:0 22px calc(env(safe-area-inset-bottom) + 22px); }
+  h1 { margin:0; font:500 38px/1.1 Fraunces,Georgia,serif; letter-spacing:-.01em; }
+  .estado { margin:4px 0 0; color:var(--ceniza); font-size:16px; }
+  .movil[data-estado=escucha] .estado { color:var(--ventana); }
+  .movil[data-estado=habla] .estado { color:var(--miel); }
+  #hilo { width:100%; height:44px; display:block; margin:10px 0 4px; }
+  .dialogo { height:148px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; }
+  .dialogo > :first-child { margin-top:auto; }
+  .tuyo { margin:0; color:var(--ceniza); font-size:15px; }
+  .suyo { margin:0; font:400 21px/1.36 Fraunces,Georgia,serif; text-wrap:pretty; }
+  .aviso { margin:0; color:var(--marfil); background:var(--cuero); border:1px solid var(--borde); border-radius:12px; padding:10px 14px; font-size:15px; }
+
+  .escribir { display:flex; gap:8px; margin-top:12px; }
+  .campo { flex:1; min-width:0; min-height:48px; padding:0 16px; border-radius:14px; border:1px solid var(--borde); background:var(--cuero); font-size:16px; }
+  .campo::placeholder { color:var(--ceniza); }
+  .mandos { display:flex; justify-content:space-between; gap:12px; margin-top:18px; }
+  .mando { flex:1; display:flex; flex-direction:column; align-items:center; gap:7px; border:0; background:none; padding:0; font-size:14px; }
+  .mando i { width:64px; height:64px; border-radius:50%; display:grid; place-items:center; background:var(--cuero); border:1px solid var(--borde); }
+  .mando[aria-pressed=true] i { background:var(--marfil); color:var(--noche); }
+  .mando.rojo i { background:var(--colgar); border-color:var(--colgar); }
+  .mando svg, .grande svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .grande { display:flex; align-items:center; justify-content:center; gap:12px; min-height:60px; margin-top:22px; border:0; border-radius:18px; background:var(--llamar); font-weight:600; font-size:18px; color:#fff; }
+  .grande:active,.mando:active i { transform:scale(.97); }
+
+  dialog { width:min(100%,480px); max-width:none; max-height:86dvh; margin:auto auto 0; border:0; border-radius:22px 22px 0 0; padding:22px 22px calc(env(safe-area-inset-bottom) + 22px); background:var(--cuero); color:var(--marfil); }
+  dialog::backdrop { background:#0a0807b3; }
+  dialog h2 { margin:0 0 6px; font:500 24px/1.2 Fraunces,Georgia,serif; }
+  dialog h3 { margin:24px 0 8px; font-size:15px; font-weight:600; }
+  dialog p { margin:0 0 14px; color:var(--ceniza); font-size:15px; }
+  dialog form { display:flex; flex-direction:column; gap:12px; }
+  dialog .campo { flex:none; width:100%; background:var(--noche); }
+  .fila { display:flex; gap:10px; flex-wrap:wrap; }
+  .boton { min-height:46px; padding:0 18px; border-radius:13px; border:1px solid var(--borde); background:var(--noche); font-weight:500; font-size:15px; }
+  .boton.si { background:var(--miel); border-color:var(--miel); color:#241a0c; font-weight:600; }
+  .boton.peligro { color:#ffa597; }
+  .boton[aria-pressed=true] { background:var(--marfil); border-color:var(--marfil); color:var(--noche); }
+  .recuerdos { list-style:none; margin:0; padding:0; }
+  .recuerdos li { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0; border-top:1px solid var(--borde); font-size:15px; }
+  .recuerdos button { flex:none; min-height:44px; border:0; background:none; color:var(--miel); font-weight:500; padding:0 4px 0 12px; }
+  @media (max-height:700px) { .dialogo { height:112px; } .mando i { width:56px; height:56px; } h1 { font-size:32px; } .retrato { height:60%; } }
+  @media (prefers-reduced-motion:reduce) { .retrato img { transform:none; transition:none; } }
+</style>
+</head>
+<body>
+<main class="movil" id="movil" data-estado="inicio">
+  <button class="retrato" id="retrato" type="button" aria-label="Interrumpir a Anastasia" disabled><img src="/assets/anastasia-casa.jpg" alt="Anastasia"></button>
+  <div class="arriba">
+    <span class="reloj" id="reloj" role="timer"></span>
+    <button class="plano" id="b-memoria" type="button">Memoria y voz</button>
+  </div>
+  <div class="abajo">
+    <h1>Anastasia</h1>
+    <p class="estado" id="estado" role="status">&nbsp;</p>
+    <canvas id="hilo" aria-hidden="true"></canvas>
+    <div class="dialogo" id="dialogo" aria-live="polite" hidden></div>
+    <p class="aviso" id="aviso" role="alert" hidden></p>
+    <form class="escribir" id="escribir" hidden>
+      <input class="campo" id="texto" type="text" autocomplete="off" enterkeyhint="send" placeholder="Escríbele…" aria-label="Mensaje para Anastasia">
+      <button class="boton si" type="submit">Enviar</button>
+    </form>
+    <button class="grande" id="llamar" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Llamar
+    </button>
+    <div class="mandos" id="mandos" hidden>
+      <button class="mando" id="silencio" type="button" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/></svg></i>Silenciar</button>
+      <button class="mando" id="teclado" type="button" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM7 9h.01M12 9h.01M17 9h.01M7 12.5h.01M12 12.5h.01M17 12.5h.01M8 16h8"/></svg></i>Escribir</button>
+      <button class="mando rojo" id="colgar" type="button"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14.5c0-1.5 3.5-5 9-5s9 3.5 9 5V17l-5 .8-1-3.3a12 12 0 0 0-6 0l-1 3.3L3 17z"/></svg></i>Colgar</button>
+    </div>
+  </div>
+</main>
+
+<dialog id="d-clave" aria-labelledby="t-clave">
+  <h2 id="t-clave">Tu clave</h2>
+  <p>Es la misma clave de mando del panel de Anastasia. Se guarda solo en este navegador.</p>
+  <form method="dialog" id="f-clave">
+    <input class="campo" id="clave" type="password" autocomplete="current-password" required aria-label="Clave de mando">
+    <div class="fila"><button class="boton si" type="submit">Guardar clave</button><button class="boton" type="button" data-cerrar>Cancelar</button></div>
+  </form>
+</dialog>
+
+<dialog id="d-memoria" aria-labelledby="t-memoria">
+  <h2 id="t-memoria">Memoria y voz</h2>
+  <p id="gasto"></p>
+  <h3>Su voz</h3>
+  <div class="fila" id="voces"></div>
+  <h3>Lo que recuerda de ti</h3>
+  <ul class="recuerdos" id="recuerdos"></ul>
+  <h3>Borrar</h3>
+  <div class="fila">
+    <button class="boton" id="b-conv" type="button">Borrar conversación</button>
+    <button class="boton peligro" id="b-todo" type="button">Borrar toda su memoria</button>
+  </div>
+  <div class="fila" style="margin-top:28px">
+    <button class="boton si" type="button" data-cerrar>Listo</button>
+    <button class="boton" id="b-clave" type="button">Cambiar clave</button>
+  </div>
+</dialog>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+// ?api= solo admite este mismo equipo: la clave nunca debe viajar a un servidor puesto en un enlace.
+const MOTOR = 'https://34-24-255-179.sslip.io';
+const API = (() => {
+  const q = new URLSearchParams(location.search).get('api') || '';
+  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(q)) return q;
+  return location.origin === MOTOR ? '' : MOTOR;
+})();
+const clave = () => localStorage.getItem('kraken_token') || '';
+const pausa = ms => new Promise(r => setTimeout(r, ms));
+
+let llamada = null;      // { n, corta: AbortController, desde }
+let numero = 0, estado = 'inicio', silenciado = false, soloTexto = false;
+let ctx = null, analisisVoz = null, analisisMicro = null, micro = null, origenMicro = null, nodoMicro = null, oidoListo = null, fuente = null, bloqueoPantalla = null;
+
+const ROTULOS = { llamando: 'Llamando…', escucha: 'Te escucha', piensa: 'Pensando…', habla: 'Toca su foto para interrumpirla', texto: 'Escríbele cuando quieras', mudo: 'Micrófono silenciado' };
+function poner(e, rotulo) {
+  estado = e;
+  $('movil').dataset.estado = e;
+  $('estado').textContent = rotulo ?? ROTULOS[e] ?? '';
+  $('retrato').disabled = e !== 'habla';
+}
+function avisar(t) { $('aviso').textContent = t || ''; $('aviso').hidden = !t; }
+function linea(clase, t) {
+  const p = document.createElement('p');
+  p.className = clase; p.textContent = t;
+  $('dialogo').append(p);
+  while ($('dialogo').children.length > 12) $('dialogo').firstChild.remove();
+  $('dialogo').scrollTop = 1e6;
+}
+
+// ---- Servidor ----
+async function pedir(ruta, cuerpo, señal) {
+  let r;
+  try {
+    r = await fetch(API + ruta, {
+      method: cuerpo ? 'POST' : 'GET', cache: 'no-store', signal: señal,
+      headers: { 'x-kraken-token': clave(), ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) },
+      body: cuerpo ? JSON.stringify(cuerpo) : undefined
+    });
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    throw new Error('No hay conexión con el servidor de Anastasia.');
+  }
+  if (r.ok && (r.headers.get('content-type') || '').startsWith('audio/')) return r.arrayBuffer();
+  const j = await r.json().catch(() => ({}));
+  if (r.ok && j.ok) return j;
+  // Un motor sin actualizar contesta 200 con su ficha general, sin "ok".
+  throw Object.assign(new Error(j.error || 'El servidor todavía no tiene activadas las llamadas.'), { codigo: r.status });
+}
+
+// ---- Sonido de Anastasia ----
+async function decir(d, yo) {
+  let audio = null;
+  try { audio = await ctx.decodeAudioData(await pedir('/anastasia/casa/voz?id=' + d.id, null, yo.corta.signal)); }
+  catch (e) { if (e.name === 'AbortError') throw e; }
+  if (llamada !== yo) return;
+  linea('suyo', d.texto);
+  poner('habla');
+  if (audio) {
+    await new Promise(fin => {
+      fuente = ctx.createBufferSource();
+      fuente.buffer = audio;
+      fuente.connect(analisisVoz);
+      fuente.onended = fin;
+      fuente.start();
+    });
+    fuente = null;
+  } else await vozDelMovil(d.texto);
+}
+function vozDelMovil(t) {
+  return new Promise(fin => {
+    if (!window.speechSynthesis) return fin();
+    const u = new SpeechSynthesisUtterance(t);
+    const it = /\b(che|sono|perché|anche|della|ciao|non)\b/i.test(t) && !/[ñ¿¡]/.test(t);
+    u.lang = it ? 'it-IT' : 'es-ES';
+    const vs = speechSynthesis.getVoices().filter(v => v.lang.startsWith(it ? 'it' : 'es'));
+    u.voice = vs.find(v => /female|mujer|m[oó]nica|helena|elvira|alice|elsa/i.test(v.name)) || vs[0] || null;
+    const tope = setTimeout(fin, 4000 + t.length * 110);
+    u.onend = u.onerror = () => { clearTimeout(tope); fin(); };
+    speechSynthesis.speak(u);
+  });
+}
+function callar() {
+  if (fuente) { try { fuente.stop(); } catch (e) { } }
+  if (window.speechSynthesis) speechSynthesis.cancel();
+}
+function tono(yo) {   // tono de llamada mientras contesta
+  const g = ctx.createGain(); g.gain.value = 0; g.connect(ctx.destination);
+  const o = ctx.createOscillator(); o.frequency.value = 425; o.connect(g); o.start();
+  const suena = () => { const t = ctx.currentTime; g.gain.setTargetAtTime(.05, t, .02); g.gain.setTargetAtTime(0, t + 1, .03); };
+  suena();
+  const iv = setInterval(suena, 3500);
+  return () => { clearInterval(iv); g.gain.cancelScheduledValues(0); g.gain.setTargetAtTime(0, ctx.currentTime, .02); setTimeout(() => o.stop(), 200); };
+}
+
+// ---- Micrófono: detecta cuándo hablas y corta la frase al callar ----
+const oido = { activo: false, bloques: [], previo: [], suelo: .004, voz: 0, mudo: 0, hablando: false };
+function vaciarOido() { Object.assign(oido, { bloques: [], previo: [], voz: 0, mudo: 0, hablando: false }); }
+function prepararOido() {   // una sola vez por página: un procesador no se puede registrar dos veces
+  const url = URL.createObjectURL(new Blob([`registerProcessor('oido', class extends AudioWorkletProcessor {
+    constructor() { super(); this.b = new Float32Array(2048); this.n = 0; this.vivo = true; this.port.onmessage = () => { this.vivo = false; }; }
+    process([e]) {
+      const c = e[0];
+      if (c) {
+        this.b.set(c, this.n); this.n += c.length;
+        if (this.n >= 2048) { this.port.postMessage(this.b.slice()); this.n = 0; }
+      }
+      return this.vivo;
+    } });`], { type: 'text/javascript' }));
+  return ctx.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
+}
+async function abrirMicro() {
+  micro = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  await (oidoListo = oidoListo || prepararOido());
+  origenMicro = ctx.createMediaStreamSource(micro);
+  nodoMicro = new AudioWorkletNode(ctx, 'oido', { numberOfOutputs: 0 });
+  analisisMicro = ctx.createAnalyser(); analisisMicro.fftSize = 512;
+  origenMicro.connect(analisisMicro); origenMicro.connect(nodoMicro);
+  nodoMicro.port.onmessage = e => oir(e.data);
+}
+function soltarMicro() {   // sin esto, el oyente de la llamada anterior seguiría mandando silencio en la siguiente
+  if (micro) micro.getTracks().forEach(t => t.stop());
+  if (origenMicro) origenMicro.disconnect();
+  if (nodoMicro) { nodoMicro.port.onmessage = null; nodoMicro.port.postMessage('fin'); }
+  micro = origenMicro = nodoMicro = analisisMicro = null;
+}
+function oir(b) {
+  if (!oido.activo) return;
+  const ms = b.length / ctx.sampleRate * 1000;
+  let s = 0; for (const x of b) s += x * x;
+  const nivel = Math.sqrt(s / b.length), fuerte = nivel > Math.max(.01, oido.suelo * 3);
+  if (!oido.hablando) {
+    if (!fuerte) oido.suelo += (Math.min(nivel, .03) - oido.suelo) * .05;
+    oido.previo.push(b); if (oido.previo.length * ms > 450) oido.previo.shift();
+    oido.voz = fuerte ? oido.voz + ms : 0;
+    if (oido.voz >= 120) { oido.hablando = true; oido.bloques = oido.previo; oido.previo = []; oido.mudo = 0; }
+    return;
+  }
+  oido.bloques.push(b);
+  if (fuerte) { oido.voz += ms; oido.mudo = 0; } else oido.mudo += ms;
+  if (oido.mudo > 950 || oido.bloques.length * ms > 25000) {
+    const bloques = oido.bloques, vale = oido.voz > 300;
+    vaciarOido();
+    if (vale) turno({ tipo: 'audio', audio: wav16k(bloques) });
+  }
+}
+function wav16k(bloques) {
+  const paso = ctx.sampleRate / 16000, todo = new Float32Array(bloques.reduce((a, b) => a + b.length, 0));
+  let p = 0; for (const b of bloques) { todo.set(b, p); p += b.length; }
+  const n = Math.floor(todo.length / paso), v = new DataView(new ArrayBuffer(44 + n * 2));
+  const txt = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  txt(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); txt(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); txt(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * paso), z = Math.max(a + 1, Math.floor((i + 1) * paso));
+    let s = 0; for (let k = a; k < z; k++) s += todo[k];
+    v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s / (z - a))) * 32767, true);
+  }
+  const u = new Uint8Array(v.buffer); let bin = '';
+  for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
+  return btoa(bin);
+}
+function escuchar() {
+  vaciarOido();
+  oido.activo = !soloTexto && !silenciado;
+  poner(soloTexto ? 'texto' : silenciado ? 'mudo' : 'escucha');
+}
+
+// ---- La llamada ----
+async function turno(peticion) {
+  const yo = llamada;
+  if (!yo || yo.ocupada) return;
+  yo.ocupada = true; oido.activo = false; avisar('');
+  if (peticion.tipo !== 'saludo') poner('piensa');
+  try {
+    const d = await pedir('/anastasia/casa/hablar', peticion, yo.corta.signal);
+    if (llamada !== yo) return;
+    if (!d.nada) {
+      if (d.oido) linea('tuyo', d.oido);
+      await decir(d, yo);
+      await pausa(250);
+    }
+  } catch (e) {
+    if (e.name === 'AbortError' || llamada !== yo) return;
+    if (e.codigo === 401) { colgar(); avisar('La clave no es válida.'); return pedirClave(); }
+    if (peticion.tipo === 'saludo') { colgar(); return avisar(e.message); }
+    avisar(e.message);
+  } finally {
+    yo.ocupada = false;
+    if (yo.finTono) { yo.finTono(); yo.finTono = null; }
+  }
+  if (llamada === yo) escuchar();
+}
+
+async function llamar() {
+  if (llamada) return;
+  if (!clave()) return pedirClave();
+  const yo = llamada = { n: ++numero, corta: new AbortController(), desde: 0 };
+  avisar(''); $('dialogo').replaceChildren(); $('dialogo').hidden = false;
+  $('llamar').hidden = true; $('mandos').hidden = false; $('b-memoria').hidden = true;
+  silenciado = soloTexto = false; pintarMandos();
+  poner('llamando');
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+  await ctx.resume();
+  if (!analisisVoz) { analisisVoz = ctx.createAnalyser(); analisisVoz.fftSize = 512; analisisVoz.connect(ctx.destination); }
+  let sinMicro = '';
+  try { await abrirMicro(); }
+  catch (e) {
+    soltarMicro();
+    sinMicro = e.name === 'NotAllowedError' ? 'No tengo permiso para usar el micrófono. Actívalo en los ajustes del navegador para hablar; mientras tanto, puedes escribirle.' : 'No encuentro un micrófono. Puedes escribirle.';
+  }
+  if (llamada !== yo) return soltarMicro();
+  if (sinMicro) { soloTexto = true; pintarMandos(); }
+  if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { if (llamada === yo) bloqueoPantalla = w; else w.release(); }).catch(() => { });
+  yo.finTono = tono(yo);
+  yo.desde = Date.now();
+  await turno({ tipo: 'saludo' });
+  if (sinMicro && llamada === yo) avisar(sinMicro);
+}
+function colgar() {
+  const yo = llamada;
+  if (!yo) return;
+  llamada = null;
+  yo.corta.abort(); callar(); soltarMicro();
+  if (yo.finTono) yo.finTono();
+  oido.activo = false; vaciarOido();
+  if (bloqueoPantalla) { bloqueoPantalla.release().catch(() => { }); bloqueoPantalla = null; }
+  const segundos = yo.desde ? (Date.now() - yo.desde) / 1000 : 0;
+  $('mandos').hidden = $('escribir').hidden = $('dialogo').hidden = true;
+  $('llamar').hidden = $('b-memoria').hidden = false; $('reloj').textContent = '';
+  poner('inicio', segundos > 3 ? 'Llamada terminada · ' + minutos(segundos) : '');
+  if (segundos > 3) pedir('/anastasia/casa/accion', { accion: 'colgar', segundos }).catch(() => { });
+}
+const minutos = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+setInterval(() => { if (llamada && llamada.desde) $('reloj').textContent = minutos((Date.now() - llamada.desde) / 1000); }, 500);
+
+function pintarMandos() {
+  $('silencio').setAttribute('aria-pressed', silenciado); $('silencio').disabled = soloTexto && !micro;
+  $('teclado').setAttribute('aria-pressed', soloTexto); $('escribir').hidden = !soloTexto;
+}
+$('llamar').onclick = llamar;
+$('colgar').onclick = colgar;
+$('retrato').onclick = callar;
+$('silencio').onclick = () => { silenciado = !silenciado; pintarMandos(); if (llamada && !llamada.ocupada) escuchar(); };
+$('teclado').onclick = () => {
+  if (!micro && soloTexto) return;
+  soloTexto = !soloTexto; pintarMandos();
+  if (soloTexto) $('texto').focus();
+  if (llamada && !llamada.ocupada) escuchar();
+};
+$('escribir').onsubmit = e => {
+  e.preventDefault();
+  const t = $('texto').value.trim();
+  if (!t || !llamada || llamada.ocupada) return;
+  $('texto').value = ''; linea('tuyo', t); turno({ tipo: 'texto', texto: t });
+};
+
+// ---- El hilo de voz: dibuja el sonido real, azul el tuyo y miel el suyo ----
+const hilo = $('hilo'), trazo = hilo.getContext('2d'), onda = new Uint8Array(512), quieto = matchMedia('(prefers-reduced-motion:reduce)');
+let nivelSuave = 0;
+(function dibujar() {
+  requestAnimationFrame(dibujar);
+  const w = hilo.clientWidth, h = hilo.clientHeight, dpr = devicePixelRatio || 1;
+  if (hilo.width !== Math.round(w * dpr)) { hilo.width = Math.round(w * dpr); hilo.height = Math.round(h * dpr); }
+  const de = estado === 'habla' ? analisisVoz : estado === 'escucha' ? analisisMicro : null;
+  let pico = 0;
+  if (de) { de.getByteTimeDomainData(onda); for (const x of onda) pico = Math.max(pico, Math.abs(x - 128) / 128); }
+  nivelSuave += (Math.min(1, pico * 1.6) - nivelSuave) * .2;
+  $('movil').style.setProperty('--nivel', estado === 'habla' && !quieto.matches ? nivelSuave.toFixed(3) : 0);
+  trazo.setTransform(dpr, 0, 0, dpr, 0, 0); trazo.clearRect(0, 0, w, h);
+  trazo.lineWidth = 2; trazo.lineJoin = 'round';
+  trazo.strokeStyle = estado === 'habla' ? '#e6bd7c' : estado === 'escucha' ? '#a8cbdc' : '#5a493c';
+  trazo.beginPath();
+  for (let i = 0; i <= 128; i++) {
+    const borde = Math.sin(Math.PI * i / 128), y = de ? (onda[i * 3] - 128) / 128 : 0;
+    trazo.lineTo(i / 128 * w, h / 2 + Math.max(-1, Math.min(1, y * 2.4)) * borde * (h / 2 - 2));
+  }
+  trazo.stroke();
+})();
+
+// ---- Clave, memoria y voz ----
+document.querySelectorAll('[data-cerrar]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
+function pedirClave() { $('clave').value = ''; if (!$('d-clave').open) $('d-clave').showModal(); }
+$('f-clave').onsubmit = () => { localStorage.setItem('kraken_token', $('clave').value.trim()); avisar(''); };
+$('b-clave').onclick = () => { $('d-memoria').close(); pedirClave(); };
+
+function pintarMemoria(f) {
+  $('gasto').textContent = `Gasto estimado de hoy en llamadas: ${f.gastoHoyUsd.toFixed(2).replace('.', ',')} $ de ${String(f.topeDiaUsd).replace('.', ',')} $.`;
+  $('voces').replaceChildren(...Object.entries(f.voces).map(([id, nombre]) => {
+    const b = document.createElement('button');
+    b.className = 'boton'; b.type = 'button'; b.textContent = nombre; b.setAttribute('aria-pressed', id === f.voz);
+    b.onclick = () => hacer({ accion: 'voz', voz: id });
+    return b;
+  }));
+  $('recuerdos').replaceChildren(...f.recuerdos.map(r => {
+    const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button');
+    t.textContent = r.texto; b.type = 'button'; b.textContent = 'Olvidar'; b.setAttribute('aria-label', 'Olvidar: ' + r.texto);
+    b.onclick = () => hacer({ accion: 'olvidar', id: r.id });
+    li.append(t, b); return li;
+  }));
+  if (!f.recuerdos.length) { const li = document.createElement('li'); li.textContent = 'Todavía nada. Irá aprendiendo de lo que le cuentes.'; $('recuerdos').append(li); }
+}
+async function hacer(j) { try { pintarMemoria(await pedir('/anastasia/casa/accion', j)); } catch (e) { $('gasto').textContent = e.message; } }
+$('b-memoria').onclick = async () => {
+  if (!clave()) return pedirClave();
+  try { pintarMemoria(await pedir('/anastasia/casa')); avisar(''); $('d-memoria').showModal(); }
+  catch (e) { if (e.codigo === 401) { avisar('La clave no es válida.'); pedirClave(); } else avisar(e.message); }
+};
+$('b-conv').onclick = () => { if (confirm('¿Borrar la conversación? Lo que recuerda de ti se queda.')) hacer({ accion: 'borrarConversacion' }); };
+$('b-todo').onclick = () => { if (confirm('¿Borrar toda su memoria? Olvidará la conversación y todo lo que sabe de ti.')) hacer({ accion: 'borrarTodo' }); };
+addEventListener('pagehide', colgar);
+</script>
+</body>
+</html>

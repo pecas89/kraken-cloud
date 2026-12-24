@@ -1,0 +1,77 @@
+/**
+ * Rutas de la llamada con Anastasia (las monta functions/autonomous_daemon_runner.js).
+ *   GET  /llamada                   página (también en Firebase Hosting)
+ *   GET  /anastasia/casa            memoria y ajustes
+ *   POST /anastasia/casa/hablar     { tipo: 'saludo'|'texto'|'audio', texto?, audio? (WAV en base64) }
+ *   GET  /anastasia/casa/voz?id=    WAV de una respuesta
+ *   POST /anastasia/casa/accion     { accion, ... }
+ * Todo salvo la página exige x-kraken-token.
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const PUBLICO = path.join(__dirname, '..', 'public');
+const ESTATICOS = {
+    '/llamada': ['llamada.html', 'text/html; charset=utf-8'],
+    '/llamada.html': ['llamada.html', 'text/html; charset=utf-8'],
+    '/assets/anastasia-casa.jpg': ['assets/anastasia-casa.jpg', 'image/jpeg']
+};
+const MAX_CUERPO = 3 * 1024 * 1024;   // ~25 s de WAV 16 kHz mono en base64, con margen
+const HORA = 60 * 60 * 1000;
+
+const esRuta = ruta => Object.hasOwn(ESTATICOS, ruta) || ruta === '/anastasia/casa' || ruta.startsWith('/anastasia/casa/');
+
+function leerJson(req) {
+    return new Promise((ok, mal) => {
+        const trozos = [];
+        let n = 0;
+        req.on('data', c => {
+            n += c.length;
+            if (n <= MAX_CUERPO) trozos.push(c); else trozos.length = 0;
+        });
+        req.on('end', () => {
+            if (n > MAX_CUERPO) return mal(Object.assign(new Error('Ese audio es demasiado largo.'), { codigo: 413 }));
+            try { ok(JSON.parse(Buffer.concat(trozos).toString('utf8') || '{}') || {}); }
+            catch (e) { mal(Object.assign(new Error('Petición no válida.'), { codigo: 400 })); }
+        });
+        req.on('error', mal);
+    });
+}
+
+async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, limitar, ip }) {
+    const ruta = url.pathname;
+    try {
+        if (Object.hasOwn(ESTATICOS, ruta)) {
+            const [archivo, tipo] = ESTATICOS[ruta];
+            const datos = fs.readFileSync(path.join(PUBLICO, archivo));
+            res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=()');
+            res.writeHead(200, { 'Content-Type': tipo, 'Cache-Control': 'no-cache' });
+            return res.end(datos);
+        }
+        if (bloqueado(ip)) return json(429, { ok: false, error: 'Demasiados intentos de clave fallidos. Espera 15 minutos.' });
+        if (!tokenValido(req)) {
+            fallo(ip);
+            return json(401, { ok: false, error: 'La clave no es válida.' });
+        }
+        if (!limitar('__casaHits', ip, 900, HORA)) return json(429, { ok: false, error: 'Demasiadas peticiones en esta hora.' });
+
+        const casa = require('./casa');
+        const op = `${req.method} ${ruta}`;
+        if (op === 'GET /anastasia/casa') return json(200, { ok: true, ...await casa.ficha() });
+        if (op === 'POST /anastasia/casa/hablar') return json(200, { ok: true, ...await casa.turno(await leerJson(req)) });
+        if (op === 'POST /anastasia/casa/accion') return json(200, { ok: true, ...await casa.accion(await leerJson(req)) });
+        if (op === 'GET /anastasia/casa/voz') {
+            const wav = await casa.voz(url.searchParams.get('id'));
+            res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Cache-Control': 'no-store' });
+            return res.end(wav);
+        }
+        return json(404, { ok: false, error: 'No existe.' });
+    } catch (e) {
+        if (!e.codigo) console.warn('[CASA]', e.message);
+        if (res.headersSent) return res.end();
+        return json(e.codigo || 500, { ok: false, error: e.codigo ? e.message : 'Algo ha fallado en el servidor.' });
+    }
+}
+
+module.exports = { esRuta, manejar };

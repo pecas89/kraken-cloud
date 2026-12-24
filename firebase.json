@@ -8,6 +8,10 @@
       {
         "source": "/anastasia",
         "destination": "/anastasia.html"
+      },
+      {
+        "source": "/llamada",
+        "destination": "/llamada.html"
       }
     ],
     "ignore": [
@@ -45,7 +49,7 @@
           },
           {
             "key": "Permissions-Policy",
-            "value": "geolocation=(), microphone=(), camera=()"
+            "value": "geolocation=(), microphone=(self), camera=()"
           }
         ]
       }
