@@ -1,5 +1,5 @@
 """Se ejecuta dentro de Unreal, después de moldea.py. Pone la cara de /proyecto/base/cara.v al personaje y saca cómo ha quedado.
-   Antes hace la misma prueba con la cara de partida: si no vuelve igual, el orden de los puntos no es el que espera Epic."""
+   Prueba dos versiones: «limpia» (solo lo que Epic sabe hacer con sus caras) y «valentina» (con los detalles finos). Se guarda la segunda."""
 import array, json, traceback
 import unreal
 
@@ -17,10 +17,10 @@ def guarda(nombre, v, i):
     array.array('f', [c for p in v for c in (p.x, p.y, p.z)]).tofile(open(f'{B}/{nombre}.v', 'wb')); array.array('i', [int(x) for x in i]).tofile(open(f'{B}/{nombre}.i', 'wb'))
 
 
-def pon(personaje, puntos, cortes):
+def pon(personaje, puntos, cortes, limpia):
     trozos = [puntos[a:b] for a, b in zip(cortes, cortes[1:])]; ojos = [t for t in trozos if len(t) == 770]
     q = unreal.MetaHumanCharacterFitToVerticesParams(); o = unreal.FitToTargetOptions()
-    o.alignment_options = unreal.MetaHumanAlignmentOptions.NONE; o.adapt_neck = True; o.disable_high_frequency_delta = False
+    o.alignment_options = unreal.MetaHumanAlignmentOptions.NONE; o.adapt_neck = True; o.disable_high_frequency_delta = limpia
     q.options = o; q.head_vertices = trozos[0]
     if len(ojos) == 2: q.left_eye_vertices, q.right_eye_vertices = ojos
     dientes = [t for t in trozos if len(t) == 4246]
@@ -57,15 +57,14 @@ open(f'{B}/cara_pasos.txt', 'w').close()
 cortes = json.load(open(f'{B}/cara.json')); p = unreal.load_asset(RUTA)
 if s.try_add_object_to_edit(p):
     r0 = rasgos(p); anota(paso='editando', rasgos=len(r0))
-    for nombre, origen in (('igual', 'm0_SKM_Face'), ('valentina', 'cara')):
+    saco = '-SacaMalla' in unreal.SystemLibrary.get_command_line()      # sacar la malla pide el editor completo: en el commandlet no hay ventanas y se cierra
+    for nombre, limpia in (('limpia', True), ('valentina', False)):
         try:
-            anota(paso='voy a poner ' + nombre); x = pon(p, lee(origen), cortes); x['rasgos_movidos'] = distancia(r0, rasgos(p)); anota(**{nombre: x, 'paso': nombre + ' puesta'})
+            anota(paso='voy a poner ' + nombre); x = pon(p, lee('cara'), cortes, limpia); x['rasgos_movidos'] = distancia(r0, rasgos(p)); anota(**{nombre: x, 'paso': nombre + ' puesta'})
+            if nombre == 'valentina': unreal.EditorAssetLibrary.save_asset(RUTA, only_if_is_dirty=False); anota(paso='personaje guardado')
+            if saco: anota(**{'malla ' + nombre: saca(p, nombre), 'paso': 'malla sacada'})
         except Exception:
             anota(**{nombre: {'error': traceback.format_exc()}})
-    unreal.EditorAssetLibrary.save_asset(RUTA, only_if_is_dirty=False); anota(paso='personaje guardado')
-    v = rasgos(p); array.array('f', [c for q in v for c in q]).tofile(open(f'{B}/rasgos_valentina.v', 'wb'))
-    if '-SacaMalla' in unreal.SystemLibrary.get_command_line():      # va lo último: es lo que puede fallar sin tarjeta gráfica
-        anota(paso='voy a sacar la malla'); anota(malla=saca(p, 'valentina'), paso='malla sacada')
     s.remove_object_to_edit(p); anota(paso='fin')
 else:
     anota(error='no se puede editar el personaje')

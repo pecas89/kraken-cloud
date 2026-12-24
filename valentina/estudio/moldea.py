@@ -9,13 +9,14 @@ import json
 import sys
 import numpy as np
 from PIL import Image
-from scipy import sparse
+from scipy import ndimage, sparse
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
 LADO = 720
 # Puntos de MediaPipe que caen en rasgos claros: ojos, cejas, nariz, labios. El contorno depende del punto de vista y pesa menos
 OVALO = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109]
+MEJILLAS = [50, 280, 117, 346, 205, 425, 187, 411]
 OJOS = [33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7, 263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249]
 
 
@@ -89,38 +90,59 @@ def semejanza(a, b):
     R = U @ D @ Vt; e = (S * np.diag(D)).sum() / (x ** 2).sum(); return e, R, mb - e * R @ ma
 
 
+def piel_visible(vt, ft, pt, salto=.10, giro=.80):
+    """Qué puntos de la cabeza 3D son piel. Crece desde los rasgos y se para donde hay un escalón: ahí empieza el pelo."""
+    q = pt[~np.isnan(pt[:, 0])]; c = (q.max(0) + q.min(0))[:2] / 2; r = np.ptp(q[:, :2], axis=0).max() * .62
+    im, pos, _ = dibuja(vt, ft, marco=(c, r)); z = pos[..., 2]; g = 2 * r / LADO; nv = normales(vt, ft); ar = cKDTree(vt)
+    ok = ~np.isnan(z); nor = np.zeros(pos.shape); nor[ok] = nv[ar.query(pos[ok])[1]]; borde = ~ok
+    for d in ((0, 1), (1, 0), (0, 3), (3, 0)):
+        z2 = np.roll(z, d, (0, 1)); n2 = np.roll(nor, d, (0, 1)); m = ~(np.abs(z - z2) < salto + 2.5 * g * max(d)) | ((nor * n2).sum(-1) < giro); borde |= m | np.roll(m, (-d[0], -d[1]), (0, 1))
+    et, _ = ndimage.label(ndimage.binary_erosion(~borde, iterations=2)); px = lambda k: ((pt[k, 0] - c[0]) / r * .5 + .5, .5 - (pt[k, 1] - c[1]) / r * .5)
+    votos = [et[int(y * LADO), int(x * LADO)] for x, y in (px(k) for k in MEJILLAS + [151, 9, 199, 175] if not np.isnan(pt[k, 0])) if 0 <= x < 1 and 0 <= y < 1]
+    buenas = set(votos) - {0}; piel = np.isin(et, list(buenas)); piel = ndimage.binary_erosion(ndimage.binary_closing(piel, iterations=6), iterations=9)
+    vis = pos[piel & ok]; d, _ = cKDTree(vis).query(vt); return (d < .12) & (nv[:, 2] > .1), piel, im
+
+
 def moldea(v0, f0, vt, ft, busca, dice=print):
-    pb, pt = puntos3d(v0, f0, busca, 'la base'), puntos3d(vt, ft, busca, 'la cabeza')
+    cortes = piezas(f0, len(v0)); nc = cortes[1]; todo = v0; fc = f0[(f0 < nc).all(1)]; v0 = v0[:nc]        # se moldea solo la piel; ojos, dientes y pestañas la siguen después
+    pb, pt = puntos3d(todo, f0, busca, 'la base'), puntos3d(vt, ft, busca, 'la cabeza')
     vale = ~(np.isnan(pb[:, 0]) | np.isnan(pt[:, 0])); dentro = vale.copy(); dentro[OVALO] = False
     e, R, t = semejanza(pt[dentro], pb[dentro]); vt, pt = e * vt @ R.T + t, e * pt @ R.T + t
     dice(f'escala {e:.3f}, distancia entre rasgos al empezar {np.linalg.norm(pt - pb, axis=1)[dentro].mean():.3f} cm')
-    nt = normales(vt, ft); arbol = cKDTree(vt)
-    n = len(v0); ar = np.unique(np.sort(np.vstack([f0[:, [0, 1]], f0[:, [1, 2]], f0[:, [2, 0]]]), 1), axis=0)
-    # Las piezas sueltas (ojos, dientes, pestañas) siguen a la piel que tienen al lado
-    d, k = cKDTree(v0).query(v0, k=7); cerca = np.stack([np.repeat(np.arange(n), 6), k[:, 1:].ravel()], 1)[d[:, 1:].ravel() < 1.5]
-    def lap(a, w): return sparse.csr_matrix((np.r_[np.ones(len(a)), -np.ones(len(a))] * w, (np.r_[np.arange(len(a)), np.arange(len(a))], np.r_[a[:, 0], a[:, 1]])), (len(a), n))
-    L = sparse.vstack([lap(ar, 1.), lap(cerca, .3)]); LtL = (L.T @ L).tocsc()
-    # Cada rasgo se ata a los tres puntos de la base que tiene más cerca
-    dp, ip = cKDTree(v0).query(np.where(vale[:, None], pb, 1e6), k=3); wp = 1 / (dp + .05); wp /= wp.sum(1, keepdims=True); jj = np.where(vale & (dp[:, 0] < .8))[0]
-    peso = np.ones(478); peso[OVALO] = .15
+    es_piel, mascara, im = piel_visible(vt, ft, pt); dice(f'piel: {mascara.mean():.0%} de la imagen, {es_piel.sum()} puntos'); buenos = np.where(es_piel)[0]
+    nt = normales(vt, ft)[buenos]; vb = vt[buenos]; arbol = cKDTree(vb); vale &= arbol.query(np.nan_to_num(pt, nan=1e6))[0] < .5; vale[OVALO] = False      # un rasgo tapado por el pelo no cuenta
+    n = nc; ar = np.unique(np.sort(np.vstack([fc[:, [0, 1]], fc[:, [1, 2]], fc[:, [2, 0]]]), 1), axis=0); m = len(ar); g = np.bincount(ar.ravel(), minlength=n)
+    # Dos muelles: uno contra estirones y otro contra dobleces. El segundo es el que evita las arrugas donde se acaba la cara
+    L = sparse.csr_matrix((np.r_[np.ones(m), -np.ones(m)], (np.r_[np.arange(m), np.arange(m)], np.r_[ar[:, 0], ar[:, 1]])), (m, n)); LtL = (L.T @ L).tocsc()
+    K = sparse.diags(1 / np.maximum(g, 1)) @ LtL; KtK = (K.T @ K).tocsc()
+    # Cada rasgo se ata a los tres puntos de la piel que tiene más cerca
+    dp, ip = cKDTree(v0).query(np.where(vale[:, None], pb, 1e6), k=3); wp = 1 / (dp + .05); wp /= wp.sum(1, keepdims=True); jj = np.where(vale & (dp[:, 0] < .5))[0]
+    peso = np.ones(478); peso[OJOS] = .5
     P = sparse.csr_matrix(((wp[jj] * peso[jj, None]).ravel(), (np.repeat(np.arange(len(jj)), 3), ip[jj].ravel())), (len(jj), n)); dP = (pt - pb)[jj] * peso[jj, None]
-    # Zona de la cara: dentro del óvalo, mirando al frente y sin contar los ojos, que en la cabeza 3D salen peor
-    ov = pb[OVALO][~np.isnan(pb[OVALO][:, 0])][:, :2]; ov = ov.mean(0) + (ov - ov.mean(0)) * .97; nb = normales(v0, f0)
-    zona = dentro_de(ov, v0[:, :2]) & (nb[:, 2] > .15); do = cKDTree(pb[OJOS][~np.isnan(pb[OJOS][:, 0])]).query(v0)[0]; fuerza = np.clip((do - .5) / .8, .03, 1)
-    # Donde la base queda tapada (dentro de la boca, detrás de los párpados) no se toca
-    im, pos, _ = dibuja(v0, f0); vis = pos[~np.isnan(pos[..., 0])]; zona &= cKDTree(vis).query(v0)[0] < .25
+    ov = pb[OVALO][~np.isnan(pb[OVALO][:, 0])][:, :2]; ov = ov.mean(0) + (ov - ov.mean(0)) * .97; nb = normales(v0, fc)
+    zona = dentro_de(ov, v0[:, :2]) & (nb[:, 2] > .15); do = cKDTree(pb[OJOS][~np.isnan(pb[OJOS][:, 0])]).query(v0)[0]; fuerza = np.clip((do - .5) / 1., 0, 1)
+    pos = dibuja(todo, f0)[1]; vis = pos[~np.isnan(pos[..., 0])]; zona &= cKDTree(vis).query(v0)[0] < .25                       # dentro de la boca o detrás de los párpados no se toca
     dice(f'{len(jj)} rasgos, {zona.sum()} puntos de la cara de {n}')
     D = np.zeros_like(v0); quieto = sparse.identity(n, format='csc') * 1e-4
-    for paso, (rig, wc, wl) in enumerate([(60, 0, 1), (20, .02, 1), (8, .06, 1), (4, .12, .7), (2, .2, .5), (1.2, .3, .4), (1.2, .3, .4)]):
-        A = rig * LtL + wl * 20 * (P.T @ P) + quieto; b = wl * 20 * (P.T @ dP)
+    for paso, (est, dob, wc, wl) in enumerate([(30, 3000, 0, 1), (8, 1200, .05, 1), (3, 500, .1, 1), (1, 250, .2, .8), (.5, 120, .3, .6), (.3, 80, .35, .5), (.3, 80, .35, .5)]):
+        A = est * LtL + dob * KtK + wl * 20 * (P.T @ P) + quieto; b = wl * 20 * (P.T @ dP)
         if wc:
-            v = v0 + D; i = np.where(zona)[0]; dc, ic = arbol.query(v[i]); nv = normales(v, f0)[i]
-            ok = (dc < 1.2) & ((nv * nt[ic]).sum(1) > .5); i, ic, dc = i[ok], ic[ok], dc[ok]
-            w = wc * fuerza[i] * 1 / (1 + (dc / .4) ** 2); h = ((vt[ic] - v[i]) * nt[ic]).sum(1, keepdims=True) * nt[ic]    # solo a lo largo de la normal: que resbale
+            v = v0 + D; i = np.where(zona)[0]; dc, ic = arbol.query(v[i]); nv = normales(v, fc)[i]
+            h = ((vb[ic] - v[i]) * nt[ic]).sum(1, keepdims=True) * nt[ic]; lado = np.linalg.norm(vb[ic] - v[i] - h, axis=1)      # solo a lo largo de la normal: que resbale
+            ok = (dc < 1.2) & ((nv * nt[ic]).sum(1) > .6) & (lado < .2); i, ic, dc, h = i[ok], ic[ok], dc[ok], h[ok]               # si el vecino queda de lado, es que ahí ya no hay piel
+            w = wc * fuerza[i] / (1 + (dc / .4) ** 2)
             C = sparse.csc_matrix((w, (i, i)), (n, n)); obj = np.zeros_like(v0); obj[i] = (D[i] + h) * w[:, None]; A = A + C; b = b + obj
-        D = splu(A.tocsc()).solve(np.asarray(b)); v = v0 + D; dc = arbol.query(v[zona])[0]
-        dice(f'  paso {paso}: rasgos a {np.linalg.norm((P @ D - dP) / peso[jj, None], axis=1)[peso[jj] == 1].mean():.3f} cm, piel a {np.median(dc):.3f} cm')
-    return v0 + D, vt
+        D = splu(A.tocsc()).solve(np.asarray(b)); v = v0 + D
+        dice(f'  paso {paso}: rasgos a {np.linalg.norm((P @ D - dP) / peso[jj, None], axis=1).mean():.3f} cm' + (f', piel a {np.median(dc):.3f} cm en {len(i)} puntos' if wc else ''))
+    sal = todo.copy(); sal[:nc] = v0 + D; ac = cKDTree(v0)
+    for a, z in zip(cortes[1:], cortes[2:]):
+        x = todo[a:z]; d, k = ac.query(x, k=8); w = 1 / (d + .02) ** 2; w /= w.sum(1, keepdims=True)
+        if len(x) in (770, 4246):                                # ojos y dientes son duros: se mueven y cambian de tamaño, pero no se deforman
+            u = np.unique(ac.query(x, k=3)[1]); e2, R2, t2 = semejanza(v0[u], (v0 + D)[u]); sal[a:z] = e2 * x @ R2.T + t2
+        else: sal[a:z] = x + (D[k] * w[..., None]).sum(1)
+    n0, n1 = normales(v0, fc), normales(v0 + D, fc); dob0, dob1 = (np.degrees(np.arccos(np.clip((q[ar[:, 0]] * q[ar[:, 1]]).sum(1), -1, 1))) for q in (n0, n1)); x = dob1 - dob0
+    dice(f'arrugas nuevas: {(x > 12).mean():.2%} de los bordes; la peor, {x.max():.0f} grados')
+    return sal, vt
 
 
 def compara(v0, v1, f0, vt, ft, salida):
