@@ -5,7 +5,7 @@ Lo lanza deploy/estudio/baile.ipynb. Usa Wan 2.2 I2V 14B y Wan2.2-Lightning (Apa
 
 Cada clip empieza y acaba en una de las dos fotos (anastasia-pc.jpg sentada, anastasia-pie.jpg de pie), así se enlazan sin corte.
 Se puede parar y volver a lanzar: los clips que ya están en la carpeta de salida no se repiten.
-   python baile.py <carpeta de salida> [--prueba]      --prueba: comprueba los pasos sin dibujar nada
+   python baile.py <carpeta de salida> [carpeta de Drive] [--prueba]      --prueba: comprueba los pasos sin dibujar nada
 """
 import json, os, shutil, subprocess, sys, time, urllib.error, urllib.request
 
@@ -89,7 +89,7 @@ def preparar(prueba):
         correr('curl', '-sfL', '--retry', '5', '--retry-all-errors', '-C', '-', '-o', destino + '.medias', origen + ruta); os.replace(destino + '.medias', destino); print('   ', ruta.split('/')[1], flush=True)
 
 def main():
-    salida, prueba = sys.argv[1], '--prueba' in sys.argv; os.makedirs(salida, exist_ok=True)
+    prueba, (salida, *copia) = '--prueba' in sys.argv, [a for a in sys.argv[1:] if a != '--prueba']; os.makedirs(salida, exist_ok=True)
     if os.path.exists(salida + '/terminado.txt'): os.remove(salida + '/terminado.txt')
     alto = 1248, 720
     if not prueba:
@@ -97,6 +97,8 @@ def main():
         except (OSError, subprocess.CalledProcessError): sys.exit('Falta la tarjeta gráfica. Menú «Entorno de ejecución» → «Cambiar tipo de entorno de ejecución» → A100 (o L4), guarda y vuelve a darle al botón.')
         print('Tarjeta gráfica:', tarjeta, flush=True)
         if int(mb) < 20000: alto = 832, 480; print('Es pequeña: saldrá con menos nitidez. Con A100 o L4 queda mejor.')
+        if int(mb) < 30000:
+            for n in [n for n, c in CLIPS.items() if not c[4]]: del CLIPS[n]       # los de muchos pasos tardarían media hora cada uno
     preparar(prueba)
     from PIL import Image
     for f in ('pc', 'pie'): os.makedirs(COMFY + '/input', exist_ok=True); Image.open(f'{FOTOS}/anastasia-{f}.jpg').convert('RGB').resize((alto[1], alto[0]), Image.LANCZOS).save(f'{COMFY}/input/{f}.png')
@@ -120,10 +122,11 @@ def main():
             f = [x for o in h.get('outputs', {}).values() for l in o.values() if isinstance(l, list) for x in l if isinstance(x, dict) and str(x.get('filename', '')).endswith('.mp4')]
             if not f: print(f'   {i}/{len(CLIPS)} {nombre}: ha fallado', json.dumps(h['status'].get('messages', []))[-900:], flush=True); continue
             shutil.copy(f"{COMFY}/output/{f[0]['subfolder']}/{f[0]['filename']}", destino + '.medias'); os.replace(destino + '.medias', destino)
+            for c in copia: shutil.copy(destino, c)
             print(f'   {i}/{len(CLIPS)} {nombre}: listo en {time.time() - t:.0f} s', flush=True)
     finally: servidor.terminate()
     faltan = [c for c in CLIPS if not os.path.exists(f'{salida}/{c}.mp4')]
     if faltan and not prueba: sys.exit('Faltan ' + ', '.join(faltan) + '. Vuelve a tocar el botón para hacer solo esos.')
-    open(salida + '/terminado.txt', 'w').write('Listo\n'); print('Terminado. Los vídeos están en', salida)
+    open(salida + '/terminado.txt', 'w').write('Listo\n'); print('Terminado. Los vídeos están en', 'tu Google Drive, en la carpeta Anastasia.' if copia else 'la descarga que empieza ahora.')
 
 if __name__ == '__main__': main()
