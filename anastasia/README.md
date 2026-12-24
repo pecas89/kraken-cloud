@@ -33,8 +33,11 @@ Anastasia es la aplicación independiente de Pedro para operar y auditar estrate
 `/llamada` es una llamada manos libres con Anastasia como esposa y compañera de trading. Carácter en `SISTEMA` de `anastasia/casa.js`.
 
 - `anastasia/casa.js` — carácter, memoria propia (`functions/anastasia_casa.json` + Firestore `anastasia_v1/casa`) y voz. Lee el laboratorio en vivo, pero no puede enviar órdenes.
-- La ficha privada, los recuerdos y los resúmenes de llamadas se escriben y se borran en la app («Memoria y voz»). Nunca en este repositorio, que es público.
+- La ficha privada, los recuerdos y los resúmenes de llamadas se escriben y se borran en la app («Memoria, ropa y voz»). Nunca en este repositorio, que es público.
 - `anastasia/casa_http.js` — rutas `/anastasia/casa/*`, siempre con `x-kraken-token`.
+- `anastasia/entrada.js` — entrada con Google (Firebase Authentication) solo para la cuenta de `ANASTASIA_DUENO_EMAIL`; da una sesión de 180 días que vale como la clave de mando.
+- `anastasia/ropa.js` — armario cerrado; cada prenda se genera una vez con Gemini y se guarda en `functions/anastasia_ropa/`.
+- `public/assets/anastasia-viva.js` — da movimiento al retrato en la GPU (boca según el sonido, parpadeo, gestos).
 - `public/llamada.html` — pantalla de la llamada. Necesita `microphone=(self)` en `firebase.json`.
-- Variables opcionales: `CASA_TOPE_DIA_USD` (1,5), `CASA_MODELOS`, `CASA_MODELOS_VOZ`, `CASA_PRECIO_IN`, `CASA_PRECIO_OUT`.
-- Pruebas: `node --test anastasia/casa.test.js`.
+- Variables opcionales: `CASA_TOPE_DIA_USD` (1,5), `CASA_MODELOS`, `CASA_MODELOS_VOZ`, `CASA_MODELOS_FOTO`, `CASA_PRECIO_IN`, `CASA_PRECIO_OUT`.
+- Pruebas: `node --test anastasia/casa.test.js anastasia/entrada.test.js`.

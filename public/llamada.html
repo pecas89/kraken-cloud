@@ -28,8 +28,9 @@
   .movil { position:relative; height:100dvh; max-width:480px; margin:0 auto; display:flex; flex-direction:column; overflow:hidden; }
   .retrato { position:absolute; inset:0 0 auto; height:66%; border:0; padding:0; background:none; overflow:hidden; display:block; width:100%; }
   .retrato img { width:100%; height:100%; object-fit:cover; object-position:50% 12%; display:block; transform-origin:50% 35%; transform:scale(calc(1 + var(--nivel,0) * .018)); transition:filter .8s; }
+  .retrato canvas { position:absolute; inset:0; width:100%; height:100%; transition:filter .8s; }
   .retrato::after { content:""; position:absolute; inset:0; background:linear-gradient(#15110e99 0,#15110e00 22%,#15110e00 48%,#15110ecc 82%,var(--noche) 100%); }
-  .movil[data-estado=inicio] .retrato img { filter:saturate(.85) brightness(.85); }
+  .movil[data-estado=inicio] .retrato :is(img,canvas) { filter:saturate(.85) brightness(.85); }
 
   .arriba { position:relative; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:calc(env(safe-area-inset-top) + 14px) 18px 0; pointer-events:none; }
   .arriba > * { pointer-events:auto; }
@@ -70,6 +71,10 @@
   dialog .campo { flex:none; width:100%; background:var(--noche); }
   .fila { display:flex; gap:10px; flex-wrap:wrap; }
   .boton { min-height:46px; padding:0 18px; border-radius:13px; border:1px solid var(--borde); background:var(--noche); font-weight:500; font-size:15px; }
+  .boton.ancho { width:100%; margin-top:12px; }
+  .boton:disabled { opacity:.6; }
+  dialog .aviso { margin:12px 0 0; background:var(--noche); color:var(--marfil); }
+  details { margin-top:16px; } summary { min-height:44px; display:flex; align-items:center; color:var(--ceniza); font-size:15px; cursor:pointer; }
   .boton.si { background:var(--miel); border-color:var(--miel); color:#241a0c; font-weight:600; }
   .boton.peligro { color:#ffa597; }
   .boton[aria-pressed=true] { background:var(--marfil); border-color:var(--marfil); color:var(--noche); }
@@ -82,10 +87,10 @@
 </head>
 <body>
 <main class="movil" id="movil" data-estado="inicio">
-  <button class="retrato" id="retrato" type="button" aria-label="Interrumpir a Anastasia" disabled><img src="/assets/anastasia-casa.jpg" alt="Anastasia"></button>
+  <button class="retrato" id="retrato" type="button" aria-label="Interrumpir a Anastasia" disabled><img id="foto" src="/assets/anastasia-casa.jpg" alt="Anastasia"><canvas id="viva" aria-hidden="true" hidden></canvas></button>
   <div class="arriba">
     <span class="reloj" id="reloj" role="timer"></span>
-    <button class="plano" id="b-memoria" type="button">Memoria y voz</button>
+    <button class="plano" id="b-memoria" type="button">Memoria, ropa y voz</button>
   </div>
   <div class="abajo">
     <h1>Anastasia</h1>
@@ -109,21 +114,30 @@
 </main>
 
 <dialog id="d-clave" aria-labelledby="t-clave">
-  <h2 id="t-clave">Tu clave</h2>
-  <p>Es la misma clave de mando del panel de Anastasia. Se guarda solo en este navegador.</p>
-  <form method="dialog" id="f-clave">
-    <input class="campo" id="clave" type="password" autocomplete="current-password" required aria-label="Clave de mando">
-    <div class="fila"><button class="boton si" type="submit">Guardar clave</button><button class="boton" type="button" data-cerrar>Cancelar</button></div>
-  </form>
+  <h2 id="t-clave">Entrar</h2>
+  <p id="p-entrar">Solo puede entrar tu cuenta. Este dispositivo la recordará seis meses.</p>
+  <button class="boton si ancho" id="google" type="button">Entrar con Google</button>
+  <p class="aviso" id="aviso-entrar" role="alert" hidden></p>
+  <details id="con-clave">
+    <summary>Usar la clave de mando</summary>
+    <form method="dialog" id="f-clave">
+      <input class="campo" id="clave" type="password" autocomplete="current-password" required aria-label="Clave de mando">
+      <div class="fila"><button class="boton" type="submit">Guardar clave</button></div>
+    </form>
+  </details>
+  <button class="boton ancho" type="button" data-cerrar>Cancelar</button>
 </dialog>
 
 <dialog id="d-memoria" aria-labelledby="t-memoria">
-  <h2 id="t-memoria">Memoria y voz</h2>
+  <h2 id="t-memoria">Memoria, ropa y voz</h2>
   <p id="gasto"></p>
   <h3><label for="perfil">Lo que debe saber de ti</label></h3>
   <p>Escríbelo con tus palabras: quién eres, cómo es vuestra relación, tu familia, cómo te gusta que te trate.</p>
   <textarea class="campo" id="perfil" rows="5" maxlength="2000"></textarea>
   <div class="fila" style="margin-top:10px"><button class="boton" id="b-perfil" type="button">Guardar ficha</button></div>
+  <h3>Su ropa</h3>
+  <p id="p-ropa">También puedes pedírselo en la llamada. La primera vez que se pone algo tarda hasta un minuto y cuesta unos 0,07 $.</p>
+  <div class="fila" id="armario"></div>
   <h3>Su voz</h3>
   <div class="fila" id="voces"></div>
   <h3>Lo que recuerda de ti</h3>
@@ -137,7 +151,7 @@
   </div>
   <div class="fila" style="margin-top:28px">
     <button class="boton si" type="button" data-cerrar>Listo</button>
-    <button class="boton" id="b-clave" type="button">Cambiar clave</button>
+    <button class="boton" id="b-clave" type="button">Cerrar sesión</button>
   </div>
 </dialog>
 
@@ -156,12 +170,14 @@ const pausa = ms => new Promise(r => setTimeout(r, ms));
 
 let llamada = null;      // { n, corta: AbortController, desde }
 let numero = 0, estado = 'inicio', silenciado = false, soloTexto = false;
+let viva = null, puesta = 'abrigo';
 let ctx = null, analisisVoz = null, analisisMicro = null, micro = null, origenMicro = null, nodoMicro = null, oidoListo = null, fuente = null, bloqueoPantalla = null;
 
 const ROTULOS = { llamando: 'Llamando…', escucha: 'Te escucha', piensa: 'Pensando…', habla: 'Hablando', texto: 'Escríbele cuando quieras', mudo: 'Micrófono silenciado' };
 function poner(e, rotulo) {
   estado = e;
   $('movil').dataset.estado = e;
+  if (viva) viva.estado(e);
   $('estado').textContent = rotulo ?? ROTULOS[e] ?? '';
   $('retrato').disabled = e !== 'habla';
 }
@@ -188,6 +204,7 @@ async function pedir(ruta, cuerpo, señal) {
     throw new Error('No hay conexión con el servidor de Anastasia.');
   }
   if (r.ok && (r.headers.get('content-type') || '').startsWith('audio/')) return r.arrayBuffer();
+  if (r.ok && (r.headers.get('content-type') || '').startsWith('image/')) return r.blob();
   const j = await r.json().catch(() => ({}));
   if (r.ok && j.ok) return j;
   // Un motor sin actualizar contesta 200 con su ficha general, sin "ok".
@@ -201,7 +218,11 @@ async function decir(d, yo) {
   for (let n = 0; n < d.trozos.length; n++) {
     const audio = await audios[n];
     if (llamada !== yo) return;
-    if (n === 0) { linea('suyo', d.texto); poner('habla'); oirInterrupciones(yo); }
+    if (n === 0) {
+      linea('suyo', d.texto); poner('habla'); oirInterrupciones(yo);
+      if (viva) viva.animo(d.animo);
+      if (d.ropa) cambiarRopa(d.ropa).catch(e => { if (llamada === yo) avisar(e.message); });
+    }
     if (yo.callada) break;
     if (!audio) { await vozDelMovil(d.trozos.slice(n).join(' ')); break; }
     await new Promise(fin => {
@@ -353,7 +374,7 @@ async function turno(peticion) {
     }
   } catch (e) {
     if (e.name === 'AbortError' || llamada !== yo) return;
-    if (e.codigo === 401) { colgar(); avisar('La clave no es válida.'); return pedirClave(); }
+    if (e.codigo === 401) { colgar(); return pedirClave(e.message); }
     if (peticion.tipo === 'saludo') { colgar(); return avisar(e.message); }
     avisar(e.message);
   } finally {
@@ -429,8 +450,20 @@ $('escribir').onsubmit = e => {
 // ---- El hilo de voz: dibuja el sonido real, azul el tuyo y miel el suyo ----
 const hilo = $('hilo'), trazo = hilo.getContext('2d'), onda = new Uint8Array(512), quieto = matchMedia('(prefers-reduced-motion:reduce)');
 let nivelSuave = 0;
-(function dibujar() {
+// Boca: el volumen la abre; los sonidos agudos (e, i, s) la ensanchan y los graves (o, u) la recogen.
+const espectro = new Uint8Array(256), muestras = new Float32Array(512);
+function boca(ms) {
+  if (estado !== 'habla') return [0, 0];
+  if (!fuente) return [Math.max(0, Math.sin(ms / 78) * .5 + Math.sin(ms / 131) * .4) * .55, Math.sin(ms / 210) * .5];   // voz del móvil: no da el sonido
+  analisisVoz.getFloatTimeDomainData(muestras); analisisVoz.getByteFrequencyData(espectro);
+  let s = 0; for (const x of muestras) s += x * x;
+  const hz = ctx.sampleRate / 512, banda = (a, b) => { let t = 0, n = 0; for (let i = Math.round(a / hz); i < b / hz; i++) { t += espectro[i]; n++; } return t / n; };
+  const g = banda(250, 900), a = banda(1700, 3600);
+  return [Math.min(.78, Math.max(0, Math.sqrt(s / muestras.length) - .012) * 5.5), Math.max(-1, Math.min(1, (a / (g + 1) - .55) * 2.2))];
+}
+(function dibujar(ms = 0) {
   requestAnimationFrame(dibujar);
+  if (viva) viva.pintar(ms, ...boca(ms));
   const w = hilo.clientWidth, h = hilo.clientHeight, dpr = devicePixelRatio || 1;
   if (hilo.width !== Math.round(w * dpr)) { hilo.width = Math.round(w * dpr); hilo.height = Math.round(h * dpr); }
   const de = estado === 'habla' ? analisisVoz : estado === 'escucha' ? analisisMicro : null;
@@ -449,15 +482,120 @@ let nivelSuave = 0;
   trazo.stroke();
 })();
 
+// ---- Retrato vivo y ropa ----
+const cargarFoto = url => new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url; });
+const vivaLista = (async () => {
+  if (quieto.matches) return;
+  const { darVida } = await import('/assets/anastasia-viva.js');
+  await $('foto').decode();
+  $('viva').hidden = false;
+  viva = darVida($('viva'), $('foto'));
+  if (!viva) $('viva').hidden = true;
+  $('viva').addEventListener('webglcontextlost', () => { viva = null; $('viva').hidden = true; });
+})().catch(e => { viva = null; $('viva').hidden = true; console.warn('Retrato fijo:', e.message); });
+
+async function ponerPrenda(id) {
+  await vivaLista;
+  if (id === puesta) return true;
+  if (!viva) throw new Error('Este dispositivo solo puede mostrar su foto fija.');
+  if (id !== 'abrigo') {
+    const url = URL.createObjectURL(await pedir('/anastasia/casa/ropa?id=' + id));
+    try { if (!viva.vestir(await cargarFoto(url))) return false; } finally { URL.revokeObjectURL(url); }
+  } else viva.vestir(null);
+  puesta = id;
+  return true;
+}
+let cambiandose = null;
+function cambiarRopa(id) {
+  if (cambiandose) return cambiandose;
+  return cambiandose = (async () => {
+    const f = await pedir('/anastasia/casa/accion', { accion: 'ropa', ropa: id });
+    if (await ponerPrenda(id)) return f;
+    await pedir('/anastasia/casa/accion', { accion: 'ropaMala', ropa: id });
+    await ponerPrenda('abrigo');
+    throw new Error('Esa prenda no le quedó bien en la foto. Pídesela otra vez y la intento de nuevo.');
+  })().finally(() => { cambiandose = null; });
+}
+async function vestirComoAntes() {
+  if (!clave() || quieto.matches) return;
+  try { await ponerPrenda((await pedir('/anastasia/casa')).ropa); } catch (e) { }
+}
+vestirComoAntes();
+
 // ---- Clave, memoria y voz ----
 document.querySelectorAll('[data-cerrar]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
-function pedirClave() { $('clave').value = ''; if (!$('d-clave').open) $('d-clave').showModal(); }
+function avisarEntrar(t) { $('aviso-entrar').textContent = t || ''; $('aviso-entrar').hidden = !t; }
+function pedirClave(motivo) {
+  $('clave').value = ''; avisarEntrar(motivo);
+  if (!$('d-clave').open) $('d-clave').showModal();
+  prepararGoogle();
+}
+
+// ---- Entrar con Google ----
+// Se prepara antes de tocar el botón: el navegador solo deja abrir la ventana de Google justo al pulsar.
+const FIREBASE = 'https://www.gstatic.com/firebasejs/13.5.1/';
+let google = null;
+function prepararGoogle() {
+  if (google) return google;
+  $('google').disabled = true;
+  google = (async () => {
+    const j = await pedir('/anastasia/entrada');
+    if (!j.google) throw new Error('La entrada con Google todavía no está activada en el servidor. De momento, usa la clave.');
+    const [app, auth] = await Promise.all([import(FIREBASE + 'firebase-app.js'), import(FIREBASE + 'firebase-auth.js')]);
+    const sesion = auth.initializeAuth(app.initializeApp(j.config), { persistence: auth.inMemoryPersistence, popupRedirectResolver: auth.browserPopupRedirectResolver });
+    sesion.languageCode = 'es';
+    return { auth, sesion };
+  })();
+  google.then(() => { $('google').disabled = false; }, e => {
+    google = null;
+    avisarEntrar(e instanceof TypeError ? 'No pude cargar la entrada con Google. Revisa la conexión.' : e.message);
+    $('con-clave').open = true;
+  });
+  return google;
+}
+const FALLOS_GOOGLE = {
+  'auth/unauthorized-domain': 'Falta autorizar esta dirección en Firebase: Authentication → Configuración → Dominios autorizados.',
+  'auth/operation-not-allowed': 'Falta activar Google en Firebase: Authentication → Método de acceso.',
+  'auth/configuration-not-found': 'Falta activar Google en Firebase: Authentication → Método de acceso.',
+  'auth/popup-blocked': 'El navegador ha bloqueado la ventana de Google. Permite ventanas emergentes para esta página.',
+  'auth/network-request-failed': 'No hay conexión con Google.'
+};
+$('google').onclick = async () => {
+  avisarEntrar('');
+  try {
+    const g = await google, proveedor = new g.auth.GoogleAuthProvider();
+    proveedor.setCustomParameters({ prompt: 'select_account' });
+    const r = await g.auth.signInWithPopup(g.sesion, proveedor);
+    $('google').disabled = true;
+    const j = await pedir('/anastasia/entrada', { idToken: await r.user.getIdToken() });
+    localStorage.setItem('kraken_token', j.sesion);
+    avisar(''); $('d-clave').close(); poner('inicio', 'Ya puedes llamarla'); vestirComoAntes();
+  } catch (e) {
+    if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return;
+    avisarEntrar(FALLOS_GOOGLE[e.code] || (e.code ? 'Google no ha dejado entrar (' + e.code + ').' : e.message));
+  } finally { $('google').disabled = false; }
+};
 $('f-clave').onsubmit = () => { localStorage.setItem('kraken_token', $('clave').value.trim()); avisar(''); };
-$('b-clave').onclick = () => { $('d-memoria').close(); pedirClave(); };
+$('b-clave').onclick = () => { localStorage.removeItem('kraken_token'); $('d-memoria').close(); poner('inicio', 'Sesión cerrada en este dispositivo'); };
 
 let fichaSinGuardar = false;
 function pintarMemoria(f) {
   $('gasto').textContent = `Gasto estimado de hoy en llamadas: ${f.gastoHoyUsd.toFixed(2).replace('.', ',')} $ de ${String(f.topeDiaUsd).replace('.', ',')} $.`;
+  $('armario').replaceChildren(...f.armario.map(r => {
+    const b = document.createElement('button');
+    b.className = 'boton'; b.type = 'button'; b.textContent = r.nombre; b.setAttribute('aria-pressed', r.id === f.ropa); b.disabled = !!cambiandose;
+    b.onclick = async () => {
+      if (r.id === puesta && r.id === f.ropa) return;
+      const espera = cambiarRopa(r.id);
+      [...$('armario').children].forEach(x => { x.disabled = true; });
+      b.textContent = 'Cambiándose…';
+      let fallo = '';
+      try { await espera; } catch (e) { fallo = e.message; }
+      try { pintarMemoria(await pedir('/anastasia/casa')); } catch (e) { fallo = fallo || e.message; }
+      if (fallo) $('p-ropa').textContent = fallo;
+    };
+    return b;
+  }));
   $('voces').replaceChildren(...Object.entries(f.voces).map(([id, nombre]) => {
     const b = document.createElement('button');
     b.className = 'boton'; b.type = 'button'; b.textContent = nombre; b.setAttribute('aria-pressed', id === f.voz);
@@ -486,7 +624,7 @@ $('perfil').oninput = () => { fichaSinGuardar = true; $('b-perfil').textContent 
 $('b-memoria').onclick = async () => {
   if (!clave()) return pedirClave();
   try { pintarMemoria(await pedir('/anastasia/casa')); avisar(''); $('d-memoria').showModal(); }
-  catch (e) { if (e.codigo === 401) { avisar('La clave no es válida.'); pedirClave(); } else avisar(e.message); }
+  catch (e) { if (e.codigo === 401) pedirClave(e.message); else avisar(e.message); }
 };
 $('b-conv').onclick = () => { if (confirm('¿Borrar la conversación y los resúmenes de llamadas? Tu ficha y lo que recuerda de ti se quedan.')) hacer({ accion: 'borrarConversacion' }); };
 $('b-todo').onclick = () => { if (confirm('¿Borrar toda su memoria? Olvidará las llamadas, tu ficha y todo lo que sabe de ti.')) hacer({ accion: 'borrarTodo' }); };

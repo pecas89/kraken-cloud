@@ -55,3 +55,15 @@ La URL pública queda así: `https://<ip-con-guiones>.sslip.io`, por ejemplo `ht
 - **Reiniciar:** `sudo systemctl restart kraken` · **Parar:** `sudo systemctl stop kraken`
 - **Estado:** posiciones, laboratorio fantasma y semana viven en Firestore. Un motor nuevo los recupera al arrancar.
 - **La IP** solo cambia si se *detiene* la VM (un reinicio no la cambia). Si cambiara, se vuelve a ejecutar `sudo bash /opt/kraken-cloud/deploy/gcp_vm_setup.sh` y se actualiza la URL en el panel.
+
+## Entrar con Google en vez de con la clave
+
+1. Firebase → Authentication → Comenzar → Método de acceso → Google → Habilitar.
+2. Authentication → Configuración → Dominios autorizados → agregar el dominio del motor (`<ip-con-guiones>.sslip.io`).
+3. En Cloud Shell, con la cuenta que va a entrar (reinicia el motor unos segundos):
+
+```bash
+CUENTA=$(gcloud config get-value account 2>/dev/null); gcloud compute ssh kraken-engine --quiet --zone us-east1-b --project kraken-trading-cloud --command "F=/opt/kraken-cloud/functions/.env; sudo sed -i '/^ANASTASIA_DUENO_EMAIL=/d' \$F; printf '\nANASTASIA_DUENO_EMAIL=%s\n' '$CUENTA' | sudo tee -a \$F >/dev/null; sudo systemctl restart kraken; echo \"Listo: $CUENTA\""
+```
+
+Para cerrar todas las sesiones: borrar `functions/anastasia_sesion.key` en la VM y reiniciar el motor.

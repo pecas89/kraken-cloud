@@ -22,6 +22,8 @@ functions/backtest_p6_resultado.json
 functions/anastasia_estado.json
 functions/anastasia_vertex_gasto.json
 functions/anastasia_casa.json
+functions/anastasia_sesion.key
+functions/anastasia_ropa/
 *.tmp
 functions/lab_cache/
 functions/lab_noche_resultado.json

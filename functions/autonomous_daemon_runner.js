@@ -78,6 +78,9 @@ async function sendTelegramAlert(text) {
 }
 
 function esTokenValido(req, parsedUrl) {
+    // Sesión de Google (anastasia/entrada.js): solo por cabecera, nunca en la URL.
+    const sesion = req.headers['x-kraken-token'];
+    if (sesion && String(sesion).startsWith('g1.')) return require('../anastasia/entrada').sesionValida(sesion);
     const expected = String(process.env.KRAKEN_CEREBRO_TOKEN || '');
     if (!expected) return false;
     const given = String(req.headers['x-kraken-token'] || (parsedUrl && parsedUrl.searchParams.get('token')) || '');

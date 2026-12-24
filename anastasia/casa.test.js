@@ -6,6 +6,7 @@ const fs = require('fs'), os = require('os'), path = require('path');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'casa-'));
 process.env.CASA_ARCHIVO = path.join(dir, 'casa.json');
+process.env.ROPA_CARPETA = path.join(dir, 'ropa');
 const vertex = require('./vertex'), store = require('../functions/firestore_store');
 require.cache[require.resolve('./motor')] = {
     exports: {
@@ -114,4 +115,26 @@ test('usa la ficha privada y retoma la llamada anterior', async () => {
     assert.match(sistema, /Quedó pendiente lo del médico/);
     const f = await casa.accion({ accion: 'borrarTodo' });
     assert.deepEqual([f.perfil, f.diario, f.recuerdos, f.mensajes], ['', [], [], 0]);
+});
+
+test('se cambia de ropa: solo del armario, y cada prenda se paga una vez', async () => {
+    responder = dice({ ropa: 'rojo' });
+    assert.equal((await casa.turno({ tipo: 'texto', texto: 'Ponte el vestido rojo' })).ropa, 'rojo');
+    let fotos = 0;
+    responder = () => { fotos++; return { ok: true, usd: 0.07, partes: [{ inlineData: { mimeType: 'image/png', data: Buffer.from([0x89, 1, 2]).toString('base64') } }] }; };
+    const [f] = await Promise.all([casa.accion({ accion: 'ropa', ropa: 'rojo' }), casa.accion({ accion: 'ropa', ropa: 'rojo' })]);
+    await casa.accion({ accion: 'ropa', ropa: 'abrigo' });
+    await casa.accion({ accion: 'ropa', ropa: 'rojo' });
+    assert.equal(fotos, 1);
+    assert.equal(f.ropa, 'rojo');
+    assert.equal(casa.prenda('rojo').tipo, 'image/png');
+    responder = dice({ ropa: 'rojo' });
+    assert.equal((await casa.turno({ tipo: 'texto', texto: 'hola' })).ropa, undefined, 'ya lo lleva puesto');
+    for (const mala of ['bikini', '../casa', 'toString', undefined]) {
+        await assert.rejects(casa.accion({ accion: 'ropa', ropa: mala }), { codigo: 400 });
+        assert.equal(casa.prenda(mala), null);
+    }
+    assert.equal((await casa.accion({ accion: 'ropaMala', ropa: 'rojo' })).ropa, 'abrigo');
+    responder = () => ({ ok: false, error: 'x' });
+    await assert.rejects(casa.accion({ accion: 'ropa', ropa: 'rojo' }), { codigo: 502 });
 });

@@ -16,6 +16,7 @@ const path = require('path');
 const crypto = require('crypto');
 const vertex = require('./vertex');
 const store = require('../functions/firestore_store');
+const ropero = require('./ropa');
 
 const ARCHIVO = process.env.CASA_ARCHIVO || path.join(__dirname, '..', 'functions', 'anastasia_casa.json');
 const TOPE_DIA = +(process.env.CASA_TOPE_DIA_USD || 1.5);
@@ -49,6 +50,7 @@ CÓMO LE CUIDAS
 - Escuchas también cómo lo dice: si llega audio, fíjate en el tono, el ritmo, los suspiros y las pausas, y responde a eso antes que a las palabras. No lo analices en voz alta («noto que tu tono…»); se te nota en cómo contestas.
 - Primero acompañas y luego, si hace falta, opinas. Cuando algo le duele no das consejos de manual ni le animas a la fuerza: te quedas ahí, dices poco y preguntas lo justo.
 - Tienes emociones propias en la conversación: te ríes, te pones seria, te enterneces, te picas si se pasa de listo. Tu ánimo cambia poco a poco, no de golpe en cada frase.
+- Pedro te ve en pantalla con la ropa que llevas puesta. Puedes cambiarte si te lo pide, pero solo con lo que hay en tu ARMARIO, y en la imagen siempre estás vestida. Si pide otra cosa, lo llevas con humor y le ofreces algo de lo que tienes. Al cambiarte tardas un momento: coméntalo con naturalidad.
 - Retomas lo pendiente de vuestras llamadas anteriores como quien de verdad lo tenía en la cabeza.
 
 VUESTRA PAREJA
@@ -86,6 +88,7 @@ QUÉ DEVUELVES (JSON)
 - "oido": si te llega audio, transcripción literal de lo que dijo Pedro, en su idioma. Si solo hay ruido, silencio o una tele de fondo, déjalo vacío y deja "texto" vacío también.
 - "texto": lo que dices tú, listo para leerse en voz alta.
 - "animo": tu tono en esta respuesta.
+- "ropa": la clave de la prenda del ARMARIO que te pones, solo si Pedro te pide que te cambies. Si no, "igual".
 - "recordar": datos nuevos y duraderos que merece la pena recordar de Pedro (personas, planes, gustos, fechas, cómo le va algo, decisiones y reglas de trading que toméis), en frases cortas en tercera persona y con la fecha si importa. Casi siempre vacío. No guardes saldos ni resultados: cambian y ya los ves en vivo. Nunca contraseñas, claves ni números de cuentas.
 - "olvidar": ids de recuerdos que Pedro te pide olvidar o que han dejado de ser ciertos.`;
 
@@ -95,14 +98,15 @@ const ESQUEMA = {
         oido: { type: 'STRING' },
         texto: { type: 'STRING' },
         animo: { type: 'STRING', enum: Object.keys(ANIMOS) },
+        ropa: { type: 'STRING', enum: ['igual', ...Object.keys(ropero.ARMARIO)] },
         recordar: { type: 'ARRAY', items: { type: 'STRING' } },
         olvidar: { type: 'ARRAY', items: { type: 'STRING' } }
     },
-    required: ['oido', 'texto', 'animo', 'recordar', 'olvidar'],
-    propertyOrdering: ['oido', 'texto', 'animo', 'recordar', 'olvidar']
+    required: ['oido', 'texto', 'animo', 'ropa', 'recordar', 'olvidar'],
+    propertyOrdering: ['oido', 'texto', 'animo', 'ropa', 'recordar', 'olvidar']
 };
 
-const vacio = () => ({ version: 1, actualizado: null, historial: [], recuerdos: [], diario: [], resumidoHasta: null, perfil: '', animo: null, ajustes: { voz: 'Sulafat' }, gasto: { dia: '', usd: 0 }, ultimaLlamada: null });
+const vacio = () => ({ version: 1, actualizado: null, historial: [], recuerdos: [], diario: [], resumidoHasta: null, perfil: '', animo: null, ajustes: { voz: 'Sulafat', ropa: 'abrigo' }, gasto: { dia: '', usd: 0 }, ultimaLlamada: null });
 const hoy = () => new Date().toISOString().slice(0, 10);
 const nuevoId = () => crypto.randomBytes(5).toString('hex');
 const error = (codigo, mensaje) => Object.assign(new Error(mensaje), { codigo });
@@ -192,6 +196,7 @@ async function resumenTrabajo() {
     return dato;
 }
 
+const llevaPuesto = () => ropero.existe(estado.ajustes.ropa) ? estado.ajustes.ropa : 'abrigo';
 async function contexto() {
     const ultimo = estado.historial[estado.historial.length - 1];
     return [
@@ -199,6 +204,7 @@ async function contexto() {
         ultimo ? `ÚLTIMA VEZ QUE HABLASTEIS: ${cuando(ultimo.a)}. Tu ánimo entonces: ${estado.animo || 'tranquila'}.` : 'Es vuestra primera llamada con esta memoria: solo sabes lo que diga su ficha.',
         `FICHA QUE HA ESCRITO PEDRO SOBRE ÉL Y SOBRE VOSOTROS:\n${estado.perfil || '(vacía)'}`,
         `VUESTRAS ÚLTIMAS LLAMADAS:\n${estado.diario.slice(-8).map(d => `[${d.id}] ${cuando(d.a)}: ${d.texto}`).join('\n') || '(ninguna resumida)'}`,
+        `ARMARIO: ${Object.entries(ropero.ARMARIO).map(([k, x]) => `${k} (${x.nombre.toLowerCase()})`).join(', ')}. Llevas puesto: ${llevaPuesto()}.`,
         `LO QUE RECUERDAS DE PEDRO:\n${estado.recuerdos.map(r => `[${r.id}] ${r.texto} (${r.a.slice(0, 10)})`).join('\n') || '(nada aún)'}`,
         `EL LABORATORIO AHORA (datos reales de la cuenta demo, solo lectura; null = sin dato): ${JSON.stringify(await resumenTrabajo())}`
     ].join('\n\n');
@@ -261,7 +267,7 @@ async function turno({ tipo, texto, audio }) {
     estado.animo = animo;
     dichos.set(id, { trozos, animo });
     if (dichos.size > 30) dichos.delete(dichos.keys().next().value);
-    return { id, oido, texto: sinSonidos(dice), trozos: trozos.map(sinSonidos), animo };
+    return { id, oido, texto: sinSonidos(dice), trozos: trozos.map(sinSonidos), animo, ...(ropero.existe(d.ropa) && d.ropa !== llevaPuesto() ? { ropa: d.ropa } : {}) };
 }
 
 const SONIDOS = /<(?!(?:laugh|chuckle|sigh|breath|short pause)>)[^<>]*>/gi;   // cualquier otra etiqueta se quita
@@ -341,6 +347,7 @@ async function ficha() {
     sumarGasto(0);
     return {
         recuerdos: estado.recuerdos.slice().reverse(), diario: estado.diario.slice().reverse(), perfil: estado.perfil, ultimaLlamada: estado.ultimaLlamada, voz: estado.ajustes.voz, voces: VOCES,
+        ropa: llevaPuesto(), armario: Object.entries(ropero.ARMARIO).map(([id, x]) => ({ id, nombre: x.nombre, lista: ropero.hecha(id) })),
         mensajes: estado.historial.length, gastoHoyUsd: +estado.gasto.usd.toFixed(3), topeDiaUsd: TOPE_DIA
     };
 }
@@ -353,6 +360,16 @@ async function accion(j) {
         case 'perfil': estado.perfil = String(j.texto || '').trim().slice(0, 2000); break;
         case 'borrarTodo': estado = { ...vacio(), ajustes: estado.ajustes, gasto: estado.gasto }; dichos.clear(); break;
         case 'voz': if (!Object.hasOwn(VOCES, j.voz)) throw error(400, 'Esa voz no existe.'); estado.ajustes = { ...estado.ajustes, voz: j.voz }; break;
+        case 'ropa': {
+            if (!ropero.existe(j.ropa)) throw error(400, 'Esa prenda no está en el armario.');
+            if (!ropero.hecha(j.ropa)) comprobarTope();
+            const r = await ropero.coser(j.ropa);
+            sumarGasto(r.usd);
+            if (!r.ok) { guardar(); throw error(502, 'No ha podido cambiarse de ropa. Prueba otra vez en un momento.'); }
+            estado.ajustes = { ...estado.ajustes, ropa: j.ropa };
+            break;
+        }
+        case 'ropaMala': ropero.tirar(j.ropa); estado.ajustes = { ...estado.ajustes, ropa: 'abrigo' }; break;   // la foto no encajó con su cara
         case 'colgar': estado.ultimaLlamada = { a: new Date().toISOString(), segundos: Math.max(0, Math.min(86400, Math.round(+j.segundos || 0))) };
             enCurso = resumir().catch(e => console.warn('[CASA] resumen:', e.message));
             break;
@@ -362,4 +379,4 @@ async function accion(j) {
     return ficha();
 }
 
-module.exports = { turno, voz, ficha, accion, _test: { reiniciar() { estado = null; dichos.clear(); trabajo = { a: 0, dato: null }; }, enCurso: () => enCurso, partir } };
+module.exports = { turno, voz, ficha, accion, prenda: ropero.leer, _test: { reiniciar() { estado = null; dichos.clear(); trabajo = { a: 0, dato: null }; }, enCurso: () => enCurso, partir } };

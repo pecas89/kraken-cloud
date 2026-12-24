@@ -1,11 +1,14 @@
 /**
  * Rutas de la llamada con Anastasia (las monta functions/autonomous_daemon_runner.js).
  *   GET  /llamada                   página (también en Firebase Hosting)
+ *   GET  /anastasia/entrada         ¿se puede entrar con Google? (configuración pública)
+ *   POST /anastasia/entrada         { idToken } -> { sesion }
  *   GET  /anastasia/casa            memoria y ajustes
  *   POST /anastasia/casa/hablar     { tipo: 'saludo'|'texto'|'audio', texto?, audio? (WAV en base64) }
  *   GET  /anastasia/casa/voz?id=&n= WAV de un trozo de una respuesta
+ *   GET  /anastasia/casa/ropa?id=   foto de una prenda ya hecha
  *   POST /anastasia/casa/accion     { accion, ... }
- * Todo salvo la página exige x-kraken-token.
+ * Todo salvo la página y la entrada exige x-kraken-token (clave de mando o sesión de Google).
  */
 'use strict';
 
@@ -15,12 +18,13 @@ const PUBLICO = path.join(__dirname, '..', 'public');
 const ESTATICOS = {
     '/llamada': ['llamada.html', 'text/html; charset=utf-8'],
     '/llamada.html': ['llamada.html', 'text/html; charset=utf-8'],
-    '/assets/anastasia-casa.jpg': ['assets/anastasia-casa.jpg', 'image/jpeg']
+    '/assets/anastasia-casa.jpg': ['assets/anastasia-casa.jpg', 'image/jpeg'],
+    '/assets/anastasia-viva.js': ['assets/anastasia-viva.js', 'text/javascript; charset=utf-8']
 };
 const MAX_CUERPO = 3 * 1024 * 1024;   // ~25 s de WAV 16 kHz mono en base64, con margen
 const HORA = 60 * 60 * 1000;
 
-const esRuta = ruta => Object.hasOwn(ESTATICOS, ruta) || ruta === '/anastasia/casa' || ruta.startsWith('/anastasia/casa/');
+const esRuta = ruta => Object.hasOwn(ESTATICOS, ruta) || ruta === '/anastasia/entrada' || ruta === '/anastasia/casa' || ruta.startsWith('/anastasia/casa/');
 
 function leerJson(req) {
     return new Promise((ok, mal) => {
@@ -46,13 +50,23 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
             const [archivo, tipo] = ESTATICOS[ruta];
             const datos = fs.readFileSync(path.join(PUBLICO, archivo));
             res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=()');
+            res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');   // Firebase Authentication necesita saber el origen
             res.writeHead(200, { 'Content-Type': tipo, 'Cache-Control': 'no-cache' });
             return res.end(datos);
         }
         if (bloqueado(ip)) return json(429, { ok: false, error: 'Demasiados intentos de clave fallidos. Espera 15 minutos.' });
+        if (ruta === '/anastasia/entrada') {
+            if (!limitar('__entradaHits', ip, 60, HORA)) return json(429, { ok: false, error: 'Demasiados intentos en esta hora.' });
+            const entrada = require('./entrada');
+            if (req.method === 'GET') return json(200, { ok: true, ...await entrada.configuracion() });
+            if (req.method !== 'POST') return json(404, { ok: false, error: 'No existe.' });
+            const { idToken } = await leerJson(req);
+            try { return json(200, { ok: true, sesion: await entrada.entrar(idToken) }); }
+            catch (e) { if (e.codigo === 401 || e.codigo === 403) fallo(ip); throw e; }
+        }
         if (!tokenValido(req)) {
             fallo(ip);
-            return json(401, { ok: false, error: 'La clave no es válida.' });
+            return json(401, { ok: false, error: 'Vuelve a entrar: la clave o la sesión no valen.' });
         }
         if (!limitar('__casaHits', ip, 900, HORA)) return json(429, { ok: false, error: 'Demasiadas peticiones en esta hora.' });
 
@@ -61,6 +75,12 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
         if (op === 'GET /anastasia/casa') return json(200, { ok: true, ...await casa.ficha() });
         if (op === 'POST /anastasia/casa/hablar') return json(200, { ok: true, ...await casa.turno(await leerJson(req)) });
         if (op === 'POST /anastasia/casa/accion') return json(200, { ok: true, ...await casa.accion(await leerJson(req)) });
+        if (op === 'GET /anastasia/casa/ropa') {
+            const p = casa.prenda(url.searchParams.get('id'));
+            if (!p) return json(404, { ok: false, error: 'Esa prenda todavía no está lista.' });
+            res.writeHead(200, { 'Content-Type': p.tipo, 'Content-Length': p.datos.length, 'Cache-Control': 'private, no-cache' });
+            return res.end(p.datos);
+        }
         if (op === 'GET /anastasia/casa/voz') {
             const wav = await casa.voz(url.searchParams.get('id'), url.searchParams.get('n'));
             res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Cache-Control': 'no-store' });
