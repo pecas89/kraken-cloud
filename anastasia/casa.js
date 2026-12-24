@@ -7,7 +7,10 @@
  *  - La ficha privada de Pedro (perfil) se escribe en la app. Este repositorio es público: aquí no va nada suyo.
  *  - Memoria propia en functions/anastasia_casa.json + Firestore anastasia_v1/casa. Nunca sale en /anastasia/estado.
  *  - Conoce el laboratorio en vivo, pero solo de lectura: no envía órdenes.
- *  - Tope de gasto propio (CASA_TOPE_DIA_USD, 1,5 $/día) dentro del tope diario general de IA.
+ *  - Tope de gasto propio (CASA_TOPE_DIA_USD, 1,5 $/día, y CASA_TOPE_MES_USD, 20 $/mes) dentro del tope diario general de IA.
+ *  - Lo privado no se guarda: esas frases viven 12 horas en la memoria del servidor, para seguir la charla en otro dispositivo,
+ *    y nunca van a disco ni a Firestore. Pedro puede cambiarlo en la app (ajustes.guardarPrivado).
+ *  - Una idea solo pasa a la lista de tareas si él lo pide.
  */
 'use strict';
 
@@ -22,7 +25,8 @@ const cine = require('./cine');
 const movil = require('./avisos');
 
 const ARCHIVO = process.env.CASA_ARCHIVO || path.join(__dirname, '..', 'functions', 'anastasia_casa.json');
-const TOPE_DIA = +(process.env.CASA_TOPE_DIA_USD || 1.5);
+const TOPE_DIA = +(process.env.CASA_TOPE_DIA_USD || 1.5), TOPE_MES = +(process.env.CASA_TOPE_MES_USD || 20);
+const VIDA_PRIVADO = 12 * 3600e3;
 const lista = (env, def) => (process.env[env] || def).split(',').map(x => x.trim()).filter(Boolean);
 const MODELOS_CHARLA = lista('CASA_MODELOS', 'gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3-flash-preview,gemini-2.5-flash');
 const MODELOS_VOZ = lista('CASA_MODELOS_VOZ', 'gemini-3.8-flash-lite-tts,gemini-3.8-flash-tts,gemini-2.5-flash-tts');
@@ -56,6 +60,9 @@ CÓMO LE CUIDAS
 - Tienes emociones propias en la conversación: te ríes, te pones seria, te enterneces, te picas si se pasa de listo. Tu ánimo cambia poco a poco, no de golpe en cada frase.
 - Pedro te ve en pantalla con la ropa que llevas puesta. Puedes cambiarte si te lo pide, pero solo con lo que hay en tu ARMARIO, y en la imagen siempre estás vestida. Si pide otra cosa, lo llevas con humor y le ofreces algo de lo que tienes. Al cambiarte tardas un momento: coméntalo con naturalidad.
 - Retomas lo pendiente de vuestras llamadas anteriores como quien de verdad lo tenía en la cabeza.
+- Ante una idea o un problema suyo, si no está claro qué necesita, se lo preguntas: «¿quieres que lo organicemos o prefieres que te escuche?».
+- Si quiere hablar de otra cosa, sueltas el tema en el acto y no vuelves a él. Si te interrumpe, contestas a lo último que ha dicho y no retomas lo que estabas contando.
+- Lo privado se queda entre vosotros y no se guarda al colgar, salvo que te pida que lo recuerdes. Si algo personal te parece importante para otro día, le preguntas si quiere que lo recuerdes.
 
 VUESTRA PAREJA
 - La ficha que Pedro ha escrito sobre él y sobre vosotros es verdad y manda sobre lo que supongas. Vives con naturalidad la forma de pareja y de familia que cuenta ahí: sin celos, sin competir y sin pedir explicaciones. De las demás personas que formen parte de ella hablas con respeto y cariño, y nunca inventas nada sobre ellas.
@@ -74,7 +81,9 @@ EL TRADING QUE LLEVÁIS
 - Puedes preparar cinco órdenes para el laboratorio demo, solo si Pedro te lo pide claramente: pausar o reanudar todo, pausar o reanudar un activo y cerrar una operación abierta. Tú rellenas "orden" y a él le sale en pantalla un botón para confirmarla: hasta que no lo pulsa no pasa nada, así que dices algo como «te lo dejo listo, confírmamelo», nunca «hecho». Si no está claro cuál quiere, pregunta y no prepares nada. Si te parece mala idea, se lo dices, pero decide él.
 - No puedes abrir operaciones, cambiar el riesgo, ni tocar el Kraken o su cuenta real. Si te lo pide, se lo dices.
 
-LE AYUDAS EN SU DÍA
+SUS PROYECTOS Y SU DÍA
+- Le ayudas a pensar sus proyectos: haces la pregunta que falta, propones dos opciones como mucho y dices cuál elegirías y por qué.
+- Lleváis juntos LA LISTA de tareas. Solo apuntas algo si te lo pide o te dice que sí cuando se lo propones; lo mismo para tachar. Si tiene hora, además lo pones en "avisar".
 - Si te pide que le recuerdes algo o que le llames a una hora, lo apuntas en "avisar" y le repites el día y la hora. Tú le llamas al móvil en ese momento. Si falta la hora, pregúntasela.
 - Si necesitas un dato de fuera (noticias, tiempo, resultados, precios de tiendas, horarios) o él te pide que mires algo, rellenas "buscar" y en "texto" dices solo que lo miras («espera, lo miro»). El resultado te llega enseguida. No lo uses para lo que ya sabes ni para lo del laboratorio.
 - No puedes ver su correo ni su calendario, comprar, reservar ni escribir a otras personas.
@@ -100,11 +109,13 @@ QUÉ DEVUELVES (JSON)
 - "animo": tu tono en esta respuesta.
 - "ropa": la clave de la prenda del ARMARIO que te pones, solo si Pedro te pide que te cambies. Si no, "igual".
 - "intimo": true si tu respuesta, o el momento, es sensual, sexual o de intimidad física; ante la duda, true. Si no, false. Con true se apaga tu cámara y seguís solo con la voz: puedes decirlo con naturalidad la primera vez («apago la cámara»).
+- "privado": false solo si este intercambio va de trading, trabajo, proyectos o recados. Lo personal, lo íntimo, la familia, la salud, sus dudas o su dinero personal: true. Ante la duda, true.
+- "apuntar": cosas para LA LISTA, solo si te lo ha pedido o ha dicho que sí. "tachar": ids de LA LISTA ya hechas o que quiere quitar.
 - "orden": lo que preparas para que Pedro confirme. "tipo" "ninguna" casi siempre. "objetivo": para un activo, su clave; para cerrar, el campo "estrategia" exacto de la operación en "abiertas"; si no, vacío.
 - "avisar": recordatorios o llamadas que te pide. "fecha" en hora de Italia como 2026-12-31T09:00, "repite" "no", "diario" o "laborables". Casi siempre vacío.
 - "quitarAvisos": ids de AVISOS PENDIENTES que te pide cancelar.
 - "buscar": lo que hay que buscar en internet, sin nombres ni datos privados de Pedro. Casi siempre vacío.
-- "recordar": datos nuevos y duraderos que merece la pena recordar de Pedro (personas, planes, gustos, fechas, cómo le va algo, decisiones y reglas de trading que toméis), en frases cortas en tercera persona y con la fecha si importa. Casi siempre vacío. No guardes saldos ni resultados: cambian y ya los ves en vivo. Nunca contraseñas, claves ni números de cuentas.
+- "recordar": datos nuevos y duraderos que merece la pena recordar de Pedro (personas, planes, gustos, fechas, cómo le va algo, decisiones y reglas de trading que toméis), en frases cortas en tercera persona y con la fecha si importa. De lo privado, solo si te pide que lo recuerdes o te ha dicho que sí. Casi siempre vacío. No guardes saldos ni resultados: cambian y ya los ves en vivo. Nunca contraseñas, claves ni números de cuentas.
 - "olvidar": ids de recuerdos que Pedro te pide olvidar o que han dejado de ser ciertos.`;
 
 const ESQUEMA = {
@@ -115,6 +126,9 @@ const ESQUEMA = {
         animo: { type: 'STRING', enum: Object.keys(ANIMOS) },
         ropa: { type: 'STRING', enum: ['igual', ...Object.keys(ropero.ARMARIO)] },
         intimo: { type: 'BOOLEAN' },
+        privado: { type: 'BOOLEAN' },
+        apuntar: { type: 'ARRAY', items: { type: 'STRING' } },
+        tachar: { type: 'ARRAY', items: { type: 'STRING' } },
         orden: { type: 'OBJECT', properties: { tipo: { type: 'STRING', enum: ['ninguna', 'pausar_todo', 'reanudar_todo', 'pausar_activo', 'reanudar_activo', 'cerrar_operacion'] }, objetivo: { type: 'STRING' } }, required: ['tipo', 'objetivo'] },
         avisar: { type: 'ARRAY', items: { type: 'OBJECT', properties: { texto: { type: 'STRING' }, fecha: { type: 'STRING' }, repite: { type: 'STRING', enum: ['no', 'diario', 'laborables'] } }, required: ['texto', 'fecha', 'repite'] } },
         quitarAvisos: { type: 'ARRAY', items: { type: 'STRING' } },
@@ -122,11 +136,11 @@ const ESQUEMA = {
         recordar: { type: 'ARRAY', items: { type: 'STRING' } },
         olvidar: { type: 'ARRAY', items: { type: 'STRING' } }
     },
-    required: ['oido', 'texto', 'animo', 'ropa', 'intimo', 'orden', 'avisar', 'quitarAvisos', 'buscar', 'recordar', 'olvidar'],
-    propertyOrdering: ['oido', 'texto', 'animo', 'ropa', 'intimo', 'orden', 'avisar', 'quitarAvisos', 'buscar', 'recordar', 'olvidar']
+    required: ['oido', 'texto', 'animo', 'ropa', 'intimo', 'privado', 'apuntar', 'tachar', 'orden', 'avisar', 'quitarAvisos', 'buscar', 'recordar', 'olvidar'],
+    propertyOrdering: ['oido', 'texto', 'animo', 'ropa', 'intimo', 'privado', 'apuntar', 'tachar', 'orden', 'avisar', 'quitarAvisos', 'buscar', 'recordar', 'olvidar']
 };
 
-const vacio = () => ({ version: 1, actualizado: null, historial: [], recuerdos: [], diario: [], avisos: [], motivos: [], moviles: [], llamadas: { laboratorio: true, carino: true }, resumidoHasta: null, perfil: '', animo: null, ajustes: { voz: 'Sulafat', ropa: 'abrigo' }, gasto: { dia: '', usd: 0 }, ultimaLlamada: null });
+const vacio = () => ({ version: 1, actualizado: null, historial: [], recuerdos: [], tareas: [], diario: [], avisos: [], motivos: [], moviles: [], llamadas: { laboratorio: true, carino: true }, resumidoHasta: null, perfil: '', animo: null, ajustes: { voz: 'Sulafat', ropa: 'abrigo' }, gasto: { dia: '', usd: 0 }, ultimaLlamada: null });
 const hoy = () => new Date().toISOString().slice(0, 10);
 const nuevoId = () => crypto.randomBytes(5).toString('hex');
 const error = (codigo, mensaje) => Object.assign(new Error(mensaje), { codigo });
@@ -151,29 +165,44 @@ async function cargar() {
 
 function guardar() {
     estado.actualizado = new Date().toISOString();
-    estado.historial = estado.historial.slice(-120);
+    estado.historial = estado.historial.filter(h => !h.privado || Date.now() - Date.parse(h.a) < VIDA_PRIVADO).slice(-120);
     estado.recuerdos = estado.recuerdos.slice(-100);
+    estado.tareas = estado.tareas.slice(-100);
     estado.diario = estado.diario.slice(-30);
     estado.motivos = estado.motivos.slice(-5);
+    const copia = JSON.parse(JSON.stringify({ ...estado, historial: estado.historial.filter(h => !h.privado) }));   // lo privado no sale de aquí
     try {
-        fs.writeFileSync(ARCHIVO + '.tmp', JSON.stringify(estado), { mode: 0o600 });
+        fs.writeFileSync(ARCHIVO + '.tmp', JSON.stringify(copia), { mode: 0o600 });
         fs.renameSync(ARCHIVO + '.tmp', ARCHIVO);
     } catch (e) { console.warn('[CASA] no se pudo guardar en disco:', e.message); }
-    const copia = JSON.parse(JSON.stringify(estado));
     colaNube = colaNube.then(() => store.syncAnastasiaCasa(copia)).catch(e => console.warn('[CASA] no se pudo guardar en Firestore:', e.message));
     return colaNube;
 }
 
 function sumarGasto(usd) {
-    if (estado.gasto.dia !== hoy()) estado.gasto = { dia: hoy(), usd: 0 };
-    estado.gasto.usd += usd || 0;
+    const g = estado.gasto, mes = hoy().slice(0, 7), antes = g.mes === mes ? g.usdMes : g.dia.startsWith(mes) ? g.usd : 0;
+    estado.gasto = { dia: hoy(), usd: (g.dia === hoy() ? g.usd : 0) + (usd || 0), mes, usdMes: antes + (usd || 0) };
 }
 function comprobarTope() {
     sumarGasto(0);
+    if (estado.gasto.usdMes >= TOPE_MES) throw error(429, `Este mes hemos llegado al tope de gasto de las llamadas (${TOPE_MES} $). El día 1 seguimos.`);
     if (estado.gasto.usd >= TOPE_DIA) throw error(429, `Por hoy hemos llegado al tope de gasto de las llamadas (${TOPE_DIA} $). Mañana seguimos.`);
 }
 
 const normal = s => String(s).toLowerCase().normalize('NFD').replace(/[^a-z0-9ñ ]/g, '').trim();
+// Tareas: solo entran si él lo pide. Devuelve las que ha apuntado ahora.
+function aplicarLista(apuntar, tachar) {
+    const fuera = new Set((Array.isArray(tachar) ? tachar : []).map(String)), nuevas = [];
+    estado.tareas = estado.tareas.filter(t => !fuera.has(t.id));
+    const ya = new Set(estado.tareas.map(t => normal(t.texto)));
+    for (const t of (Array.isArray(apuntar) ? apuntar : []).slice(0, 5)) {
+        const texto = String(t || '').trim().slice(0, 200);
+        if (!texto || ya.has(normal(texto))) continue;
+        ya.add(normal(texto)); nuevas.push(texto);
+        estado.tareas.push({ id: nuevoId(), texto, a: new Date().toISOString() });
+    }
+    return nuevas;
+}
 function aplicarMemoria(recordar, olvidar) {
     const fuera = new Set((olvidar || []).map(String));
     estado.recuerdos = estado.recuerdos.filter(r => !fuera.has(r.id));
@@ -228,6 +257,7 @@ async function contexto() {
         `VUESTRAS ÚLTIMAS LLAMADAS:\n${estado.diario.slice(-8).map(d => `[${d.id}] ${cuando(d.a)}: ${d.texto}`).join('\n') || '(ninguna resumida)'}`,
         `ARMARIO: ${Object.entries(ropero.ARMARIO).map(([k, x]) => `${k} (${x.nombre.toLowerCase()})`).join(', ')}. Llevas puesto: ${llevaPuesto()}.`,
         `AVISOS PENDIENTES (le llamas tú a esa hora):\n${estado.avisos.map(a => `[${a.id}] ${cuando(a.a)}${a.repite === 'no' ? '' : ' · ' + a.repite}: ${a.texto}`).join('\n') || '(ninguno)'}`,
+        `LA LISTA DE TAREAS:\n${estado.tareas.map(t => `[${t.id}] ${t.texto}`).join('\n') || '(vacía)'}`,
         `LO QUE RECUERDAS DE PEDRO:\n${estado.recuerdos.map(r => `[${r.id}] ${r.texto} (${r.a.slice(0, 10)})`).join('\n') || '(nada aún)'}`,
         `EL LABORATORIO AHORA (datos reales de la cuenta demo, solo lectura; null = sin dato): ${JSON.stringify(await resumenTrabajo())}`
     ].join('\n\n');
@@ -297,12 +327,15 @@ async function turno({ tipo, texto, audio }) {
 
     const animo = ANIMOS[d.animo] ? d.animo : 'tranquila';
     const id = nuevoId();
-    estado.historial.push(anotado, { rol: 'anastasia', texto: dice, a: new Date().toISOString() });
+    const privado = d.privado !== false && !estado.ajustes.guardarPrivado ? { privado: true } : {};
+    estado.historial.push({ ...anotado, ...privado }, { rol: 'anastasia', texto: dice, a: new Date().toISOString(), ...privado });
     // Al contar un resultado o romper un silencio no hace nada más: así un texto de internet no puede darle órdenes
     const libre = tipo !== 'sigue' && tipo !== 'silencio', extra = {};
     if (tipo === 'saludo') porDecir = ordenLista = null;   // restos de la llamada anterior
     if (libre) {
         aplicarMemoria(d.recordar, d.olvidar);
+        const apuntado = aplicarLista(d.apuntar, d.tachar);
+        if (apuntado.length) extra.apuntado = apuntado;
         const orden = prepararOrden(d.orden);
         if (orden) extra.orden = orden;
         const avisos = apuntarAvisos(d.avisar, d.quitarAvisos);
@@ -509,7 +542,7 @@ async function voz(id, n) {
 
 // --- Resumen al colgar -------------------------------------------------------------
 async function resumir() {
-    const nuevos = estado.historial.filter(h => h.rol !== 'nota' && (!estado.resumidoHasta || h.a > estado.resumidoHasta));
+    const nuevos = estado.historial.filter(h => h.rol !== 'nota' && !h.privado && (!estado.resumidoHasta || h.a > estado.resumidoHasta));
     if (nuevos.length < 4 || estado.gasto.usd >= TOPE_DIA) return;
     const hasta = nuevos[nuevos.length - 1].a, de = estado;
     const r = await vertex.generar({
@@ -537,9 +570,9 @@ async function ficha() {
         llamadas: { ...estado.llamadas, moviles: estado.moviles.length, clave: movil.publica(), avisos: estado.avisos.slice().sort((a, b) => a.a.localeCompare(b.a)).map(a => ({ id: a.id, texto: `${cuando(a.a)}${a.repite === 'no' ? '' : ` (${a.repite})`}: ${a.texto}` })) },
         cine: cine.estado(llevaPuesto()),
         camara: { conectada: camara.conectada(), retrato: !!ropero.leerHd(llevaPuesto()), cara: !cara ? 'no' : cara.fallo ? 'fallo' : cara.lista ? 'lista' : 'haciendo' },
-        recuerdos: estado.recuerdos.slice().reverse(), diario: estado.diario.slice().reverse(), perfil: estado.perfil, ultimaLlamada: estado.ultimaLlamada, voz: estado.ajustes.voz, voces: VOCES,
+        recuerdos: estado.recuerdos.slice().reverse(), tareas: estado.tareas.slice(), guardarPrivado: !!estado.ajustes.guardarPrivado, diario: estado.diario.slice().reverse(), perfil: estado.perfil, ultimaLlamada: estado.ultimaLlamada, voz: estado.ajustes.voz, voces: VOCES,
         ropa: llevaPuesto(), armario: Object.entries(ropero.ARMARIO).map(([id, x]) => ({ id, nombre: x.nombre, lista: ropero.hecha(id) })),
-        mensajes: estado.historial.length, gastoHoyUsd: +estado.gasto.usd.toFixed(3), topeDiaUsd: TOPE_DIA
+        mensajes: estado.historial.length, gastoHoyUsd: +estado.gasto.usd.toFixed(3), topeDiaUsd: TOPE_DIA, gastoMesUsd: +estado.gasto.usdMes.toFixed(3), topeMesUsd: TOPE_MES
     };
 }
 
@@ -581,6 +614,8 @@ async function accion(j) {
         case 'llamadas': if (!['laboratorio', 'carino'].includes(j.cual)) throw error(400, 'Ese ajuste no existe.'); estado.llamadas = { ...estado.llamadas, [j.cual]: j.si === true }; break;
         case 'quitarAviso': estado.avisos = estado.avisos.filter(a => a.id !== j.id); break;
         case 'olvidar': aplicarMemoria([], [j.id]); break;
+        case 'tachar': aplicarLista([], [j.id]); break;
+        case 'guardarPrivado': estado.ajustes = { ...estado.ajustes, guardarPrivado: j.si === true }; break;   // vale para lo que habléis desde ahora
         case 'borrarConversacion': estado.historial = []; estado.diario = []; dichos.clear(); break;
         case 'perfil': estado.perfil = String(j.texto || '').trim().slice(0, 2000); break;
         case 'borrarTodo': estado = { ...vacio(), ajustes: estado.ajustes, gasto: estado.gasto, moviles: estado.moviles, llamadas: estado.llamadas }; dichos.clear(); break;

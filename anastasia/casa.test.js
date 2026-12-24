@@ -30,7 +30,7 @@ let nube = null, falloNube = false, pedido = null, responder;
 store.loadAnastasiaCasa = async () => { if (falloNube) throw new Error('caída'); return nube; };
 store.syncAnastasiaCasa = async c => { nube = c; return true; };
 vertex.generar = async o => { pedido = { clave: o.clave, cuerpo: o.cuerpo(o.modelos[0]) }; return responder(o); };
-const dice = d => () => ({ ok: true, usd: 0.001, partes: [{ text: JSON.stringify({ oido: '', texto: 'Hola, cariño.', animo: 'alegre', recordar: [], olvidar: [], ...d }) }] });
+const dice = d => () => ({ ok: true, usd: 0.001, partes: [{ text: JSON.stringify({ oido: '', texto: 'Hola, cariño.', animo: 'alegre', privado: false, recordar: [], olvidar: [], ...d }) }] });
 const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(60)]).toString('base64');
 
 const casa = require('./casa');
@@ -206,6 +206,57 @@ test('lo íntimo se marca para no salir hacia el vídeo; ante la duda, también'
         responder = dice({ intimo: dado });
         assert.equal((await casa.turno({ tipo: 'texto', texto: 'hola' })).intimo, sale);
     }
+});
+
+test('lo privado no llega al disco ni a la nube, pero sirve para seguir la charla en otro dispositivo', async () => {
+    responder = dice({ texto: 'Te escucho, mi amor.', privado: true });
+    await casa.turno({ tipo: 'texto', texto: 'SECRETO personal' });
+    responder = dice({ texto: 'El oro sube.' });
+    await casa.turno({ tipo: 'texto', texto: 'cómo va el oro' });
+    assert.match(JSON.stringify(pedido.cuerpo.contents), /SECRETO/, 'en la misma charla lo tiene presente');
+    await new Promise(r => setImmediate(r));
+    for (const guardado of [fs.readFileSync(process.env.CASA_ARCHIVO, 'utf8'), JSON.stringify(nube)]) { assert.doesNotMatch(guardado, /SECRETO|Te escucho/); assert.match(guardado, /cómo va el oro/); }
+    pedido = null; await casa.accion({ accion: 'colgar', segundos: 60 }); await casa._test.enCurso();
+    assert.equal(pedido, null, 'con dos frases de trabajo no hay resumen');
+    casa._test.reiniciar();
+    await casa.turno({ tipo: 'texto', texto: 'hola' });
+    assert.doesNotMatch(JSON.stringify(pedido.cuerpo.contents), /SECRETO/);
+});
+
+test('sin marca de privado se trata como privado, y Pedro puede elegir guardarlo', async () => {
+    responder = dice({ privado: undefined });
+    await casa.turno({ tipo: 'texto', texto: 'SECRETO uno' });
+    assert.doesNotMatch(fs.readFileSync(process.env.CASA_ARCHIVO, 'utf8'), /SECRETO/);
+    assert.equal((await casa.accion({ accion: 'guardarPrivado', si: true })).guardarPrivado, true);
+    await casa.turno({ tipo: 'texto', texto: 'SECRETO dos' });
+    const disco = fs.readFileSync(process.env.CASA_ARCHIVO, 'utf8');
+    assert.match(disco, /SECRETO dos/); assert.doesNotMatch(disco, /SECRETO uno/);
+});
+
+test('el resumen al colgar solo ve lo que no es privado', async () => {
+    for (const [t, privado] of [['oro uno', false], ['SECRETO', true], ['oro dos', false]]) { responder = dice({ privado }); await casa.turno({ tipo: 'texto', texto: t }); }
+    responder = () => ({ ok: true, usd: 0, partes: [{ text: 'Mirasteis el oro.' }] });
+    await casa.accion({ accion: 'colgar', segundos: 60 }); await casa._test.enCurso();
+    const visto = JSON.stringify(pedido.cuerpo.contents);
+    assert.match(visto, /oro uno.*oro dos/s); assert.doesNotMatch(visto, /SECRETO/);
+});
+
+test('la lista de tareas: apunta, no repite, la ve en la siguiente frase y tacha', async () => {
+    responder = dice({ apuntar: ['Comprar café', 'comprar cafe', 'Llamar al arquitecto'] });
+    assert.deepEqual((await casa.turno({ tipo: 'texto', texto: 'apunta' })).apuntado, ['Comprar café', 'Llamar al arquitecto']);
+    const [uno, dos] = (await casa.ficha()).tareas;
+    responder = dice({ tachar: [uno.id] });
+    await casa.turno({ tipo: 'texto', texto: 'el café ya está' });
+    assert.match(pedido.cuerpo.systemInstruction.parts[0].text, /LA LISTA DE TAREAS:\n\[\w+\] Comprar café/);
+    assert.deepEqual((await casa.accion({ accion: 'tachar', id: dos.id })).tareas, []);
+    responder = dice({ apuntar: ['Tarea colada'] });
+    await casa.turno({ tipo: 'silencio' });
+    assert.deepEqual((await casa.ficha()).tareas, []);
+});
+
+test('respeta también el tope del mes', async () => {
+    nube = { actualizado: '2026-12-01', gasto: { dia: '2020-01-01', usd: 0, mes: new Date().toISOString().slice(0, 7), usdMes: 20 } };
+    await assert.rejects(casa.turno({ tipo: 'saludo' }), { codigo: 429, message: /Este mes/ });
 });
 
 test('rompe el silencio sin tocar la memoria ni preparar órdenes', async () => {

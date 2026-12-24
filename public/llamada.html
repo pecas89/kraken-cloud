@@ -180,6 +180,11 @@
   <ul class="recuerdos" id="avisos" style="margin-top:12px"></ul>
   <h3>Su voz</h3>
   <div class="fila" id="voces"></div>
+  <h3>Vuestra lista</h3>
+  <ul class="recuerdos" id="tareas"></ul>
+  <h3>Lo privado</h3>
+  <p id="p-privado"></p>
+  <div class="fila" id="privado"></div>
   <h3>Lo que recuerda de ti</h3>
   <ul class="recuerdos" id="recuerdos"></ul>
   <h3>Vuestras llamadas</h3>
@@ -301,6 +306,7 @@ async function decir(d, yo) {
 }
 // Lo que acompaña a su respuesta: avisos apuntados, fuentes de lo que ha buscado y órdenes por confirmar
 function apuntes(d) {
+  for (const t of d.apuntado || []) linea('nota', 'En la lista: ' + t);
   for (const a of d.avisos || []) {
     linea('nota', a.fallo ? 'Ese aviso no se ha apuntado. Dile otra vez el día y la hora.' : `Te llamará el ${a.cuando}: ${a.texto}`);
     if (a.sinMovil) avisar('Para que tu móvil suene, actívalo en «Memoria, ropa y voz», en «Que te llame ella».');
@@ -550,7 +556,7 @@ $('teclado').onclick = () => {
   if (soloTexto) $('texto').focus();
   if (llamada && !llamada.ocupada) escuchar();
 };
-$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Cámbiate de ropa', 'Recuérdame una cosa', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
+$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
   const b = document.createElement('button');
   b.className = 'boton'; b.type = 'button'; b.textContent = t;
   b.onclick = () => { if (llamada && !llamada.ocupada && !oido.hablando) { linea('tuyo', t); turno({ tipo: 'texto', texto: t }); } };
@@ -864,7 +870,7 @@ async function pintarCamara(f, aviso) {
   }
 }
 function pintarMemoria(f) {
-  $('gasto').textContent = `Gasto estimado de hoy en llamadas: ${f.gastoHoyUsd.toFixed(2).replace('.', ',')} $ de ${String(f.topeDiaUsd).replace('.', ',')} $.`;
+  $('gasto').textContent = `Gasto estimado de hoy en llamadas: ${f.gastoHoyUsd.toFixed(2).replace('.', ',')} $ de ${String(f.topeDiaUsd).replace('.', ',')} $. Este mes: ${f.gastoMesUsd.toFixed(2).replace('.', ',')} $ de ${String(f.topeMesUsd).replace('.', ',')} $.`;
   $('armario').replaceChildren(...f.armario.map(r => {
     const b = document.createElement('button');
     b.className = 'boton'; b.type = 'button'; b.textContent = r.nombre; b.setAttribute('aria-pressed', r.id === f.ropa); b.disabled = !!cambiandose;
@@ -888,14 +894,21 @@ function pintarMemoria(f) {
     b.onclick = () => hacer({ accion: 'voz', voz: id });
     return b;
   }));
+  $('p-privado').textContent = f.guardarPrivado ? 'Ahora guarda también lo personal, para retomarlo en otras llamadas.'
+    : 'Lo personal no se guarda: se borra solo a las 12 horas. Solo recuerda lo que le pidas y lo que habléis de trading y proyectos.';
+  const guardar = document.createElement('button');
+  guardar.className = 'boton'; guardar.type = 'button'; guardar.textContent = 'Guardar también lo personal'; guardar.setAttribute('aria-pressed', f.guardarPrivado);
+  guardar.onclick = () => hacer({ accion: 'guardarPrivado', si: !f.guardarPrivado });
+  $('privado').replaceChildren(guardar);
+  pintarLista('tareas', f.tareas, 'Vacía. Dile «apúntame…» y aparecerá aquí.', 'tachar', 'Hecha');
   if (!fichaSinGuardar) $('perfil').value = f.perfil;
-  pintarLista('recuerdos', f.recuerdos, 'Todavía nada. Irá aprendiendo de lo que le cuentes.');
-  pintarLista('diario', f.diario, 'Al colgar, guarda un resumen para retomar el hilo.');
+  pintarLista('recuerdos', f.recuerdos, 'Todavía nada. Dile «recuerda que…».');
+  pintarLista('diario', f.diario, 'Al colgar, resume lo que habéis hablado de trading y proyectos.');
 }
-function pintarLista(id, cosas, vacia, accion = 'olvidar') {
+function pintarLista(id, cosas, vacia, accion = 'olvidar', verbo = 'Olvidar') {
   $(id).replaceChildren(...cosas.map(r => {
     const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button');
-    t.textContent = r.texto; b.type = 'button'; b.textContent = 'Olvidar'; b.setAttribute('aria-label', 'Olvidar: ' + r.texto);
+    t.textContent = r.texto; b.type = 'button'; b.textContent = verbo; b.setAttribute('aria-label', verbo + ': ' + r.texto);
     b.onclick = () => hacer({ accion, id: r.id });
     li.append(t, b); return li;
   }));

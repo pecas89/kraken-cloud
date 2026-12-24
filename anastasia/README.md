@@ -33,6 +33,8 @@ Anastasia es la aplicación independiente de Pedro para operar y auditar estrate
 `/llamada` es una llamada manos libres con Anastasia como esposa y compañera de trading. Carácter en `SISTEMA` de `anastasia/casa.js`.
 
 - `anastasia/casa.js` — carácter, memoria propia (`functions/anastasia_casa.json` + Firestore `anastasia_v1/casa`) y voz. Lee el laboratorio en vivo, pero no puede enviar órdenes.
+- Lo privado no se guarda: cada respuesta dice si lo hablado es privado (ante la duda, sí). Eso vive 12 horas en la memoria del servidor, para seguir la charla en otro dispositivo, y no va al disco, a Firestore ni al resumen. Se puede cambiar en «Lo privado». Gemini sí recibe la conversación para contestar.
+- Lista de tareas: solo apunta lo que Pedro le pide. Se ve y se tacha en la app.
 - La ficha privada, los recuerdos y los resúmenes de llamadas se escriben y se borran en la app («Memoria, ropa y voz»). Nunca en este repositorio, que es público.
 - `anastasia/casa_http.js` — rutas `/anastasia/casa/*`, siempre con `x-kraken-token`.
 - `anastasia/entrada.js` — entrada con Google (Firebase Authentication) solo para la cuenta de `ANASTASIA_DUENO_EMAIL`; da una sesión de 180 días que vale como la clave de mando.
@@ -48,5 +50,5 @@ Anastasia es la aplicación independiente de Pedro para operar y auditar estrate
 - Búsquedas: `buscar` usa Google Search con Gemini. Al contar el resultado se ignora cualquier orden, aviso o recuerdo, para que una web no pueda darle instrucciones.
 - `public/assets/simli-client.js` — paquete `simli-client` 3.2.0 (MIT, incluye `livekit-client`, Apache-2.0). Para rehacerlo: `npm i simli-client@3.2.0 esbuild`, un archivo con `export { SimliClient, LogLevel } from 'simli-client'` y `npx esbuild e.js --bundle --format=esm --minify --target=es2020 --outfile=simli-client.js`.
 - `public/llamada.html` — pantalla de la llamada. Necesita `microphone=(self)` en `firebase.json`.
-- Variables opcionales: `CASA_TOPE_DIA_USD` (1,5), `CASA_MODELOS`, `CASA_MODELOS_VOZ`, `CASA_MODELOS_FOTO`, `CASA_PRECIO_IN`, `CASA_PRECIO_OUT`.
+- Variables opcionales: `CASA_TOPE_DIA_USD` (1,5), `CASA_TOPE_MES_USD` (20), `CASA_MODELOS`, `CASA_MODELOS_VOZ`, `CASA_MODELOS_FOTO`, `CASA_PRECIO_IN`, `CASA_PRECIO_OUT`.
 - Pruebas: `node --test anastasia/casa.test.js anastasia/entrada.test.js anastasia/motor.test.js anastasia/cine.test.js anastasia/cara.test.js`.
