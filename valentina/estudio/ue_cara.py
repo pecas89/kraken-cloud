@@ -39,18 +39,34 @@ def saca(personaje, nombre):
     v, i, *_ = s.get_mesh_data_for_conforming(unreal.load_asset(hay[0])); guarda(nombre, v, i); return {'malla': hay[0], 'puntos': len(v)}
 
 
-cortes = json.load(open(f'{B}/cara.json')); base = json.load(open(f'{B}/info.json')); info['cortes'] = cortes
-p = unreal.load_asset(RUTA)
+def anota(**k):
+    """Escribe antes de cada paso: si Unreal se cae, el archivo dice dónde."""
+    info.update(k); json.dump(info, open(f'{B}/cara_info.json', 'w'), indent=1)
+    with open(f'{B}/cara_pasos.txt', 'a') as f: f.write(json.dumps(k)[:600] + '\n')
+
+
+def rasgos(personaje):
+    return [(v.x, v.y, v.z) for v in s.get_face_landmarks(personaje)]
+
+
+def distancia(a, b):
+    d = [sum((x - y) ** 2 for x, y in zip(p, q)) ** .5 for p, q in zip(a, b)]; return {'media_cm': round(sum(d) / len(d), 4), 'maxima_cm': round(max(d), 4)}
+
+
+open(f'{B}/cara_pasos.txt', 'w').close()
+cortes = json.load(open(f'{B}/cara.json')); p = unreal.load_asset(RUTA)
 if s.try_add_object_to_edit(p):
-    try:
-        for nombre, origen in (('igual', 'm0_SKM_Face'), ('valentina', 'cara')):
-            try:
-                puntos = lee(origen); info[nombre] = pon(p, puntos, cortes); info[nombre].update(saca(p, nombre))
-            except Exception:
-                info[nombre] = {'error': traceback.format_exc()}
-        unreal.EditorAssetLibrary.save_asset(RUTA, only_if_is_dirty=False)
-    finally:
-        s.remove_object_to_edit(p)
+    r0 = rasgos(p); anota(paso='editando', rasgos=len(r0))
+    for nombre, origen in (('igual', 'm0_SKM_Face'), ('valentina', 'cara')):
+        try:
+            anota(paso='voy a poner ' + nombre); x = pon(p, lee(origen), cortes); x['rasgos_movidos'] = distancia(r0, rasgos(p)); anota(**{nombre: x, 'paso': nombre + ' puesta'})
+        except Exception:
+            anota(**{nombre: {'error': traceback.format_exc()}})
+    unreal.EditorAssetLibrary.save_asset(RUTA, only_if_is_dirty=False); anota(paso='personaje guardado')
+    v = rasgos(p); array.array('f', [c for q in v for c in q]).tofile(open(f'{B}/rasgos_valentina.v', 'wb'))
+    if '-SacaMalla' in unreal.SystemLibrary.get_command_line():      # va lo último: es lo que puede fallar sin tarjeta gráfica
+        anota(paso='voy a sacar la malla'); anota(malla=saca(p, 'valentina'), paso='malla sacada')
+    s.remove_object_to_edit(p); anota(paso='fin')
 else:
-    info['error'] = 'no se puede editar el personaje'
-json.dump(info, open(f'{B}/cara_info.json', 'w'), indent=1); unreal.log('CARA_OK ' + json.dumps(info)[:1500])
+    anota(error='no se puede editar el personaje')
+unreal.log('CARA_OK ' + json.dumps(info)[:1500])
