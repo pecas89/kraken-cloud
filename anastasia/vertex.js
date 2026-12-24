@@ -302,7 +302,7 @@ async function generar({ clave, modelos, cuerpo, precio = PRECIO.rapido, plazoMs
                 gasto.usdDia += usd; gasto.usdTotal += usd; gasto.ultimoModelo = id;
                 guardarGasto();
                 rutaBuena[clave] = id;
-                return { ok: true, partes, modelo: id, usd };
+                return { ok: true, partes, modelo: id, usd, fuentes: j.candidates[0].groundingMetadata };
             }
             ultimo = `${id}: ${r.status} ${(j.error && j.error.message) || 'respuesta vacía'}`.slice(0, 260);
             if (r.status === 401 || r.status === 403) descartados.add(prov);

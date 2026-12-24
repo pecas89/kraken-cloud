@@ -668,6 +668,7 @@ server.listen(PORT, '0.0.0.0', () => {
 // [ANASTASIA v1] motor fantasma de la app nueva (solo papel: no envía órdenes). Se apaga con ANASTASIA_OFF=1.
 if (process.env.ANASTASIA_OFF !== '1') {
     try { require('../anastasia/motor').start(); } catch (e) { console.warn('[ANASTASIA] no arrancó:', e.message); }
+    try { if (!process.env.RENDER) require('../anastasia/casa').arrancar(); } catch (e) { console.warn('[CASA] no arrancó:', e.message); }
 }
 
 // ------------------------------------------------------------------------------

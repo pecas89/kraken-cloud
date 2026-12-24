@@ -4,7 +4,8 @@
  *   GET  /anastasia/entrada         ¿se puede entrar con Google? (configuración pública)
  *   POST /anastasia/entrada         { idToken } -> { sesion }
  *   GET  /anastasia/casa            memoria y ajustes
- *   POST /anastasia/casa/hablar     { tipo: 'saludo'|'texto'|'audio', texto?, audio? (WAV en base64) }
+ *   POST /anastasia/casa/hablar     { tipo: 'saludo'|'texto'|'audio'|'sigue', texto?, audio? (WAV en base64) }
+ *   POST /anastasia/casa/orden      { id, si } confirma o descarta la orden que ella ha preparado
  *   GET  /anastasia/casa/voz?id=&n= WAV de un trozo de una respuesta
  *   GET  /anastasia/casa/ropa?id=   foto de una prenda ya hecha (con &hd=1, su retrato para el vídeo)
  *   POST /anastasia/casa/video      -> { sesion } pase para el vídeo en directo (null: usar la foto animada)
@@ -22,7 +23,11 @@ const ESTATICOS = {
     '/assets/anastasia-casa.jpg': ['assets/anastasia-casa.jpg', 'image/jpeg'],
     '/assets/anastasia-viva.js': ['assets/anastasia-viva.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-video.js': ['assets/anastasia-video.js', 'text/javascript; charset=utf-8'],
-    '/assets/simli-client.js': ['assets/simli-client.js', 'text/javascript; charset=utf-8']
+    '/assets/simli-client.js': ['assets/simli-client.js', 'text/javascript; charset=utf-8'],
+    '/llamada-sw.js': ['llamada-sw.js', 'text/javascript; charset=utf-8'],
+    '/llamada.webmanifest': ['llamada.webmanifest', 'application/manifest+json'],
+    '/assets/anastasia-icono-192.png': ['assets/anastasia-icono-192.png', 'image/png'],
+    '/assets/anastasia-icono-512.png': ['assets/anastasia-icono-512.png', 'image/png']
 };
 const MAX_CUERPO = 3 * 1024 * 1024;   // ~25 s de WAV 16 kHz mono en base64, con margen
 const HORA = 60 * 60 * 1000;
@@ -77,6 +82,7 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
         const op = `${req.method} ${ruta}`;
         if (op === 'GET /anastasia/casa') return json(200, { ok: true, ...await casa.ficha() });
         if (op === 'POST /anastasia/casa/hablar') return json(200, { ok: true, ...await casa.turno(await leerJson(req)) });
+        if (op === 'POST /anastasia/casa/orden') return json(200, { ok: true, ...await casa.orden(await leerJson(req)) });
         if (op === 'POST /anastasia/casa/video') return json(200, { ok: true, sesion: await casa.video() });
         if (op === 'POST /anastasia/casa/accion') return json(200, { ok: true, ...await casa.accion(await leerJson(req)) });
         if (op === 'GET /anastasia/casa/ropa') {

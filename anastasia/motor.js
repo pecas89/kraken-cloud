@@ -49,7 +49,7 @@ const SALIDAS = {
     P6M: { sl: 1,   tp: null }
 };
 
-const FILE = path.join(__dirname, '..', 'functions', 'anastasia_estado.json');
+const FILE = process.env.ANASTASIA_ESTADO || path.join(__dirname, '..', 'functions', 'anastasia_estado.json');
 const HEADERS_ALPACA = () => ({
     'APCA-API-KEY-ID': process.env.ALPACA_API_KEY || '',
     'APCA-API-SECRET-KEY': process.env.ALPACA_SECRET_KEY || ''
@@ -428,7 +428,7 @@ async function revisarCasilla(c, bars, symCfg) {
     const msEval = Math.abs(Date.now() - msCierreVela) < 20 * 60000 ? Date.now() : msCierreVela;
     const enSesion = catalogo.enSesionActivo(symCfg, msEval, relojUS);
     const freno = estadoFrenoDiario();
-    const enEntrada = !c.pausado && !freno.activo && catalogo.enVentanaEntrada(symCfg, msEval, relojUS);
+    const enEntrada = !c.pausado && !estado.pausaGeneral && !freno.activo && catalogo.enVentanaEntrada(symCfg, msEval, relojUS);
 
     // --- Estrategias P6 y P6M (5m) ---
     if (c.est === 'p6' || c.est === 'p6m') {
@@ -436,7 +436,7 @@ async function revisarCasilla(c, bars, symCfg) {
         const m = x => (K6 ? K6 - x : x);
         const sg = evaluarP6(en, i, c.est, c.lado);
         if (!sg) return;
-        const estadoTxt = c.pausado ? `Activo en pausa · ${sg.reason}`
+        const estadoTxt = c.pausado || estado.pausaGeneral ? `${c.pausado ? 'Activo' : 'Laboratorio'} en pausa · ${sg.reason}`
             : freno.activo ? `🛡️ Freno diario activo (${freno.pnlDiaEur} € / -${freno.limiteEur} €) · ${sg.reason}`
             : !enSesion ? `Mercado cerrado (${symCfg.turno}) · ${sg.reason}`
             : !enEntrada ? `Cerca de cierre (${symCfg.turno}) · ${sg.reason}`
@@ -490,7 +490,7 @@ async function revisarCasilla(c, bars, symCfg) {
         }
     }
 
-    const estadoTxt = c.pausado ? `Activo en pausa · ${detalle}`
+    const estadoTxt = c.pausado || estado.pausaGeneral ? `${c.pausado ? 'Activo' : 'Laboratorio'} en pausa · ${detalle}`
         : freno.activo ? `🛡️ Freno diario activo (${freno.pnlDiaEur} € / -${freno.limiteEur} €) · Score ${p.score}`
         : !enSesion ? `Mercado cerrado (${symCfg.turno}) · Score ${p.score} (${p.nivel || 0}/6)`
         : !enEntrada ? `Cerca de cierre (${symCfg.turno}) · Score ${p.score}`
@@ -700,6 +700,43 @@ function alternarPausaActivo(claveRaw, pausar) {
     return { ok: true, clave, pausado: nuevoEstado };
 }
 
+// Pausa todas las entradas nuevas sin tocar las pausas por activo. Lo abierto se sigue gestionando igual.
+function pausarTodo(pausar) {
+    estado.pausaGeneral = pausar ? new Date().toISOString() : null;
+    nota(pausar ? 'LABORATORIO EN PAUSA: sin nuevas entradas (orden de Pedro)' : 'laboratorio reanudado (orden de Pedro)');
+    guardar(true);
+    return { ok: true };
+}
+
+// Cierre pedido por Pedro. Espera a que termine la revisión en curso para no cerrar dos veces la misma posición, y solo
+// la da por cerrada si Pepperstone lo confirma.
+async function cerrarAMano(casilla) {
+    for (let i = 0; corriendo && i < 100; i++) await new Promise(r => setTimeout(r, 200));
+    if (corriendo) return { ok: false, error: 'El laboratorio está ocupado. Prueba otra vez en un momento.' };
+    const pos = estado.abiertas.find(p => p.casilla === casilla);
+    if (!pos) return { ok: false, error: 'Esa operación ya no está abierta.' };
+    corriendo = true;
+    try {
+        let hecho;
+        try { hecho = await broker.cerrar(pos, nota); }
+        catch (e) {
+            nota(`cierre a mano de ${casilla} sin respuesta: ${e.message}`);
+            return { ok: false, error: 'Pepperstone no ha contestado y no sé si se ha cerrado. Míralo en el panel en un minuto.' };
+        }
+        if (!hecho) return { ok: false, error: 'Pepperstone no ha aceptado el cierre. Sigue abierta.' };
+        await cerrar(pos, null, 'cerrada a mano por Pedro', null, true);
+        guardar(true);
+        return { ok: true };
+    } finally { corriendo = false; }
+}
+
+// Lo mínimo para saber si ha pasado algo importante, sin calcular el resumen entero
+const novedades = () => ({
+    freno: estadoFrenoDiario(),
+    cerradas: (estado.cerradas || []).filter(x => x.confirmada && !x.sinDato && x.dealId && esOperacionLimpia(x)).slice(0, 15)
+        .map(x => ({ id: String(x.dealId), activo: x.s, lado: x.dir < 0 ? 'venta' : 'compra', R: x.R, eur: x.euros }))
+});
+
 function guardarMensajeChat(rol, texto, modelo = null) {
     estado.chatHistorial = Array.isArray(estado.chatHistorial) ? estado.chatHistorial : [];
     estado.chatHistorial.push({ rol, texto: String(texto || '').slice(0, 4000), modelo, a: new Date().toISOString() });
@@ -867,6 +904,7 @@ function resumen() {
         archivoFantasma: estado.archivoFantasma || null,
         historicoRetiradas: { ops: cerradasRetiradas.length, ganadas: cerradasRetiradas.filter(x => x.R > 0).length, R: +Rret.toFixed(2) },
         frenoDiario: estadoFrenoDiario(),
+        pausaGeneral: estado.pausaGeneral || null,
         gastoVertex: vertex.estadoGasto(),
         latido: estado.latido || null,
         revisiones: estado.revisiones || {},
@@ -999,6 +1037,9 @@ module.exports = {
     construirCasillas,
     agregarActivo,
     alternarPausaActivo,
+    pausarTodo,
+    cerrarAMano,
+    novedades,
     guardarMensajeChat,
     get CASILLAS() { return construirCasillas(estado); },
     _test: { revisarCasilla, gestionar, conciliar, cerrar, deduplicarCerradas, ciclo, estado: () => estado }

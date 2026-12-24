@@ -8,7 +8,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Llamar a Anastasia</title>
-<link rel="apple-touch-icon" href="/assets/anastasia-casa.jpg">
+<link rel="apple-touch-icon" href="/assets/anastasia-icono-192.png">
+<link rel="icon" href="/assets/anastasia-icono-192.png">
+<link rel="manifest" href="/llamada.webmanifest">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -51,6 +53,12 @@
   .dialogo > :first-child { margin-top:auto; }
   .tuyo { margin:0; color:var(--ceniza); font-size:15px; }
   .suyo { margin:0; font:400 21px/1.36 Fraunces,Georgia,serif; text-wrap:pretty; }
+  .nota { margin:0; color:var(--ceniza); font-size:14px; }
+  .nota a { color:var(--miel); display:inline-block; padding:4px 10px 4px 0; }
+  .orden { margin-top:12px; padding:14px; border:1px solid var(--miel); border-radius:14px; background:var(--cuero); }
+  .movil:has(.orden:not([hidden])) .dialogo { height:58px; }
+  .orden p { margin:0 0 12px; font-size:16px; font-weight:500; }
+  .orden .boton { flex:1; }
   .aviso { margin:0; color:var(--marfil); background:var(--cuero); border:1px solid var(--borde); border-radius:12px; padding:10px 14px; font-size:15px; }
 
   .escribir { display:flex; gap:8px; margin-top:12px; }
@@ -102,13 +110,17 @@
     <p class="estado" id="estado" role="status">&nbsp;</p>
     <canvas id="hilo" aria-hidden="true"></canvas>
     <div class="dialogo" id="dialogo" aria-live="polite" hidden></div>
+    <div class="orden" id="orden" role="alertdialog" aria-labelledby="t-orden" hidden>
+      <p id="t-orden"></p>
+      <div class="fila"><button class="boton si" id="orden-si" type="button">Confirmar</button><button class="boton" id="orden-no" type="button">No</button></div>
+    </div>
     <p class="aviso" id="aviso" role="alert" hidden></p>
     <form class="escribir" id="escribir" hidden>
       <input class="campo" id="texto" type="text" autocomplete="off" enterkeyhint="send" placeholder="Escríbele…" aria-label="Mensaje para Anastasia">
       <button class="boton si" type="submit">Enviar</button>
     </form>
     <button class="grande" id="llamar" type="button">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Llamar
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg><span id="t-llamar">Llamar</span>
     </button>
     <div class="mandos" id="mandos" hidden>
       <button class="mando" id="silencio" type="button" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/></svg></i>Silenciar</button>
@@ -147,6 +159,10 @@
   <p id="p-camara" aria-live="polite"></p>
   <img id="hd" class="hd" alt="Su nuevo retrato" hidden>
   <div class="fila" id="camara"></div>
+  <h3>Que te llame ella</h3>
+  <p id="p-llamadas" aria-live="polite"></p>
+  <div class="fila" id="llamadas"></div>
+  <ul class="recuerdos" id="avisos" style="margin-top:12px"></ul>
   <h3>Su voz</h3>
   <div class="fila" id="voces"></div>
   <h3>Lo que recuerda de ti</h3>
@@ -189,6 +205,11 @@ function poner(e, rotulo) {
   if (viva) viva.estado(e);
   $('estado').textContent = rotulo ?? ROTULOS[e] ?? '';
   $('retrato').disabled = e !== 'habla';
+}
+function entrante(si) {   // te está llamando ella
+  if (llamada) return;
+  $('t-llamar').textContent = si ? 'Contestar' : 'Llamar';
+  if (si) { poner('inicio', 'Te está llamando…'); if (navigator.vibrate) navigator.vibrate([500, 300, 500]); }
 }
 function avisar(t) { $('aviso').textContent = t || ''; $('aviso').hidden = !t; }
 function linea(clase, t) {
@@ -240,6 +261,7 @@ async function decir(d, yo) {
     if (n === 0) {
       linea('suyo', d.texto); poner('habla', video && camaraApagada ? 'Hablando · cámara apagada' : undefined); oirInterrupciones(yo);
       if (viva) viva.animo(d.animo);
+      apuntes(d);
       if (d.ropa) cambiarRopa(d.ropa).catch(e => { if (llamada === yo) avisar(e.message); });
     }
     if (yo.callada) break;
@@ -258,6 +280,36 @@ async function decir(d, yo) {
   }
   if (video) await video.fin();
   oido.vigila = false;
+}
+// Lo que acompaña a su respuesta: avisos apuntados, fuentes de lo que ha buscado y órdenes por confirmar
+function apuntes(d) {
+  for (const a of d.avisos || []) {
+    linea('nota', a.fallo ? 'Ese aviso no se ha apuntado. Dile otra vez el día y la hora.' : `Te llamará el ${a.cuando}: ${a.texto}`);
+    if (a.sinMovil) avisar('Para que tu móvil suene, actívalo en «Memoria, ropa y voz», en «Que te llame ella».');
+  }
+  if (d.fuentes) {
+    const p = document.createElement('p'); p.className = 'nota'; p.append('Fuentes: ');
+    for (const f of d.fuentes) if (/^https:\/\//.test(f.url)) p.append(Object.assign(document.createElement('a'), { href: f.url, textContent: f.titulo, target: '_blank', rel: 'noopener noreferrer' }));
+    $('dialogo').append(p);
+  }
+  if (d.orden) pedirConfirmacion(d.orden);
+}
+let caducaOrden = 0;
+function quitarOrden() { clearTimeout(caducaOrden); $('orden').hidden = true; }
+function pedirConfirmacion(o) {
+  $('t-orden').textContent = '¿' + o.texto + '?';
+  const responder = si => async () => {
+    const yo = llamada;
+    quitarOrden();
+    try { linea('nota', (await pedir('/anastasia/casa/orden', { id: o.id, si })).texto); }
+    catch (e) { return avisar(e.message); }
+    if (!yo || llamada !== yo) return;
+    yo.sigue = true;
+    if (!yo.ocupada && !oido.hablando) turno({ tipo: 'sigue' });
+  };
+  $('orden-si').onclick = responder(true); $('orden-no').onclick = responder(false);
+  $('orden').hidden = false;
+  clearTimeout(caducaOrden); caducaOrden = setTimeout(quitarOrden, 110000);
 }
 function vozDelMovil(t) {
   return new Promise(fin => {
@@ -385,13 +437,15 @@ async function turno(peticion) {
   if (!yo || yo.ocupada) return;
   const veniaDeCorte = yo.cortada; yo.cortada = false;
   yo.ocupada = true; oido.activo = oido.vigila = false; avisar('');
-  if (peticion.tipo !== 'saludo') { poner('piensa'); if (!video) ponerVideo(yo); }
+  if (peticion.tipo === 'sigue') yo.sigue = false;
+  if (peticion.tipo !== 'saludo') { poner('piensa', peticion.rotulo); if (!video) ponerVideo(yo); }
   try {
     const d = await pedir('/anastasia/casa/hablar', peticion, yo.corta.signal);
     if (llamada !== yo) return;
     if (d.nada && veniaDeCorte) yo.falsas++;
     if (!d.nada) {
       if (d.oido) linea('tuyo', d.oido);
+      if (d.sigue) yo.sigue = true;
       await decir(d, yo);
       if (!yo.cortada) await pausa(250);
     }
@@ -404,6 +458,7 @@ async function turno(peticion) {
     yo.ocupada = false;
     if (yo.finTono) { yo.finTono(); yo.finTono = null; }
   }
+  if (llamada === yo && !yo.cortada && yo.sigue) return turno({ tipo: 'sigue', rotulo: 'Lo está mirando…' });
   if (llamada === yo && !yo.cortada) escuchar();   // si la has cortado, ya te está escuchando
 }
 
@@ -411,7 +466,7 @@ async function llamar() {
   if (llamada) return;
   if (!clave()) return pedirClave();
   const yo = llamada = { n: ++numero, corta: new AbortController(), desde: 0, falsas: 0, video: 0, intentosVideo: 0 }; camaraApagada = false;
-  avisar(''); $('dialogo').replaceChildren(); $('dialogo').hidden = false;
+  avisar(''); quitarOrden(); $('t-llamar').textContent = 'Llamar'; $('dialogo').replaceChildren(); $('dialogo').hidden = false;
   $('llamar').hidden = true; $('mandos').hidden = false; $('b-memoria').hidden = true;
   silenciado = soloTexto = false; pintarMandos();
   poner('llamando');
@@ -439,7 +494,7 @@ function colgar() {
   llamada = null;
   yo.corta.abort(); callar(); soltarMicro(); quitarVideo(yo);
   if (yo.finTono) yo.finTono();
-  oido.activo = oido.vigila = false; vaciarOido();
+  oido.activo = oido.vigila = false; vaciarOido(); quitarOrden();
   if (bloqueoPantalla) { bloqueoPantalla.release().catch(() => { }); bloqueoPantalla = null; }
   const segundos = yo.desde ? (Date.now() - yo.desde) / 1000 : 0;
   $('mandos').hidden = $('escribir').hidden = $('dialogo').hidden = true;
@@ -635,6 +690,44 @@ $('f-clave').onsubmit = () => { localStorage.setItem('kraken_token', $('clave').
 $('b-clave').onclick = () => { localStorage.removeItem('kraken_token'); $('d-memoria').close(); poner('inicio', 'Sesión cerrada en este dispositivo'); };
 
 let fichaSinGuardar = false;
+// ---- Que te llame ella: aviso al móvil aunque la página esté cerrada ----
+const puedeSonar = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function activarMovil(clavePublica) {
+  if (await Notification.requestPermission() !== 'granted') throw new Error('Tu navegador tiene bloqueadas las notificaciones de esta página. Permítelas en los ajustes del sitio.');
+  const r = await navigator.serviceWorker.register('/llamada-sw.js', { scope: '/llamada' });
+  await new Promise(ok => { if (r.active) return ok(); const w = r.installing || r.waiting; w.addEventListener('statechange', () => { if (w.state === 'activated') ok(); }); });
+  const vieja = await r.pushManager.getSubscription();
+  if (vieja) await vieja.unsubscribe();   // pudo crearse con otra clave
+  const k = Uint8Array.from(atob(clavePublica.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  return (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k })).endpoint;
+}
+function pintarLlamadas(l, aviso) {
+  const boton = (t, hacerlo, marcado) => {
+    const b = document.createElement('button');
+    b.className = 'boton' + (marcado === undefined && !l.moviles ? ' si' : ''); b.type = 'button'; b.textContent = t;
+    if (marcado !== undefined) b.setAttribute('aria-pressed', marcado);
+    b.onclick = async () => {
+      b.disabled = true;
+      try { const [f, dicho] = await hacerlo(); pintarLlamadas(f.llamadas, dicho); } catch (e) { pintarLlamadas(l, e.message); }
+    };
+    return b;
+  }, manda = (j, dicho) => async () => [await pedir('/anastasia/casa/accion', j), dicho];
+  $('p-llamadas').textContent = aviso || (!puedeSonar ? 'Este navegador no puede recibir llamadas. Usa Chrome en tu móvil.'
+    : l.moviles ? 'Te llama a la hora que le pidas. Además, puede hacerlo por estos motivos, solo de 9 a 22:' : 'Actívalo y tu móvil sonará aunque tengas la página cerrada. Para los avisos, díselo hablando: «llámame mañana a las nueve».');
+  $('llamadas').replaceChildren(...(!puedeSonar ? [] : !l.moviles
+    ? [boton('Activar en este móvil', async () => [await pedir('/anastasia/casa/accion', { accion: 'movil', endpoint: await activarMovil(l.clave) }), 'Activado. Pulsa «Probar» para oírlo sonar.'])]
+    : [boton('Algo importante en el laboratorio', manda({ accion: 'llamadas', cual: 'laboratorio', si: !l.laboratorio }), l.laboratorio),
+      boton('Porque le apetece, una vez al día', manda({ accion: 'llamadas', cual: 'carino', si: !l.carino }), l.carino),
+      boton('Probar', manda({ accion: 'probarLlamada' }, 'Te está llamando: mira tus notificaciones.')),
+      boton('Que no me llame', manda({ accion: 'sinMoviles' }, 'Ya no te llamará.'))]));
+  pintarLista('avisos', l.avisos, 'No tienes avisos pendientes.', 'quitarAviso');
+}
+if (puedeSonar) navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'contesta') entrante(true); });
+if (new URLSearchParams(location.search).has('contesta')) {
+  const u = new URL(location); u.searchParams.delete('contesta'); history.replaceState(null, '', u);
+  entrante(true);
+}
+
 let fotoHd = '';
 async function pintarCamara(f, aviso) {
   const c = f.camara, boton = (t, si, accion, espera) => {
@@ -684,7 +777,7 @@ function pintarMemoria(f) {
     };
     return b;
   }));
-  pintarCamara(f);
+  pintarCamara(f); pintarLlamadas(f.llamadas);
   $('voces').replaceChildren(...Object.entries(f.voces).map(([id, nombre]) => {
     const b = document.createElement('button');
     b.className = 'boton'; b.type = 'button'; b.textContent = nombre; b.setAttribute('aria-pressed', id === f.voz);
@@ -695,11 +788,11 @@ function pintarMemoria(f) {
   pintarLista('recuerdos', f.recuerdos, 'Todavía nada. Irá aprendiendo de lo que le cuentes.');
   pintarLista('diario', f.diario, 'Al colgar, guarda un resumen para retomar el hilo.');
 }
-function pintarLista(id, cosas, vacia) {
+function pintarLista(id, cosas, vacia, accion = 'olvidar') {
   $(id).replaceChildren(...cosas.map(r => {
     const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button');
     t.textContent = r.texto; b.type = 'button'; b.textContent = 'Olvidar'; b.setAttribute('aria-label', 'Olvidar: ' + r.texto);
-    b.onclick = () => hacer({ accion: 'olvidar', id: r.id });
+    b.onclick = () => hacer({ accion, id: r.id });
     li.append(t, b); return li;
   }));
   if (!cosas.length) { const li = document.createElement('li'); li.textContent = vacia; $(id).append(li); }

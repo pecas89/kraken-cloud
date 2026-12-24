@@ -661,16 +661,18 @@ async function abrir(pos, estado, nota, symOverride = null) {
 }
 
 // Cierre PERSONAL de una posición concreta por su positionId (nunca afecta a otras posiciones del mismo activo)
+// Devuelve true si la posición queda cerrada en el broker.
 async function cerrar(pos, nota) {
-    if (!pos || !pos.real || !pos.real.positionId) return;
+    if (!pos || !pos.real || !pos.real.positionId) return false;
     const r = await pedir(2111, { positionId: pos.real.positionId, volume: pos.real.volumen }, 12000);
     cacheCuentaMs = 0;
     const err = r && (r.errorCode || r.error);
     if (err && /POSITION_NOT_FOUND/i.test(String(err))) {
         nota(`pepperstone: ${pos.casilla} (#${pos.real.positionId}) ya estaba cerrada en el servidor`);
-        return;
+        return true;
     }
     nota(err ? `pepperstone cerrar ${pos.casilla} → ${err}` : `pepperstone cierra ${pos.casilla} (pos #${pos.real.positionId})`);
+    return !err;
 }
 
 // Lee el resultado real (deals 2133) de una posición cerrada en Pepperstone (soporta tramos de hasta 6 días por petición)
