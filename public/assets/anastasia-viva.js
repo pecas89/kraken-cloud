@@ -1,11 +1,14 @@
 /**
  * Da vida al retrato de Anastasia (anastasia-casa.jpg, 936 × 1248) deformando la foto en la GPU:
  * respiración, balanceo, parpadeo, mirada, gesto según el ánimo y boca movida por el sonido real de su voz.
- * Con la ropa de la foto, la cabeza sale de clips ya dibujados (anastasia-cara.js) y esto le añade respiración, hombros y cámara.
+ * Con su ropa de siempre se la ve en el escritorio, por la cámara del PC (anastasia-pc.jpg): la cabeza sale de clips ya dibujados
+ * (anastasia-cara.js) y esto le añade respiración, hombros y cámara. Cuando baila, el fotograma entero sale del vídeo del baile.
  * La ropa es una segunda foto con el mismo encuadre: la cara sale siempre de la original.
  * Los números del sombreador son píxeles de esa foto; si cambia el retrato, hay que volver a medirlos.
  */
 const ANCHO = 936, ALTO = 1248;
+// La escena del PC: tamaño de la foto, recorte de la cabeza (x, y, lado) y altura a la que empieza la mesa. También están en deploy/estudio/cara.py
+export const ESCENA = { ancho: 768, alto: 1328, cabeza: [0, 0, 512], mesa: 1100, centro: 384 };
 
 const VERTICES = `attribute vec2 a; varying vec2 v; void main(){ v = a * .5 + .5; v.y = 1. - v.y; gl_Position = vec4(a, 0., 1.); }`;
 const PIXELES = `
@@ -18,8 +21,11 @@ uniform float uT, uBoca, uAncha, uCierre, uAliento, uGiro, uLado, uSonrisa, uCej
 uniform vec2 uMira;
 uniform sampler2D uC0, uC1;       // cabeza en movimiento: clip que se va y clip que llega
 uniform vec2 uTc0, uTc1;          // tamaño de esos vídeos
-uniform float uViva, uCruce, uHombros, uB4;
+uniform float uViva, uCruce, uHombros, uB4, uBaila;
 uniform vec4 uBocas;
+uniform sampler2D uEscena, uBaile;
+uniform vec4 uMarcoE, uCab;       // lo que se ve de la escena; cabeza: x, y, lado y altura de la mesa
+uniform vec2 uTamE;
 const vec2 TAM = vec2(936., 1248.);
 
 float bulto(vec2 p, vec2 c, vec2 r) { vec2 d = (p - c) / r; return exp(-dot(d, d)); }
@@ -51,17 +57,32 @@ vec3 cabezaDe(sampler2D t, vec2 tam, vec2 l, float conBoca) {
   }
   return c;
 }
-vec3 enMovimiento(vec2 p) {
-  vec3 foto = texture2D(uFoto, p / TAM).rgb;
-  vec2 l = (p - vec2(158., 58.)) * (512. / 520.);
+// Ella en el escritorio. Los gestos del cuerpo se miden como en el retrato original, con la cabeza en (158, 58) y 520 de lado.
+vec3 enMovimiento() {
+  vec2 p = uMarcoE.xy + v * uMarcoE.zw, o = (p - uCab.xy) * (520. / uCab.z) + vec2(158., 58.), d = vec2(0.);
+  float mesa = (uCab.w - uCab.y) * (520. / uCab.z) + 58., cuerpo = 1. - smoothstep(mesa - 170., mesa, o.y);
+  float ancho = 1. - smoothstep(300., 430., abs(o.x - 418.));   // el fondo no respira
+  d.y += uAliento * 5. * smoothstep(470., 700., o.y) * cuerpo * ancho;
+  d.x -= (o.x - 418.) * uAliento * .006 * smoothstep(520., 760., o.y) * cuerpo * ancho;
+  d.x += uHombros * smoothstep(560., 800., o.y) * cuerpo * ancho;
+  p += d * (uCab.z / 520.) * (1. - uBaila);
+
+  vec3 foto = texture2D(uEscena, p / uTamE).rgb;
+  if (uBaila > .999) return texture2D(uBaile, p / uTamE).rgb;
+  vec2 l = (p - uCab.xy) * (512. / uCab.z);
   float borde = min(min(l.x, 512. - l.x), min(l.y, 512. - l.y));
-  if (borde <= 4.) return foto;
-  vec3 c = cabezaDe(uC1, uTc1, l, step(800., uTc1.x));
-  if (uCruce < .999) c = mix(cabezaDe(uC0, uTc0, l, step(800., uTc0.x)), c, uCruce);
-  return mix(foto, c, smoothstep(4., 48., borde));
+  if (borde > 4.) {
+    vec3 c = cabezaDe(uC1, uTc1, l, step(800., uTc1.x));
+    if (uCruce < .999) c = mix(cabezaDe(uC0, uTc0, l, step(800., uTc0.x)), c, uCruce);
+    foto = mix(foto, c, smoothstep(4., 48., borde));
+  }
+  return uBaila > .001 ? mix(foto, texture2D(uBaile, p / uTamE).rgb, uBaila) : foto;
 }
 
 void main() {
+  vec3 viva = vec3(0.);
+  if (uViva > .001) { viva = enMovimiento(); if (uViva > .999) { gl_FragColor = vec4(viva, 1.); return; } }
+
   vec2 p = uMarco.xy + v * uMarco.zw;
 
   // Cuerpo: el pecho sube al respirar
@@ -71,11 +92,6 @@ void main() {
   // Mechones sueltos
   float pelo = smoothstep(330., 560., p.y) * (1. - smoothstep(700., 860., p.y)) * (bulto(p, vec2(220., 560.), vec2(110., 260.)) + bulto(p, vec2(640., 560.), vec2(120., 260.)));
   p.x += sin(uT * .9 + p.y * .008) * 3.2 * pelo;
-
-  // Hombros: acompañan un poco a la cabeza
-  p.x += uHombros * smoothstep(560., 900., p.y);
-  vec3 viva = vec3(0.);
-  if (uViva > .001) { viva = enMovimiento(p); if (uViva > .999) { gl_FragColor = vec4(viva, 1.); return; } }
 
   // Cabeza: gira sobre el cuello y la cara se adelanta un poco al pelo, como en un giro de verdad
   float cabeza = 1. - smoothstep(.55, 1.25, length((p - vec2(425., 290.)) / vec2(330., 330.)));
@@ -182,7 +198,7 @@ export function darVida(lienzo, foto) {
     gl.bindTexture(gl.TEXTURE_2D, c.t);
     if (c.v.currentTime !== c.en && c.v.readyState >= 2 && !c.v.seeking) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c.v); c.en = c.v.currentTime; }
   }
-  let antes = propia, ahora = propia, mezcla = 1;
+  let antes = propia, ahora = propia, mezcla = 1, escena = null, baile = null, baila = 0;
   const e = { boca: 0, ancha: 0, sonrisa: .15, ceja: 0, mx: 0, my: 0, giro: 0, lado: 0 }, meta = { sonrisa: .15, ceja: 0, mx: 0, my: 0 };
   let parpadeo = -1, proximo = 1.5, proximaMirada = 2, estado = 'inicio', fijo = null, previo = 0, nitidez = 2, lentos = 0, cara = null, presencia = 0;
   const hacia = (k, v, ritmo, dt) => { e[k] += (v - e[k]) * (1 - Math.exp(-ritmo * dt)); };
@@ -212,7 +228,7 @@ export function darVida(lienzo, foto) {
     if (mezcla < 1) mezcla = Math.min(1, mezcla + dt / 1.4);
 
     // Su cara en movimiento solo encaja con la ropa de la foto original
-    const f = cara && cara.lista && !fijo ? cara.tic(ms, boca, ancha) : null;
+    const f = cara && escena && cara.lista && !fijo ? cara.tic(ms, boca, ancha) : null;
     presencia = !f ? 0 : (antes === propia ? 1 - mezcla : 0) + (ahora === propia ? mezcla : 0);
     if (f && presencia > 0) {
       capa(f.nuevo, 4); if (f.viejo) capa(f.viejo, 3);
@@ -221,12 +237,21 @@ export function darVida(lienzo, foto) {
       gl.uniform2f(u.uTc0, viejo.v.videoWidth, viejo.v.videoHeight); gl.uniform2f(u.uTc1, f.nuevo.v.videoWidth, f.nuevo.v.videoHeight);
       gl.uniform1f(u.uCruce, f.viejo ? f.cruce : 1); gl.uniform4f(u.uBocas, ...f.bocas.slice(0, 4)); gl.uniform1f(u.uB4, f.bocas[4]);
     }
+    if (presencia > 0) {   // como en una videollamada: la imagen nunca está clavada del todo
+      gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, escena); gl.uniform1i(u.uEscena, 5);
+      baila = Math.max(0, Math.min(1, baila + (baile && baile.suena ? dt : -dt) / .35));
+      if (baila > 0) { capa(baile, 6); gl.uniform1i(u.uBaile, 6); } else if (baile && !baile.suena) baile = null;
+      const z = Math.max(w / ESCENA.ancho, h / ESCENA.alto) * (1.035 + .012 * Math.sin(t * .23)), vw = w / z, vh = h / z;
+      const x = Math.min(ESCENA.ancho - vw, ESCENA.centro - vw / 2 + Math.sin(t * .31) * 4 + Math.sin(t * .83) * 1.3), y = (ESCENA.alto - vh) * .3 + Math.sin(t * .27 + 1) * 3 + Math.sin(t * .71) * 1.1;
+      gl.uniform4f(u.uMarcoE, Math.max(0, x), Math.max(0, Math.min(ESCENA.alto - vh, y)), vw, vh);
+      gl.uniform4f(u.uCab, ...ESCENA.cabeza, ESCENA.mesa); gl.uniform2f(u.uTamE, ESCENA.ancho, ESCENA.alto);
+    }
+    gl.uniform1f(u.uBaila, baila);
     gl.uniform1f(u.uViva, presencia); gl.uniform1i(u.uC0, 3); gl.uniform1i(u.uC1, 4);
     gl.uniform1f(u.uHombros, (Math.sin(t * .63 + .6) * 3.2 + Math.sin(t * .37) * 2.6) * presencia);
 
-    // Como en una videollamada: el móvil que la graba también se mueve un poco
-    const cerca = 1 + presencia * (.035 + .012 * Math.sin(t * .23)), z = Math.max(w / ANCHO, h / ALTO) * cerca, vw = w / z, vh = h / z;   // como object-fit:cover, sin enseñar los bordes
-    const px = Math.max(0, Math.min(ANCHO - vw, 440 - vw / 2 + presencia * (Math.sin(t * .31) * 5 + Math.sin(t * .83) * 1.6))), py = Math.max(0, (ALTO - vh) * .12 + presencia * (Math.sin(t * .27 + 1) * 4 + Math.sin(t * .71) * 1.4));
+    const z = Math.max(w / ANCHO, h / ALTO), vw = w / z, vh = h / z;   // como object-fit:cover, sin enseñar los bordes
+    const px = Math.max(0, Math.min(ANCHO - vw, 440 - vw / 2)), py = (ALTO - vh) * .12;
     const g = fijo || { boca: e.boca, ancha: e.ancha, cierre, aliento: Math.sin(t * 1.5) * .5 + .5, giro: e.giro, lado: e.lado, sonrisa: e.sonrisa, ceja: e.ceja, mx: e.mx, my: e.my };
     gl.uniform4f(u.uMarco, px + 6, py + 6, vw - 12, vh - 12);
     gl.uniform1f(u.uT, fijo ? 0 : t); gl.uniform1f(u.uBoca, g.boca); gl.uniform1f(u.uAncha, g.ancha); gl.uniform1f(u.uCierre, g.cierre);
@@ -239,9 +264,12 @@ export function darVida(lienzo, foto) {
   }
   return {
     pintar,
-    ponerCara(c) { cara = c; },
+    ponerCara(c, foto) { cara = c; escena = textura(foto, 5); },
+    // El baile sustituye al fotograma entero mientras el vídeo suena; false si ahora no se la ve en el escritorio
+    bailar(v) { if (presencia < 1) return false; baile = { v, suena: true }; return true; },
+    parar() { if (baile) baile.suena = false; },
     despedida() { if (cara) cara.despedida(); },
-    get enMovimiento() { return presencia > .5; },
+    get enEscritorio() { return presencia === 1; },
     estado(x) { if (cara) cara.estado(x); if (x !== estado) { estado = x; proximaMirada = 0; } },
     animo(a) { if (cara) cara.animo(a); const g = GESTOS[a] || GESTOS.tranquila; meta.sonrisa = g[0]; meta.ceja = g[1]; },
     // Devuelve false si la foto no encaja con su cara; entonces se queda como estaba.

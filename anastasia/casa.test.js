@@ -259,6 +259,17 @@ test('respeta también el tope del mes', async () => {
     await assert.rejects(casa.turno({ tipo: 'saludo' }), { codigo: 429, message: /Este mes/ });
 });
 
+test('baila solo cuando se lo pide Pedro, y con la ropa del baile', async () => {
+    fs.mkdirSync(process.env.ROPA_CARPETA, { recursive: true }); fs.writeFileSync(path.join(process.env.ROPA_CARPETA, 'jersey.img'), Buffer.from([0xff, 0xd8, 0xff]));
+    await casa.accion({ accion: 'ropa', ropa: 'jersey' });
+    responder = dice({ texto: 'Vale, pero no te rías.', baila: true });
+    const r = await casa.turno({ tipo: 'texto', texto: 'báilame algo' });
+    assert.equal(r.baila, true); assert.equal(r.ropa, 'abrigo');
+    for (const tipo of ['saludo', 'silencio']) assert.equal((await casa.turno({ tipo })).baila, undefined);
+    responder = dice({ baila: false });
+    assert.equal((await casa.turno({ tipo: 'texto', texto: 'hola' })).baila, undefined);
+});
+
 test('rompe el silencio sin tocar la memoria ni preparar órdenes', async () => {
     responder = dice({ texto: 'Estás muy callado. ¿Has cenado ya?', recordar: ['No ha cenado'], orden: { tipo: 'pausar_todo', objetivo: '' }, buscar: 'cena' });
     const r = await casa.turno({ tipo: 'silencio' });

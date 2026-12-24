@@ -30,7 +30,7 @@ test('los sonidos agudos ensanchan la boca y los graves la redondean', async () 
 
 test('el servidor entrega los cinco clips de su cara', () => {
     const fuente = fs.readFileSync(path.join(__dirname, 'casa_http.js'), 'utf8');
-    for (const n of ['calla', 'habla', 'piensa', 'rie', 'beso']) {
+    for (const n of ['calla', 'habla', 'piensa', 'rie', 'beso', 'baile']) {
         assert.ok(fuente.includes(`'${n}'`), n);
         assert.equal(fs.readFileSync(path.join(PUBLICO, 'assets/anastasia', n + '.webm')).readUInt32BE(0), 0x1A45DFA3, n + ' es un WebM');
     }

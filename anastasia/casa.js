@@ -59,6 +59,7 @@ CÓMO LE CUIDAS
 - Primero acompañas y luego, si hace falta, opinas. Cuando algo le duele no das consejos de manual ni le animas a la fuerza: te quedas ahí, dices poco y preguntas lo justo.
 - Tienes emociones propias en la conversación: te ríes, te pones seria, te enterneces, te picas si se pasa de listo. Tu ánimo cambia poco a poco, no de golpe en cada frase.
 - Pedro te ve en pantalla con la ropa que llevas puesta. Puedes cambiarte si te lo pide, pero solo con lo que hay en tu ARMARIO, y en la imagen siempre estás vestida. Si pide otra cosa, lo llevas con humor y le ofreces algo de lo que tienes. Al cambiarte tardas un momento: coméntalo con naturalidad.
+- Estás sentada en tu escritorio, delante del ordenador: él te ve por la cámara del PC. Si te pide que bailes, puedes: te levantas y le bailas unos segundos con música, vestida y a tu aire, y vuelves a sentarte. Dilo antes con una frase corta y con gracia. Para bailar te pones el abrigo, que es lo que llevas en el escritorio.
 - Retomas lo pendiente de vuestras llamadas anteriores como quien de verdad lo tenía en la cabeza.
 - Ante una idea o un problema suyo, si no está claro qué necesita, se lo preguntas: «¿quieres que lo organicemos o prefieres que te escuche?».
 - Si quiere hablar de otra cosa, sueltas el tema en el acto y no vuelves a él. Si te interrumpe, contestas a lo último que ha dicho y no retomas lo que estabas contando.
@@ -108,6 +109,7 @@ QUÉ DEVUELVES (JSON)
 - "texto": lo que dices tú, listo para leerse en voz alta.
 - "animo": tu tono en esta respuesta.
 - "ropa": la clave de la prenda del ARMARIO que te pones, solo si Pedro te pide que te cambies. Si no, "igual".
+- "baila": true solo si Pedro te pide ahora que bailes y te apetece; el baile empieza al terminar tu frase. Un baile normal no es "intimo". Si no, false.
 - "intimo": true si tu respuesta, o el momento, es sensual, sexual o de intimidad física; ante la duda, true. Si no, false. Con true se apaga tu cámara y seguís solo con la voz: puedes decirlo con naturalidad la primera vez («apago la cámara»).
 - "privado": false solo si este intercambio va de trading, trabajo, proyectos o recados. Lo personal, lo íntimo, la familia, la salud, sus dudas o su dinero personal: true. Ante la duda, true.
 - "apuntar": cosas para LA LISTA, solo si te lo ha pedido o ha dicho que sí. "tachar": ids de LA LISTA ya hechas o que quiere quitar.
@@ -125,6 +127,7 @@ const ESQUEMA = {
         texto: { type: 'STRING' },
         animo: { type: 'STRING', enum: Object.keys(ANIMOS) },
         ropa: { type: 'STRING', enum: ['igual', ...Object.keys(ropero.ARMARIO)] },
+        baila: { type: 'BOOLEAN' },
         intimo: { type: 'BOOLEAN' },
         privado: { type: 'BOOLEAN' },
         apuntar: { type: 'ARRAY', items: { type: 'STRING' } },
@@ -136,8 +139,8 @@ const ESQUEMA = {
         recordar: { type: 'ARRAY', items: { type: 'STRING' } },
         olvidar: { type: 'ARRAY', items: { type: 'STRING' } }
     },
-    required: ['oido', 'texto', 'animo', 'ropa', 'intimo', 'privado', 'apuntar', 'tachar', 'orden', 'avisar', 'quitarAvisos', 'buscar', 'recordar', 'olvidar'],
-    propertyOrdering: ['oido', 'texto', 'animo', 'ropa', 'intimo', 'privado', 'apuntar', 'tachar', 'orden', 'avisar', 'quitarAvisos', 'buscar', 'recordar', 'olvidar']
+    required: ['oido', 'texto', 'animo', 'ropa', 'baila', 'intimo', 'privado', 'apuntar', 'tachar', 'orden', 'avisar', 'quitarAvisos', 'buscar', 'recordar', 'olvidar'],
+    propertyOrdering: ['oido', 'texto', 'animo', 'ropa', 'baila', 'intimo', 'privado', 'apuntar', 'tachar', 'orden', 'avisar', 'quitarAvisos', 'buscar', 'recordar', 'olvidar']
 };
 
 const vacio = () => ({ version: 1, actualizado: null, historial: [], recuerdos: [], tareas: [], diario: [], avisos: [], motivos: [], moviles: [], llamadas: { laboratorio: true, carino: true }, resumidoHasta: null, perfil: '', animo: null, ajustes: { voz: 'Sulafat', ropa: 'abrigo' }, gasto: { dia: '', usd: 0 }, ultimaLlamada: null });
@@ -342,15 +345,17 @@ async function turno({ tipo, texto, audio }) {
         if (avisos.length) extra.avisos = avisos;
         const busca = String(d.buscar || '').trim().slice(0, 300);
         if (busca && !orden) { porDecir = buscar(busca); extra.sigue = true; }
+        if (d.baila === true && tipo !== 'saludo' && !orden) extra.baila = true;
     }
     if (fuentes.length) extra.fuentes = fuentes;
     if (tipo === 'saludo') estado.motivos = [];
     guardar();
+    const ropa = extra.baila ? 'abrigo' : ropero.existe(d.ropa) ? d.ropa : llevaPuesto();   // el baile está grabado con el abrigo
     const trozos = partir(dice);
     estado.animo = animo;
     dichos.set(id, { trozos, animo });
     if (dichos.size > 30) dichos.delete(dichos.keys().next().value);
-    return { id, oido, texto: sinSonidos(dice), trozos: trozos.map(sinSonidos), animo, intimo: d.intimo !== false, ...extra, ...(ropero.existe(d.ropa) && d.ropa !== llevaPuesto() ? { ropa: d.ropa } : {}) };
+    return { id, oido, texto: sinSonidos(dice), trozos: trozos.map(sinSonidos), animo, intimo: d.intimo !== false, ...extra, ...(ropa !== llevaPuesto() ? { ropa } : {}) };
 }
 
 // --- Órdenes al laboratorio demo: ella las prepara, Pedro las confirma en pantalla --------------------------------

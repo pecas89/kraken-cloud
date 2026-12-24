@@ -220,14 +220,14 @@ let numero = 0, estado = 'inicio', silenciado = false, soloTexto = false;
 let cine = null, cineDe = '', viva = null, puesta = 'abrigo', video = null, analisisVideo = null, camaraApagada = false;
 let ctx = null, analisisVoz = null, analisisMicro = null, micro = null, origenMicro = null, nodoMicro = null, oidoListo = null, fuente = null, bloqueoPantalla = null;
 
-const ROTULOS = { llamando: 'Llamando…', escucha: 'Te escucha', piensa: 'Pensando…', habla: 'Hablando', texto: 'Escríbele cuando quieras', mudo: 'Micrófono silenciado' };
+const ROTULOS = { llamando: 'Llamando…', escucha: 'Te escucha', piensa: 'Pensando…', habla: 'Hablando', baila: 'Bailando · toca para parar', texto: 'Escríbele cuando quieras', mudo: 'Micrófono silenciado' };
 function poner(e, rotulo) {
   estado = e;
   $('movil').dataset.estado = e;
   if (viva) viva.estado(e);
   if (cine) cine.estado(e);
   $('estado').textContent = rotulo ?? ROTULOS[e] ?? '';
-  $('retrato').disabled = e !== 'habla';
+  $('retrato').disabled = e !== 'habla' && e !== 'baila';
 }
 function entrante(si) {   // te está llamando ella
   if (llamada) return;
@@ -305,6 +305,39 @@ async function decir(d, yo) {
   }
   if (video) await video.fin();
   oido.vigila = false;
+  if (d.baila && !yo.callada && llamada === yo) await bailar(yo);
+}
+// Se levanta y baila con su música. El vídeo empieza y acaba con ella sentada, así que entra y sale sin corte.
+let baile = null, origenBaile = null;
+async function bailar(yo) {
+  yo.callada = false;
+  if (cambiandose) await cambiandose.catch(() => { });
+  try {
+    if (!viva || (video && !camaraApagada) || (cine && cine.visible)) throw new Error('no se la ve en el escritorio');
+    if (!baile) {
+      const r = await fetch('/assets/anastasia/baile.webm?v=1', { signal: yo.corta.signal });
+      if (!r.ok) throw new Error('falta el vídeo');
+      const v = document.createElement('video');
+      v.playsInline = true; v.preload = 'auto'; v.disablePictureInPicture = true; v.src = URL.createObjectURL(await r.blob());
+      await new Promise((ok, mal) => { v.onloadeddata = ok; v.onerror = () => mal(new Error('no se abre')); setTimeout(() => mal(new Error('tarda demasiado')), 20000); v.load(); });
+      origenBaile = ctx.createMediaElementSource(v); origenBaile.connect(analisisVoz); baile = v;
+    }
+    for (let i = 0; i < 40 && !viva.enEscritorio; i++) await pausa(100);   // si venía con otra ropa, espera a que termine de cambiarse
+    if (llamada !== yo) return;
+    baile.currentTime = 0; await baile.play();
+    if (!viva.bailar(baile)) { baile.pause(); throw new Error('no se la ve en el escritorio'); }
+    poner('baila');
+    await new Promise(fin => {
+      const iv = setInterval(() => { if (llamada === yo && !yo.callada && !baile.ended && !baile.paused && viva) return; clearInterval(iv); fin(); }, 60);
+    });
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    console.warn('Sin baile:', e.message);
+    if (llamada === yo) avisar('Ahora mismo no puede bailar. Pídeselo otra vez en un momento.');
+  } finally {
+    if (viva) viva.parar();
+    if (baile) setTimeout(() => baile.pause(), 400);
+  }
 }
 // Lo que acompaña a su respuesta: avisos apuntados, fuentes de lo que ha buscado y órdenes por confirmar
 function apuntes(d) {
@@ -558,7 +591,7 @@ $('teclado').onclick = () => {
   if (soloTexto) $('texto').focus();
   if (llamada && !llamada.ocupada) escuchar();
 };
-$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
+$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Báilame algo', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
   const b = document.createElement('button');
   b.className = 'boton'; b.type = 'button'; b.textContent = t;
   b.onclick = () => { if (llamada && !llamada.ocupada && !oido.hablando) { linea('tuyo', t); turno({ tipo: 'texto', texto: t }); } };
@@ -591,14 +624,14 @@ function boca(ms) {
   if (cine && cine.visible) cine.tic(); else if (viva && (!video || camaraApagada)) viva.pintar(ms, ...boca(ms));
   const w = hilo.clientWidth, h = hilo.clientHeight, dpr = devicePixelRatio || 1;
   if (hilo.width !== Math.round(w * dpr)) { hilo.width = Math.round(w * dpr); hilo.height = Math.round(h * dpr); }
-  const de = estado === 'habla' ? (video && !camaraApagada ? analisisVideo : analisisVoz) : estado === 'escucha' ? analisisMicro : null;
+  const de = estado === 'baila' ? analisisVoz : estado === 'habla' ? (video && !camaraApagada ? analisisVideo : analisisVoz) : estado === 'escucha' ? analisisMicro : null;
   let pico = 0;
   if (de) { de.getByteTimeDomainData(onda); for (const x of onda) pico = Math.max(pico, Math.abs(x - 128) / 128); }
   nivelSuave += (Math.min(1, pico * 1.6) - nivelSuave) * .2;
   $('movil').style.setProperty('--nivel', estado === 'habla' && !quieto.matches ? nivelSuave.toFixed(3) : 0);
   trazo.setTransform(dpr, 0, 0, dpr, 0, 0); trazo.clearRect(0, 0, w, h);
   trazo.lineWidth = 2; trazo.lineJoin = 'round';
-  trazo.strokeStyle = estado === 'habla' ? '#e6bd7c' : estado === 'escucha' ? '#a8cbdc' : '#5a493c';
+  trazo.strokeStyle = estado === 'habla' || estado === 'baila' ? '#e6bd7c' : estado === 'escucha' ? '#a8cbdc' : '#5a493c';
   trazo.beginPath();
   for (let i = 0; i <= 128; i++) {
     const borde = Math.sin(Math.PI * i / 128), y = de ? (onda[i * 3] - 128) / 128 : 0;
@@ -616,7 +649,7 @@ const vivaLista = (async () => {
   $('viva').hidden = false;
   viva = darVida($('viva'), $('foto'));
   if (!viva) $('viva').hidden = true;
-  if (viva) import('/assets/anastasia-cara.js').then(async m => { labiosDe = m.labios; const c = await m.crearCara(); if (viva) viva.ponerCara(c); })
+  if (viva) import('/assets/anastasia-cara.js').then(async m => { labiosDe = m.labios; const [c, f] = await Promise.all([m.crearCara(), cargarFoto('/assets/anastasia-pc.jpg')]); if (viva) viva.ponerCara(c, f); })
     .catch(e => console.warn('Sin su cara en movimiento:', e.message));
   $('viva').addEventListener('webglcontextlost', () => { viva = null; $('viva').hidden = true; });
 })().catch(e => { viva = null; $('viva').hidden = true; console.warn('Retrato fijo:', e.message); });
