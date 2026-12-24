@@ -261,6 +261,21 @@ test('respeta también el tope del mes', async () => {
     await assert.rejects(casa.turno({ tipo: 'saludo' }), { codigo: 429, message: /Este mes/ });
 });
 
+test('de día en el despacho, de noche en el salón, y respeta lo que se elija ese rato', async () => {
+    const { existe, enCasa } = ropero;
+    ropero.existe = id => id === 'salon' || existe(id);
+    try {
+        const lleva = async () => (await casa.ficha()).ropa, a = t => casa._test.acomodarse(new Date(t));
+        await casa.accion({ accion: 'ropa', ropa: 'rojo' });       // elegido en este mismo rato: no se toca
+        const ahora = await lleva(); assert.equal(ahora, 'rojo');
+        a('2030-07-01T19:30:00Z'); assert.equal((await casa.turno({ tipo: 'texto', texto: 'hola' }), pedido).cuerpo.systemInstruction.parts[0].text.match(/DÓNDE ESTÁS: ([^,]+)/)[1], 'en el salón de vuestra casa');
+        a('2030-07-02T02:00:00Z'); assert.match(pedido.cuerpo.systemInstruction.parts[0].text, /Llevas puesto: salon/);
+        a('2030-07-02T05:00:00Z');       // las siete en Italia: vuelve al despacho con lo que llevaba
+        await casa.turno({ tipo: 'texto', texto: 'buenos días' });
+        assert.match(pedido.cuerpo.systemInstruction.parts[0].text, /DÓNDE ESTÁS: en el despacho[\s\S]*Llevas puesto: rojo/);
+    } finally { ropero.existe = existe; }
+});
+
 test('hace lo que le piden con el cuerpo, con un conjunto que lo tenga grabado', async () => {
     responder = dice({ texto: 'Vale, pero no te rías.', hace: 'baila' });
     await casa.accion({ accion: 'ropa', ropa: 'rojo' });

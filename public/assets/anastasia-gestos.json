@@ -267,5 +267,27 @@
     73
    ]
   }
+ },
+ "acurruca": {
+  "que": "hacerle sitio en el sofá y acurrucarse con él",
+  "de": "mesa",
+  "clips": {
+   "acurruca": [
+    "She smiles tenderly, pats the sofa cushion beside her inviting the viewer to sit down, lifts the blanket, wraps it around herself, leans her head to one side as if resting it on someone's shoulder with her eyes closed and a happy smile, then sits back in her pose.",
+    81
+   ]
+  },
+  "sitio": "salon"
+ },
+ "duerme": {
+  "que": "dar las buenas noches, con un beso y muerta de sueño",
+  "de": "mesa",
+  "clips": {
+   "duerme": [
+    "She yawns gently covering her mouth, smiles sleepily, blows a soft kiss to the camera and pulls the blanket up, then sits back in her pose.",
+    82
+   ]
+  },
+  "sitio": "salon"
  }
 }

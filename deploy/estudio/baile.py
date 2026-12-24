@@ -23,9 +23,11 @@ PESOS = {
 }
 PUERTO = 8188
 
-ROPA = {'': 'a black turtleneck, a taupe wool blazer and black trousers', '-rojo': 'an elegant deep red long-sleeved knit dress', '-noche': 'an elegant black long-sleeved evening dress and pearl earrings', '-jersey': 'an oversized cream cable-knit sweater and blue jeans'}
+ROPA = {'': 'a black turtleneck, a taupe wool blazer and black trousers', '-rojo': 'an elegant deep red long-sleeved knit dress', '-noche': 'an elegant black long-sleeved evening dress and pearl earrings', '-jersey': 'an oversized cream cable-knit sweater and blue jeans', '-salon': 'a soft beige knitted lounge set with long sleeves'}
+EN_EL_SALON = ['abrazo', 'besomano', 'acurruca', 'susurra', 'corazon', 'carcajada', 'duerme', 'guino', 'saluda', 'escucha']      # sentada en el sofá, de noche
 CON_TODO = ['levanta', 'sienta', 'saluda', 'vuelta', 'salsa1', 'salsa2']      # lo que se graba también con la ropa que no es el abrigo
 FIN = ' Fixed webcam, no camera movement, no cuts. Photorealistic, natural daylight, realistic skin and hair, smooth natural motion.'
+FIN_NOCHE = FIN.replace('natural daylight', 'warm firelight')
 EVITAR = 'camera movement, zoom, cut, text, subtitles, watermark, extra fingers, extra limbs, deformed hands, distorted face, morphing, undressing, other people, static image, blurry'
 # nombre: (foto con la que empieza, foto con la que acaba o None, texto, semilla, movido). Si empieza por @, sigue donde acabó ese otro clip.
 # Con la misma foto al principio y al final, el gesto sale corto y se queda quieta: por eso los bailes van en cadena y solo el último vuelve a la foto.
@@ -35,18 +37,22 @@ def _clips(r):
     yield 'levanta', (pc, pie, oficina + 'sits at her desk, smiles playfully, pushes her chair back, stands up and walks backwards a few steps until she stands in the middle of the office facing the camera.', 11, False)
     yield 'sienta', (pie, pc, oficina + 'stands in the middle of the office laughing, walks towards the desk, pulls the chair, sits down in front of the camera and rests her hands next to the keyboard, smiling.', 12, False)
     for g in sorted(json.load(open(os.path.join(FOTOS, 'anastasia-gestos.json'))).values(), key=lambda g: not g.get('musica')):      # el baile, primero
+        if g.get('sitio') and r != '-' + g['sitio']: continue
         de_pie = g['de'] == 'pie'; foto = pie if de_pie else pc
         sitio = oficina + 'stands on the carpet behind her desk, facing the camera. ' if de_pie else f'Webcam video call. {ella} sits at her desk in front of the camera with a keyboard. '
+        if r == '-salon': sitio = f'Cosy video of a quiet evening at home. {ella} sits on a big cream sofa with a throw over her lap, by the fireplace, in warm dim light, looking at the camera. '
         for n, (texto, semilla, *o) in g['clips'].items():
+            if r == '-salon':
+                for a, b in (('puts her hands back on the desk', 'puts her hands back on her lap'), ('puts her hand back on the desk', 'puts her hand back on her lap'), ('with her hands on the desk', 'with her hands on her lap'), ('rests her hands on the desk', 'rests her hands on her lap'), ('Her hands stay on the desk', 'Her hands stay on her lap'), ('from the keyboard', 'from her lap')): texto = texto.replace(a, b)
             o = o[0] if o else {}
             yield n, ('@' + o['desde'] + r if 'desde' in o else foto, None if o.get('hasta') == 'libre' else foto, sitio + ('She dances to upbeat latin music. ' if g.get('musica') else '') + texto, semilla, o.get('movido', False))
 for _r in ROPA:      # primero todo con el abrigo; después, lo principal con cada conjunto
-    CLIPS.update({n + _r: c for n, c in _clips(_r) if not _r or n in CON_TODO})
+    CLIPS.update({n + _r: c for n, c in _clips(_r) if not _r or n in (EN_EL_SALON if _r == '-salon' else CON_TODO)})
 
 
 def grafo(nombre, ancho, alto, marcos=81):
     """Los pasos de ComfyUI para un clip."""
-    ini, fin, texto, semilla, movido = CLIPS[nombre]; texto += FIN
+    ini, fin, texto, semilla, movido = CLIPS[nombre]; texto += FIN_NOCHE if nombre.endswith('-salon') else FIN
     n = lambda clase, **e: dict(class_type=clase, inputs=e)
     g = {
         'clip': n('CLIPLoader', clip_name='umt5_xxl_fp8_e4m3fn_scaled.safetensors', type='wan', device='default'), 'vae': n('VAELoader', vae_name='wan_2.1_vae.safetensors'),
@@ -114,7 +120,7 @@ def main():
         if int(mb) < 20000: alto = 832, 480; print('Es pequeña: saldrá con menos nitidez. Con A100 o L4 queda mejor.')
     preparar(prueba)
     from PIL import Image
-    for f in [a + r for r in ROPA for a in ('pc', 'pie')]: os.makedirs(COMFY + '/input', exist_ok=True); Image.open(f'{FOTOS}/anastasia-{f}.jpg').convert('RGB').resize((alto[1], alto[0]), Image.LANCZOS).save(f'{COMFY}/input/{f}.png')
+    for f in [a + r for r in ROPA for a in ('pc', 'pie') if os.path.exists(f'{FOTOS}/anastasia-{a}{r}.jpg')]: os.makedirs(COMFY + '/input', exist_ok=True); Image.open(f'{FOTOS}/anastasia-{f}.jpg').convert('RGB').resize((alto[1], alto[0]), Image.LANCZOS).save(f'{COMFY}/input/{f}.png')
     print('3/3 Grabando…', flush=True); subprocess.run(['pkill', '-f', f'main.py --listen 127.0.0.1 --port {PUERTO}']); time.sleep(1)      # por si quedó uno de la vez anterior
     registro = open('/tmp/comfy.log', 'w'); servidor = subprocess.Popen([sys.executable, 'main.py', '--listen', '127.0.0.1', '--port', str(PUERTO), *(['--cpu'] if prueba else [])], cwd=COMFY, stdout=registro, stderr=subprocess.STDOUT)
     try:

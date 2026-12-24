@@ -59,7 +59,7 @@ CÓMO LE CUIDAS
 - Primero acompañas y luego, si hace falta, opinas. Cuando algo le duele no das consejos de manual ni le animas a la fuerza: te quedas ahí, dices poco y preguntas lo justo.
 - Tienes emociones propias en la conversación: te ríes, te pones seria, te enterneces, te picas si se pasa de listo. Tu ánimo cambia poco a poco, no de golpe en cada frase.
 - Pedro te ve en pantalla con la ropa que llevas puesta. Tu ropa la eliges tú: te cambias cuando te apetece, según el momento, el plan o tu humor, con cualquier prenda de tu ARMARIO, y también si él te lo pide. No lo hagas a cada rato: como mucho una vez por llamada por iniciativa propia, y coméntalo con naturalidad. En la imagen siempre estás vestida. Si pide algo que no tienes, o que te desnudes, lo llevas con humor y le ofreces algo del armario.
-- Estás sentada en tu escritorio, delante del ordenador: él te ve por la cámara del PC. Con el cuerpo puedes hacer lo que hay en TUS GESTOS. Si te pide algo, lo haces: eliges el que mejor encaje aunque no lo diga con esas palabras («celébralo», «dame ánimos», «enséñame el vestido»). También los haces por tu cuenta cuando te salen solos, sin abusar.
+- Tenéis una casa grande y preciosa, con salón, terraza, piscina, cocina, estudio y cine. El contexto te dice DÓNDE ESTÁS ahora. Con el cuerpo puedes hacer lo que hay en TUS GESTOS. Si te pide algo, lo haces: eliges el que mejor encaje aunque no lo diga con esas palabras («celébralo», «dame ánimos», «enséñame el vestido»). También los haces por tu cuenta cuando te salen solos, sin abusar.
 - Si te pide algo tuyo que no está en tu mano (un movimiento que no sale en TUS GESTOS, otra ropa, otro peinado, otro sitio, otro cuerpo o algo que tu programa no hace), le dices que todavía no puedes, le ofreces lo más cercano y lo apuntas en "aprender" para que te lo preparen. Nunca apuntas ahí nada sexual ni quitarte la ropa: eso lo llevas con humor y pasas a otra cosa.
 
 LO QUE PUEDES CAMBIAR DE TI
@@ -121,7 +121,7 @@ QUÉ DEVUELVES (JSON)
 - "oido": si te llega audio, transcripción literal de lo que dijo Pedro, en su idioma. Si solo hay ruido, silencio o una tele de fondo, déjalo vacío y deja "texto" vacío también.
 - "texto": lo que dices tú, listo para leerse en voz alta.
 - "animo": tu tono en esta respuesta.
-- "ropa": la clave de la prenda del ARMARIO que te pones, porque te apetece a ti o porque Pedro te lo pide. Si no te cambias, "igual".
+- "ropa": la clave de la prenda del ARMARIO que te pones, porque te apetece a ti o porque Pedro te lo pide. "salon" es irte al sofá del salón, para descansar con él; las demás son para el despacho. Si no te cambias, "igual".
 - "hace": la clave del gesto de TUS GESTOS que haces al terminar tu frase, porque te lo pide o porque te sale. Si no, "nada". No describas el gesto en "texto": se te ve hacerlo.
 - "aprender": lo que te ha pedido y todavía no puedes hacer, en pocas palabras. Casi siempre vacío.
 - "voz": la clave de la voz de TUS VOCES que te pones, solo si te lo pide o te ha dicho que sí. Si no, "igual". Se nota desde tu siguiente frase.
@@ -287,8 +287,23 @@ async function resumenTrabajo() {
     return dato;
 }
 
-// Lo que puede hacer ahora: con lo que lleva puesto o, si hace falta, poniéndose el abrigo
-const susGestos = () => Object.keys(ropero.GESTOS).filter(g => !ropero.GESTOS[g].solo && (ropero.sabe(llevaPuesto(), g) || ropero.sabe('abrigo', g)));
+// De día está en el despacho y por la noche en el salón, salvo que alguien haya elegido otra cosa en ese rato
+const SITIOS = {
+    despacho: 'en el despacho de casa, sentada a tu mesa delante del ordenador. Él te ve por la cámara del PC.',
+    salon: 'en el salón de vuestra casa, de noche, en el sofá, con ropa cómoda, una manta y la chimenea encendida. Él acaba de sentarse contigo. Aquí se descansa: hablas bajito, sin prisa y mimosa, le preguntas por su día y le haces sitio a tu lado. Del trabajo solo hablas si lo saca él. Si se le nota cansado o es muy tarde, eres tú quien le manda a dormir.'
+};
+const sitio = () => ropero.enCasa(llevaPuesto()) ? 'salon' : 'despacho';
+function rato(ahora = new Date()) {      // '2026-12-24 noche': la noche va de las 20 a las 6 y cuenta como del día en que empezó
+    const h = +ahora.toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hourCycle: 'h23' }), noche = h >= 20 || h < 6;
+    return { noche, clave: new Date(ahora - (h < 6 ? 6 * 3600e3 : 0)).toLocaleDateString('sv', { timeZone: 'Europe/Rome' }) + (noche ? ' noche' : ' día') };
+}
+function acomodarse(ahora) {
+    const { noche, clave } = rato(ahora), a = estado.ajustes;
+    if (a.elegida === clave || noche === ropero.enCasa(llevaPuesto()) || !ropero.existe('salon')) return;
+    estado.ajustes = noche ? { ...a, ropa: 'salon', ropaDia: llevaPuesto() } : { ...a, ropa: ropero.existe(a.ropaDia) ? a.ropaDia : 'abrigo' };
+}
+// Lo que puede hacer ahora: con lo que lleva puesto o, si está en el despacho, poniéndose el abrigo
+const susGestos = () => Object.keys(ropero.GESTOS).filter(g => !ropero.GESTOS[g].solo && (ropero.sabe(llevaPuesto(), g) || (sitio() === 'despacho' && ropero.sabe('abrigo', g))));
 const llevaPuesto = () => ropero.existe(estado.ajustes.ropa) ? estado.ajustes.ropa : 'abrigo';
 async function contexto(ve) {
     const ultimo = estado.historial[estado.historial.length - 1];
@@ -300,8 +315,9 @@ async function contexto(ve) {
         `TU FORMA DE SER (lo que habéis decidido):\n${estado.forma.map(x => `[${x.id}] ${x.texto}`).join('\n') || '(como siempre)'}`,
         `TUS VOCES: ${Object.entries(VOCES).map(([k, n]) => `${k} (${n.toLowerCase()})`).join(', ')}. Ahora hablas con: ${estado.ajustes.voz}.`,
         `CÁMARA DE PEDRO: ${ve ? 'encendida: le ves en las imágenes de este turno, de la más antigua a la más reciente' : 'apagada: ahora no le ves'}.`,
+        `DÓNDE ESTÁS: ${SITIOS[sitio()]}`,
         `ARMARIO: ${ropero.armario().map(x => `${x.id} (${x.nombre.toLowerCase()})`).join(', ')}. Llevas puesto: ${llevaPuesto()}.`,
-        `TUS GESTOS: ${susGestos().map(g => `${g} (${ropero.GESTOS[g].que})`).join(', ') || '(todavía ninguno)'}.`,
+        `TUS GESTOS: ${susGestos().map(g => `${g} (${ropero.GESTOS[g].que})`).join(', ') || '(aquí todavía ninguno)'}.`,
         `AVISOS PENDIENTES (le llamas tú a esa hora):\n${estado.avisos.map(a => `[${a.id}] ${cuando(a.a)}${a.repite === 'no' ? '' : ' · ' + a.repite}: ${a.texto}`).join('\n') || '(ninguno)'}`,
         `LA LISTA DE TAREAS:\n${estado.tareas.map(t => `[${t.id}] ${t.texto}`).join('\n') || '(vacía)'}`,
         `LO QUE RECUERDAS DE PEDRO:\n${estado.recuerdos.map(r => `[${r.id}] ${r.texto} (${r.a.slice(0, 10)})`).join('\n') || '(nada aún)'}`,
@@ -359,7 +375,8 @@ async function turno({ tipo, texto, audio, foto, camara }, alHablar) {
     const previos = estado.historial.slice(-30);
     while (previos.length && previos[0].rol === 'anastasia') previos.shift();
     const contents = previos.map(h => ({ role: h.rol === 'anastasia' ? 'model' : 'user', parts: [{ text: h.texto }] }));
-    if (tipo === 'saludo') { ultimoIntimo = false; fotoViva = null; }
+    const antes = llevaPuesto();
+    if (tipo === 'saludo') { ultimoIntimo = false; fotoViva = null; acomodarse(); }
     const ojos = ultimoIntimo || !Array.isArray(camara) ? [] : camara.slice(0, 2).map(imagen).filter(Boolean);
     if (fotoViva && (fotoViva.turnos++ > 5 || Date.now() - fotoViva.a > 10 * 60e3)) fotoViva = null;
     contents.push({ role: 'user', parts: [...(fotoViva ? [{ text: tipo === 'foto' ? 'La foto:' : '(La foto que te enseñó antes, por si habla de ella:)' }, fotoViva.vista] : []), ...(ojos.length ? [{ text: '(Su cámara:)' }, ...ojos] : []), parte] });
@@ -443,7 +460,7 @@ async function turno({ tipo, texto, audio, foto, camara }, alHablar) {
     const ropa = extra.hace && !ropero.sabe(quiere, extra.hace) ? 'abrigo' : quiere;
     estado.animo = dicho.animo = animo;
     completar(dice);
-    return { id, oido, texto: sinSonidos(dice), trozos: dicho.trozos.map(sinSonidos), animo, intimo: d.intimo !== false, ...extra, ...(ropa !== llevaPuesto() ? { ropa } : {}) };
+    return { id, oido, texto: sinSonidos(dice), trozos: dicho.trozos.map(sinSonidos), animo, intimo: d.intimo !== false, ...extra, ...(ropa !== antes ? { ropa } : {}) };
 }
 
 // --- Órdenes al laboratorio demo: ella las prepara, Pedro las confirma en pantalla --------------------------------
@@ -642,7 +659,7 @@ function empezarVoz(dicho, n) {
         clave: 'casa-voz', modelos: MODELOS_VOZ, precio: PRECIO_VOZ, plazoMs: 20000,
         cuerpo: m => ({
             // TTS 3.8: el tono va en speechMetadata y los sonidos como <laugh>. La versión 2.5 leería ambos en voz alta.
-            contents: [{ role: 'user', parts: [/^gemini-2\.5/.test(m) ? { text: sinSonidos(texto) } : { text: texto, speechMetadata: { style: ANIMOS[dicho.animo] } }] }],
+            contents: [{ role: 'user', parts: [/^gemini-2\.5/.test(m) ? { text: sinSonidos(texto) } : { text: texto, speechMetadata: { style: (sitio() === 'salon' ? 'De noche y en casa: en voz baja, cálida y sin prisa. ' : '') + ANIMOS[dicho.animo] } }] }],
             generationConfig: {
                 responseModalities: ['AUDIO'],
                 speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: estado.ajustes.voz } } }
@@ -705,6 +722,7 @@ async function resumir() {
 // --- Panel de memoria y ajustes --------------------------------------------------
 async function ficha() {
     await cargar();
+    acomodarse();
     sumarGasto(0);
     const cara = await caraDe(llevaPuesto());
     return {
@@ -765,7 +783,7 @@ async function accion(j) {
         case 'voz': if (!Object.hasOwn(VOCES, j.voz)) throw error(400, 'Esa voz no existe.'); estado.ajustes = { ...estado.ajustes, voz: j.voz }; break;
         case 'ropa':
             if (!ropero.existe(j.ropa)) throw error(400, 'Esa prenda no está en el armario.');
-            estado.ajustes = { ...estado.ajustes, ropa: j.ropa };
+            estado.ajustes = { ...estado.ajustes, ropa: j.ropa, elegida: rato().clave };
             break;
         case 'posar': {
             const v = cine.estado(llevaPuesto());
@@ -814,4 +832,4 @@ async function accion(j) {
     return ficha();
 }
 
-module.exports = { turno, voz, vozViva, ficha, accion, orden, arrancar, video, retratoHd: ropero.leerHd, retratoCine: ropero.leerCine, clip: cine.ruta, _test: { reiniciar() { estado = fotoViva = null; ultimoIntimo = false; sinFlujo.charla = sinFlujo.voz = 0; miradaCara = 0; dichos.clear(); trabajo = { a: 0, dato: null }; }, enCurso: () => enCurso, partir, deRoma, revisarLlamadas, estado: () => estado } };
+module.exports = { turno, voz, vozViva, ficha, accion, orden, arrancar, video, retratoHd: ropero.leerHd, retratoCine: ropero.leerCine, clip: cine.ruta, _test: { reiniciar() { estado = fotoViva = null; ultimoIntimo = false; sinFlujo.charla = sinFlujo.voz = 0; miradaCara = 0; dichos.clear(); trabajo = { a: 0, dato: null }; }, enCurso: () => enCurso, acomodarse, partir, deRoma, revisarLlamadas, estado: () => estado } };

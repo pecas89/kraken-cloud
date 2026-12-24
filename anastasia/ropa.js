@@ -18,13 +18,15 @@ const ARMARIO = {
     abrigo: { nombre: 'Abrigo y cuello alto', ingles: 'a fine black turtleneck under a tailored taupe wool blazer' },
     rojo: { nombre: 'Vestido rojo', ingles: 'an elegant deep red long-sleeved knit dress with a high neckline' },
     noche: { nombre: 'Vestido negro', ingles: 'an elegant long-sleeved black evening dress with a modest neckline and small pearl earrings' },
-    jersey: { nombre: 'Jersey crema y vaqueros', ingles: 'a cosy oversized cream cable-knit sweater and blue jeans' }
+    jersey: { nombre: 'Jersey crema y vaqueros', ingles: 'a cosy oversized cream cable-knit sweater and blue jeans' },
+    salon: { nombre: 'En casa, en el salón', ingles: 'a soft beige knitted lounge set with long sleeves', sitio: 'salon' }
 };
 const suyo = (id, n) => Object.hasOwn(ARMARIO, id) && fs.existsSync(path.join(PUBLICO, 'anastasia', id, n + '.webm'));
 const existe = id => id === 'abrigo' || suyo(id, 'calla');       // un conjunto entra en el armario cuando están sus clips
 // Lo que sabe hacer con el cuerpo: { id: { que, de: 'mesa'|'pie', clips, musica?, solo? } }. Un gesto cuenta cuando ese conjunto tiene todos sus vídeos.
 const GESTOS = JSON.parse(fs.readFileSync(path.join(PUBLICO, 'anastasia-gestos.json'), 'utf8'));
 const sabe = (id, g) => Object.hasOwn(GESTOS, g) && [...Object.keys(GESTOS[g].clips), ...(GESTOS[g].de === 'pie' ? ['levanta', 'sienta'] : [])].every(n => suyo(id, n));
+const enCasa = id => (ARMARIO[id] || {}).sitio === 'salon';
 const armario = () => Object.entries(ARMARIO).filter(([id]) => module.exports.existe(id)).map(([id, x]) => ({ id, nombre: x.nombre, gestos: Object.keys(GESTOS).filter(g => module.exports.sabe(id, g)) }));
 const RETRATO = path.join(PUBLICO, 'anastasia-pc.jpg');
 
@@ -68,4 +70,4 @@ function abrirFoto(ruta) {
 const leerHd = id => existe(id) && fs.existsSync(archivoHd(id)) ? abrirFoto(archivoHd(id)) : null;
 const leerCine = id => existe(id) && fs.existsSync(archivoCine(id) + '.img') ? abrirFoto(archivoCine(id) + '.img') : null;
 
-module.exports = { ARMARIO, GESTOS, existe, sabe, armario, retratar, posar, leerHd, leerCine, archivoCine };
+module.exports = { ARMARIO, GESTOS, existe, sabe, enCasa, armario, retratar, posar, leerHd, leerCine, archivoCine };
