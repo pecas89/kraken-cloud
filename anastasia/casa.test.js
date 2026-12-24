@@ -139,27 +139,64 @@ test('se cambia de ropa: solo del armario, y cada prenda se paga una vez', async
     await assert.rejects(casa.accion({ accion: 'ropa', ropa: 'rojo' }), { codigo: 502 });
 });
 
-test('vídeo en directo: solo con clave y con cara para lo que lleva puesto', async () => {
+test('vídeo en directo: retrato, creación de la cara y pase', async t => {
     const real = globalThis.fetch, pedidos = [];
-    let respuesta = { ok: true, status: 200, json: async () => ({ session_token: 'pase' }) };
-    globalThis.fetch = async (u, o) => { pedidos.push([u, o.headers['x-simli-api-key'], JSON.parse(o.body).faceId]); return respuesta; };
-    const cara = '00000000-0000-4000-8000-00000000000';
+    let creacion = { status: 200, d: { face_id: 'cara-1', message: '', warnings: [] } }, va = 'pending', pase = { status: 200, d: { session_token: 'pase' } };
+    globalThis.fetch = async (u, o) => {
+        const ruta = u.replace('https://api.simli.ai', '').split('?')[0];
+        assert.equal(o.headers['x-simli-api-key'], 'secreta');
+        pedidos.push([ruta, o.body]);
+        const { status, d } = ruta === '/faces/trinity' ? creacion : ruta === '/compose/token' ? pase : { status: 200, d: { status: va } };
+        return { ok: status === 200, status, json: async () => d };
+    };
+    let reloj = Date.now();
+    t.mock.method(Date, 'now', () => reloj);
+    const camara = async () => (await casa.ficha()).camara;
     try {
-        delete process.env.SIMLI_API_KEY; delete process.env.SIMLI_CARAS;
+        delete process.env.SIMLI_API_KEY;
+        await casa.accion({ accion: 'ropa', ropa: 'abrigo' });
+        assert.deepEqual(await camara(), { conectada: false, retrato: false, cara: 'no' });
         assert.equal(await casa.video(), null);
-        process.env.SIMLI_API_KEY = 'secreta'; process.env.SIMLI_CARAS = `abrigo:${cara}1, rojo:${cara}2, basura`;
+        process.env.SIMLI_API_KEY = 'secreta';
+        await assert.rejects(casa.accion({ accion: 'grabar' }), { codigo: 400 });
+        let pide;
+        responder = o => { pide = o; return { ok: true, usd: 0.1, partes: [{ inlineData: { mimeType: 'image/jpeg', data: '/9j/AA==' } }] }; };
+        await casa.accion({ accion: 'retrato' });
+        assert.equal(pide.cuerpo('gemini-3.1-flash-image', 'vertex').generationConfig.imageConfig.imageSize, '2K');
+        assert.equal(pide.cuerpo('gemini-3.1-flash-image', 'studio').generationConfig.imageConfig.imageOutputOptions, undefined);
+        assert.equal(casa.retratoHd('abrigo').tipo, 'image/jpeg');
+        assert.equal(casa.retratoHd('../casa'), null);
+        creacion = { status: 403, d: { detail: 'x' } };
+        await assert.rejects(casa.accion({ accion: 'grabar' }), /no le quedan creaciones/);
+        assert.equal((await camara()).cara, 'no');
+        creacion = { status: 200, d: { face_id: 'cara-1' } };
+        const dos = await Promise.allSettled([casa.accion({ accion: 'grabar' }), casa.accion({ accion: 'grabar' })]);
+        assert.deepEqual(dos.map(x => x.status), ['fulfilled', 'rejected'], 'no gasta dos creaciones');
+        assert.equal(await casa.video(), null);
+        va = 'failed'; reloj += 61000;
+        assert.equal((await camara()).cara, 'fallo');
+        await casa.accion({ accion: 'retrato' });
+        assert.equal((await camara()).cara, 'no');
+        await casa.accion({ accion: 'grabar' });
+        va = 'completed';
+        assert.equal((await camara()).cara, 'haciendo', 'pregunta una vez por minuto');
+        reloj += 61000;
+        assert.equal((await camara()).cara, 'lista');
         assert.equal(await casa.video(), 'pase');
-        responder = () => ({ ok: true, usd: 0.07, partes: [{ inlineData: { mimeType: 'image/png', data: 'iQEC' } }] });
-        await casa.accion({ accion: 'ropa', ropa: 'rojo' });
-        assert.equal(await casa.video(), 'pase');
+        assert.equal(JSON.parse(pedidos.at(-1)[1]).faceId, 'cara-1');
+        pase = { status: 500, d: {} };
+        assert.equal(await casa.video(), null, 'si Simli falla, la llamada sigue con la foto');
+        responder = () => ({ ok: true, usd: 0, partes: [{ inlineData: { mimeType: 'image/png', data: 'iQEC' } }] });
         await casa.accion({ accion: 'ropa', ropa: 'lino' });
         assert.equal(await casa.video(), null, 'sin cara grabada con esa ropa');
-        await casa.accion({ accion: 'ropa', ropa: 'abrigo' });
-        process.env.SIMLI_CARAS = cara + '3';
-        respuesta = { ok: false, status: 403, json: async () => ({ detail: 'sin minutos' }) };
-        assert.equal(await casa.video(), null, 'si Simli falla, la llamada sigue con la foto');
-        assert.deepEqual(pedidos, [1, 2, 3].map(n => ['https://api.simli.ai/compose/token', 'secreta', cara + n]));
         const antes = (await casa.ficha()).gastoHoyUsd;
         assert.equal(+((await casa.accion({ accion: 'colgar', segundos: 60, video: 600 })).gastoHoyUsd - antes).toFixed(3), 0.1);
-    } finally { globalThis.fetch = real; delete process.env.SIMLI_API_KEY; delete process.env.SIMLI_CARAS; }
+    } finally { globalThis.fetch = real; delete process.env.SIMLI_API_KEY; }
+});
+
+test('lo íntimo se marca para no salir hacia el vídeo; ante la duda, también', async () => {
+    for (const [dado, sale] of [[false, false], [true, true], [undefined, true]]) {
+        responder = dice({ intimo: dado });
+        assert.equal((await casa.turno({ tipo: 'texto', texto: 'hola' })).intimo, sale);
+    }
 });

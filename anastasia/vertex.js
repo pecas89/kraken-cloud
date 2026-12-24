@@ -256,7 +256,7 @@ async function pregunta({ sistema, usuario, historial = [], tipo = 'rapido', jso
  * generar({ clave, modelos, cuerpo, precio, plazoMs }) — llamada cruda a generateContent (audio, voz, esquemas).
  * La usa anastasia/casa.js. Mismo orden que pregunta(): Vertex y, si no responde, AI Studio. Recuerda la última ruta
  * que funcionó por `clave` para no perder segundos en plena llamada, y suma el gasto al mismo tope diario.
- *   cuerpo: (modelo) => body   ·   precio: [usd/1M entrada, usd/1M salida]   ·   rutaMs: espera máxima por intento
+ *   cuerpo: (modelo, 'vertex'|'studio') => body   ·   precio: [usd/1M entrada, usd/1M salida]   ·   rutaMs: espera máxima por intento
  */
 const rutaBuena = {};
 async function generar({ clave, modelos, cuerpo, precio = PRECIO.rapido, plazoMs = 30000, rutaMs = 20000 }) {
@@ -289,7 +289,7 @@ async function generar({ clave, modelos, cuerpo, precio = PRECIO.rapido, plazoMs
             const r = await fetch(url, {
                 method: 'POST',
                 headers: { ...auth, 'Content-Type': 'application/json' },
-                body: JSON.stringify(cuerpo(modelo)),
+                body: JSON.stringify(cuerpo(modelo, prov === 'studio' ? 'studio' : 'vertex')),
                 signal: AbortSignal.timeout(Math.min(queda, rutaMs))
             });
             const j = await r.json().catch(() => ({}));

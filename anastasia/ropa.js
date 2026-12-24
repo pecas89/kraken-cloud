@@ -14,7 +14,7 @@ const MODELOS = (process.env.CASA_MODELOS_FOTO || 'gemini-3.1-flash-image,gemini
 const PRECIO = [0.5, 60];   // ~0,07 $ por foto
 
 const ARMARIO = {
-    abrigo: { nombre: 'Abrigo y cuello alto' },   // el retrato original
+    abrigo: { nombre: 'Abrigo y cuello alto', ingles: 'a fine black turtleneck under a tailored taupe wool blazer' },   // el retrato original
     jersey: { nombre: 'Jersey crema', ingles: 'a cosy oversized cream cable-knit sweater' },
     noche: { nombre: 'Vestido negro', ingles: 'an elegant long-sleeved black evening dress with a modest neckline and small pearl earrings' },
     rojo: { nombre: 'Vestido rojo', ingles: 'an elegant deep red long-sleeved dress with a modest neckline' },
@@ -26,37 +26,42 @@ const archivo = id => path.join(CARPETA, id + '.img');
 const hecha = id => existe(id) && (id === 'abrigo' || fs.existsSync(archivo(id)));
 
 const enMarcha = {};
-// Devuelve { ok, usd }. Dos peticiones de la misma prenda a la vez comparten la misma generación.
-function coser(id) {
-    if (hecha(id)) return Promise.resolve({ ok: true, usd: 0 });
-    enMarcha[id] = enMarcha[id] || (async () => {
-        const foto = fs.readFileSync(RETRATO).toString('base64');
+// Genera una foto y la guarda. Devuelve { ok, usd }. Dos peticiones iguales a la vez comparten la misma generación.
+function generar(destino, referencia, texto, tamano) {
+    enMarcha[destino] = enMarcha[destino] || (async () => {
         const r = await vertex.generar({
-            clave: 'casa-ropa', modelos: MODELOS, precio: PRECIO, plazoMs: 90000, rutaMs: 45000,
-            cuerpo: () => ({
-                contents: [{ role: 'user', parts: [
-                    { inlineData: { mimeType: 'image/jpeg', data: foto } },
-                    { text: `Edit this photo of a fictional, AI-generated adult woman. Change only her clothing: she now wears ${ARMARIO[id].ingles}. Keep everything else identical and in exactly the same position and scale: face, expression, hair, pose, hands, what she holds, framing, background and lighting. Photorealistic, tasteful everyday styling.` }
-                ] }],
-                generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '3:4' } }
+            clave: 'casa-ropa', modelos: MODELOS, precio: PRECIO, plazoMs: 150000, rutaMs: 75000,
+            cuerpo: (modelo, via) => ({
+                contents: [{ role: 'user', parts: [{ inlineData: { mimeType: referencia.tipo, data: referencia.datos.toString('base64') } }, { text: texto }] }],
+                generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '3:4', ...tamano(modelo, via) } }
             })
         });
         const im = r.ok && r.partes.find(p => p.inlineData && /^image\/(png|jpeg|webp)$/.test(p.inlineData.mimeType || '') && !p.thought);
-        if (!im) { console.warn('[CASA] ropa:', r.error || 'sin imagen'); return { ok: false, usd: r.usd || 0 }; }
+        if (!im) { console.warn('[CASA] foto:', r.error || 'sin imagen'); return { ok: false, usd: r.usd || 0 }; }
         fs.mkdirSync(CARPETA, { recursive: true });
-        fs.writeFileSync(archivo(id) + '.tmp', Buffer.from(im.inlineData.data, 'base64'));
-        fs.renameSync(archivo(id) + '.tmp', archivo(id));
+        fs.writeFileSync(destino + '.tmp', Buffer.from(im.inlineData.data, 'base64'));
+        fs.renameSync(destino + '.tmp', destino);
         return { ok: true, usd: r.usd };
-    })().finally(() => { delete enMarcha[id]; });
-    return enMarcha[id];
+    })().finally(() => { delete enMarcha[destino]; });
+    return enMarcha[destino];
 }
+const coser = id => hecha(id) ? Promise.resolve({ ok: true, usd: 0 }) : generar(archivo(id), abrirFoto(RETRATO),
+    `Edit this photo of a fictional, AI-generated adult woman. Change only her clothing: she now wears ${ARMARIO[id].ingles}. Keep everything else identical and in exactly the same position and scale: face, expression, hair, pose, hands, what she holds, framing, background and lighting. Photorealistic, tasteful everyday styling.`,
+    () => ({}));
 
-function leer(id) {
-    if (!hecha(id)) return null;
-    const datos = fs.readFileSync(id === 'abrigo' ? RETRATO : archivo(id));
-    const tipo = datos[0] === 0x89 ? 'image/png' : datos.toString('latin1', 0, 4) === 'RIFF' ? 'image/webp' : 'image/jpeg';
-    return { datos, tipo };
+// Retrato nítido de cintura para arriba, del que sale el vídeo. El original tiene la cara a unos 80 píxeles.
+const archivoHd = id => path.join(CARPETA, 'hd-' + id + '.img');
+const retratar = id => generar(archivoHd(id), abrirFoto(id !== 'abrigo' && fs.existsSync(archivoHd('abrigo')) ? archivoHd('abrigo') : RETRATO),
+    `Create a new high-resolution, photorealistic portrait photograph of the same fictional, AI-generated adult woman. Keep her exact identity: face shape, blue eyes, long wavy blonde hair and natural makeup. She faces the camera directly, centred and framed from the hips up, shoulders relaxed, empty hands both fully visible and resting loosely in front of her, mouth closed with a slight warm smile. She wears ${ARMARIO[id].ingles}. Background: a cosy living room in warm evening light, softly out of focus. Real skin texture, sharp focus on the eyes, 50 mm lens, soft window light. Tasteful everyday styling, no text, nothing covering her face or hands.`,
+    // Simli admite hasta 5 MB: 2K solo donde se puede pedir JPEG
+    (modelo, via) => /^gemini-2\.5/.test(modelo) ? {} : via === 'vertex' ? { imageSize: '2K', imageOutputOptions: { mimeType: 'image/jpeg', compressionQuality: 92 } } : { imageSize: '1K' });
+
+function abrirFoto(ruta) {
+    const datos = fs.readFileSync(ruta);
+    return { datos, tipo: datos[0] === 0x89 ? 'image/png' : datos.toString('latin1', 0, 4) === 'RIFF' ? 'image/webp' : 'image/jpeg' };
 }
+const leer = id => hecha(id) ? abrirFoto(id === 'abrigo' ? RETRATO : archivo(id)) : null;
+const leerHd = id => existe(id) && fs.existsSync(archivoHd(id)) ? abrirFoto(archivoHd(id)) : null;
 const tirar = id => { if (existe(id) && id !== 'abrigo') fs.rmSync(archivo(id), { force: true }); };
 
-module.exports = { ARMARIO, existe, hecha, coser, leer, tirar };
+module.exports = { ARMARIO, existe, hecha, coser, retratar, leer, leerHd, tirar };

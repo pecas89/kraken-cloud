@@ -6,7 +6,7 @@
  *   GET  /anastasia/casa            memoria y ajustes
  *   POST /anastasia/casa/hablar     { tipo: 'saludo'|'texto'|'audio', texto?, audio? (WAV en base64) }
  *   GET  /anastasia/casa/voz?id=&n= WAV de un trozo de una respuesta
- *   GET  /anastasia/casa/ropa?id=   foto de una prenda ya hecha
+ *   GET  /anastasia/casa/ropa?id=   foto de una prenda ya hecha (con &hd=1, su retrato para el vídeo)
  *   POST /anastasia/casa/video      -> { sesion } pase para el vídeo en directo (null: usar la foto animada)
  *   POST /anastasia/casa/accion     { accion, ... }
  * Todo salvo la página y la entrada exige x-kraken-token (clave de mando o sesión de Google).
@@ -80,8 +80,8 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
         if (op === 'POST /anastasia/casa/video') return json(200, { ok: true, sesion: await casa.video() });
         if (op === 'POST /anastasia/casa/accion') return json(200, { ok: true, ...await casa.accion(await leerJson(req)) });
         if (op === 'GET /anastasia/casa/ropa') {
-            const p = casa.prenda(url.searchParams.get('id'));
-            if (!p) return json(404, { ok: false, error: 'Esa prenda todavía no está lista.' });
+            const p = (url.searchParams.has('hd') ? casa.retratoHd : casa.prenda)(url.searchParams.get('id'));
+            if (!p) return json(404, { ok: false, error: 'Esa foto todavía no está lista.' });
             res.writeHead(200, { 'Content-Type': p.tipo, 'Content-Length': p.datos.length, 'Cache-Control': 'private, no-cache' });
             return res.end(p.datos);
         }

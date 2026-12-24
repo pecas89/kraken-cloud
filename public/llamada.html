@@ -31,6 +31,8 @@
   .retrato canvas { position:absolute; inset:0; width:100%; height:100%; transition:filter .8s; }
   .retrato video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 12%; opacity:0; transition:opacity .7s; }
   .movil[data-video] .retrato video { opacity:1; }
+  .hd { display:block; width:100%; border-radius:12px; margin:0 0 12px; }
+  .hd[hidden] { display:none; }
   .retrato::after { content:""; position:absolute; inset:0; background:linear-gradient(#15110e99 0,#15110e00 22%,#15110e00 48%,#15110ecc 82%,var(--noche) 100%); }
   .movil[data-estado=inicio] .retrato :is(img,canvas) { filter:saturate(.85) brightness(.85); }
 
@@ -141,6 +143,10 @@
   <h3>Su ropa</h3>
   <p id="p-ropa">También puedes pedírselo en la llamada. La primera vez que se pone algo tarda hasta un minuto y cuesta unos 0,07 $.</p>
   <div class="fila" id="armario"></div>
+  <h3>Vídeo en directo</h3>
+  <p id="p-camara" aria-live="polite"></p>
+  <img id="hd" class="hd" alt="Su nuevo retrato" hidden>
+  <div class="fila" id="camara"></div>
   <h3>Su voz</h3>
   <div class="fila" id="voces"></div>
   <h3>Lo que recuerda de ti</h3>
@@ -173,7 +179,7 @@ const pausa = ms => new Promise(r => setTimeout(r, ms));
 
 let llamada = null;      // { n, corta: AbortController, desde }
 let numero = 0, estado = 'inicio', silenciado = false, soloTexto = false;
-let viva = null, puesta = 'abrigo', video = null, analisisVideo = null;
+let viva = null, puesta = 'abrigo', video = null, analisisVideo = null, camaraApagada = false;
 let ctx = null, analisisVoz = null, analisisMicro = null, micro = null, origenMicro = null, nodoMicro = null, oidoListo = null, fuente = null, bloqueoPantalla = null;
 
 const ROTULOS = { llamando: 'Llamando…', escucha: 'Te escucha', piensa: 'Pensando…', habla: 'Hablando', texto: 'Escríbele cuando quieras', mudo: 'Micrófono silenciado' };
@@ -218,6 +224,8 @@ async function pedir(ruta, cuerpo, señal) {
 async function decir(d, yo) {
   const audios = d.trozos.map((_, n) => pedir(`/anastasia/casa/voz?id=${d.id}&n=${n}`, null, yo.corta.signal).then(b => ctx.decodeAudioData(b)).catch(() => null));
   yo.callada = false;
+  camaraApagada = !!d.intimo;   // lo íntimo no sale hacia Simli: se ve la foto y la voz suena aquí
+  if (video) $('movil').toggleAttribute('data-video', !camaraApagada);
   for (let n = 0; n < d.trozos.length; n++) {
     const audio = await audios[n];
     if (llamada !== yo) return;
@@ -226,11 +234,11 @@ async function decir(d, yo) {
       if (llamada !== yo) return;
       yo.finTono(); yo.finTono = null;
     }
-    const conVideo = audio && video && video.vivo;
+    const conVideo = audio && video && video.vivo && !camaraApagada;
     if (conVideo) await video.decir(audio);
     if (llamada !== yo) return;
     if (n === 0) {
-      linea('suyo', d.texto); poner('habla'); oirInterrupciones(yo);
+      linea('suyo', d.texto); poner('habla', video && camaraApagada ? 'Hablando · cámara apagada' : undefined); oirInterrupciones(yo);
       if (viva) viva.animo(d.animo);
       if (d.ropa) cambiarRopa(d.ropa).catch(e => { if (llamada === yo) avisar(e.message); });
     }
@@ -402,7 +410,7 @@ async function turno(peticion) {
 async function llamar() {
   if (llamada) return;
   if (!clave()) return pedirClave();
-  const yo = llamada = { n: ++numero, corta: new AbortController(), desde: 0, falsas: 0, video: 0, intentosVideo: 0 };
+  const yo = llamada = { n: ++numero, corta: new AbortController(), desde: 0, falsas: 0, video: 0, intentosVideo: 0 }; camaraApagada = false;
   avisar(''); $('dialogo').replaceChildren(); $('dialogo').hidden = false;
   $('llamar').hidden = true; $('mandos').hidden = false; $('b-memoria').hidden = true;
   silenciado = soloTexto = false; pintarMandos();
@@ -479,10 +487,10 @@ function boca(ms) {
 }
 (function dibujar(ms = 0) {
   requestAnimationFrame(dibujar);
-  if (viva && !video) viva.pintar(ms, ...boca(ms));
+  if (viva && (!video || camaraApagada)) viva.pintar(ms, ...boca(ms));
   const w = hilo.clientWidth, h = hilo.clientHeight, dpr = devicePixelRatio || 1;
   if (hilo.width !== Math.round(w * dpr)) { hilo.width = Math.round(w * dpr); hilo.height = Math.round(h * dpr); }
-  const de = estado === 'habla' ? (video ? analisisVideo : analisisVoz) : estado === 'escucha' ? analisisMicro : null;
+  const de = estado === 'habla' ? (video && !camaraApagada ? analisisVideo : analisisVoz) : estado === 'escucha' ? analisisMicro : null;
   let pico = 0;
   if (de) { de.getByteTimeDomainData(onda); for (const x of onda) pico = Math.max(pico, Math.abs(x - 128) / 128); }
   nivelSuave += (Math.min(1, pico * 1.6) - nivelSuave) * .2;
@@ -547,7 +555,7 @@ async function ponerVideo(yo) {
     const s = $('sonido').srcObject;
     analisisVideo = null;
     if (s && s.getAudioTracks().length) { analisisVideo = ctx.createAnalyser(); analisisVideo.fftSize = 512; ctx.createMediaStreamSource(s).connect(analisisVideo); }
-    $('movil').dataset.video = '';
+    $('movil').toggleAttribute('data-video', !camaraApagada);
   } catch (e) { if (e.name !== 'AbortError') console.warn('Sin vídeo:', e.message); }
   finally { yo.conectandoVideo = false; }
 }
@@ -627,6 +635,38 @@ $('f-clave').onsubmit = () => { localStorage.setItem('kraken_token', $('clave').
 $('b-clave').onclick = () => { localStorage.removeItem('kraken_token'); $('d-memoria').close(); poner('inicio', 'Sesión cerrada en este dispositivo'); };
 
 let fichaSinGuardar = false;
+let fotoHd = '';
+async function pintarCamara(f, aviso) {
+  const c = f.camara, boton = (t, si, accion, espera) => {
+    const b = document.createElement('button');
+    b.className = 'boton' + (si ? ' si' : ''); b.type = 'button'; b.textContent = t;
+    b.onclick = async () => {
+      [...$('camara').children].forEach(x => { x.disabled = true; });
+      $('p-camara').textContent = espera;
+      if (accion === 'retrato') fotoHd = '';
+      try { pintarMemoria(await pedir('/anastasia/casa/accion', { accion })); } catch (e) { pintarCamara(f, e.message); }
+    };
+    return b;
+  };
+  const haciendo = c.cara === 'haciendo', elige = c.retrato && !haciendo && c.cara !== 'lista';
+  $('p-camara').textContent = aviso || (haciendo ? 'Se está creando con esta ropa. Suele tardar unas 4 horas; mientras, la ves en la foto animada.'
+    : c.cara === 'lista' ? 'Listo con esta ropa: en las llamadas la ves en vídeo.'
+    : c.cara === 'fallo' ? 'Simli no pudo crearla con este retrato. No ha gastado ninguna creación. Prueba con otro.'
+    : !c.retrato ? 'Primero hace falta un retrato nítido, de cintura para arriba. Tarda hasta dos minutos y cuesta unos 0,10 $.'
+    : c.conectada ? '¿Te gusta? Si lo usas, gasta una creación de tu plan de Simli.' : '¿Te gusta? Para convertirlo en vídeo falta conectar tu cuenta de Simli.');
+  $('camara').replaceChildren(...(haciendo || c.cara === 'lista' ? [] : [
+    ...(elige && c.conectada && c.cara !== 'fallo' ? [boton('Usar este retrato', true, 'grabar', 'Enviándolo a Simli…')] : []),
+    boton(c.retrato ? 'Hacer otro' : 'Hacer su retrato', !c.retrato, 'retrato', 'Haciendo el retrato…')]));
+  $('hd').hidden = !elige;
+  if (elige && fotoHd !== f.ropa) {
+    fotoHd = f.ropa;
+    try {
+      const url = URL.createObjectURL(await pedir('/anastasia/casa/ropa?hd=1&id=' + f.ropa));
+      if ($('hd').src) URL.revokeObjectURL($('hd').src);
+      $('hd').src = url;
+    } catch (e) { fotoHd = ''; $('hd').hidden = true; }
+  }
+}
 function pintarMemoria(f) {
   $('gasto').textContent = `Gasto estimado de hoy en llamadas: ${f.gastoHoyUsd.toFixed(2).replace('.', ',')} $ de ${String(f.topeDiaUsd).replace('.', ',')} $.`;
   $('armario').replaceChildren(...f.armario.map(r => {
@@ -644,6 +684,7 @@ function pintarMemoria(f) {
     };
     return b;
   }));
+  pintarCamara(f);
   $('voces').replaceChildren(...Object.entries(f.voces).map(([id, nombre]) => {
     const b = document.createElement('button');
     b.className = 'boton'; b.type = 'button'; b.textContent = nombre; b.setAttribute('aria-pressed', id === f.voz);

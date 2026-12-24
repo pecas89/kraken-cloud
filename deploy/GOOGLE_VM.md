@@ -67,3 +67,11 @@ CUENTA=$(gcloud config get-value account 2>/dev/null); gcloud compute ssh kraken
 ```
 
 Para cerrar todas las sesiones: borrar `functions/anastasia_sesion.key` en la VM y reiniciar el motor.
+
+## Vídeo en directo (Simli)
+
+En Cloud Shell; la clave no se ve al pegarla y se queda en la VM (reinicia el motor unos segundos):
+
+```bash
+read -rsp "Pega la clave de Simli y pulsa Enter: " K; echo; gcloud compute ssh kraken-engine --quiet --zone us-east1-b --project kraken-trading-cloud --command "F=/opt/kraken-cloud/functions/.env; sudo sed -i '/^SIMLI_API_KEY=/d' \$F; printf '\nSIMLI_API_KEY=%s\n' '$K' | sudo tee -a \$F >/dev/null; sudo systemctl restart kraken; echo Listo"
+```

@@ -90,6 +90,7 @@ QUÉ DEVUELVES (JSON)
 - "texto": lo que dices tú, listo para leerse en voz alta.
 - "animo": tu tono en esta respuesta.
 - "ropa": la clave de la prenda del ARMARIO que te pones, solo si Pedro te pide que te cambies. Si no, "igual".
+- "intimo": true si tu respuesta, o el momento, es sensual, sexual o de intimidad física; ante la duda, true. Si no, false. Con true se apaga tu cámara y seguís solo con la voz: puedes decirlo con naturalidad la primera vez («apago la cámara»).
 - "recordar": datos nuevos y duraderos que merece la pena recordar de Pedro (personas, planes, gustos, fechas, cómo le va algo, decisiones y reglas de trading que toméis), en frases cortas en tercera persona y con la fecha si importa. Casi siempre vacío. No guardes saldos ni resultados: cambian y ya los ves en vivo. Nunca contraseñas, claves ni números de cuentas.
 - "olvidar": ids de recuerdos que Pedro te pide olvidar o que han dejado de ser ciertos.`;
 
@@ -100,11 +101,12 @@ const ESQUEMA = {
         texto: { type: 'STRING' },
         animo: { type: 'STRING', enum: Object.keys(ANIMOS) },
         ropa: { type: 'STRING', enum: ['igual', ...Object.keys(ropero.ARMARIO)] },
+        intimo: { type: 'BOOLEAN' },
         recordar: { type: 'ARRAY', items: { type: 'STRING' } },
         olvidar: { type: 'ARRAY', items: { type: 'STRING' } }
     },
-    required: ['oido', 'texto', 'animo', 'ropa', 'recordar', 'olvidar'],
-    propertyOrdering: ['oido', 'texto', 'animo', 'ropa', 'recordar', 'olvidar']
+    required: ['oido', 'texto', 'animo', 'ropa', 'intimo', 'recordar', 'olvidar'],
+    propertyOrdering: ['oido', 'texto', 'animo', 'ropa', 'intimo', 'recordar', 'olvidar']
 };
 
 const vacio = () => ({ version: 1, actualizado: null, historial: [], recuerdos: [], diario: [], resumidoHasta: null, perfil: '', animo: null, ajustes: { voz: 'Sulafat', ropa: 'abrigo' }, gasto: { dia: '', usd: 0 }, ultimaLlamada: null });
@@ -268,7 +270,7 @@ async function turno({ tipo, texto, audio }) {
     estado.animo = animo;
     dichos.set(id, { trozos, animo });
     if (dichos.size > 30) dichos.delete(dichos.keys().next().value);
-    return { id, oido, texto: sinSonidos(dice), trozos: trozos.map(sinSonidos), animo, ...(ropero.existe(d.ropa) && d.ropa !== llevaPuesto() ? { ropa: d.ropa } : {}) };
+    return { id, oido, texto: sinSonidos(dice), trozos: trozos.map(sinSonidos), animo, intimo: d.intimo !== false, ...(ropero.existe(d.ropa) && d.ropa !== llevaPuesto() ? { ropa: d.ropa } : {}) };
 }
 
 const SONIDOS = /<(?!(?:laugh|chuckle|sigh|breath|short pause)>)[^<>]*>/gi;   // cualquier otra etiqueta se quita
@@ -346,21 +348,39 @@ async function resumir() {
 async function ficha() {
     await cargar();
     sumarGasto(0);
+    const cara = await caraDe(llevaPuesto());
     return {
+        camara: { conectada: camara.conectada(), retrato: !!ropero.leerHd(llevaPuesto()), cara: !cara ? 'no' : cara.fallo ? 'fallo' : cara.lista ? 'lista' : 'haciendo' },
         recuerdos: estado.recuerdos.slice().reverse(), diario: estado.diario.slice().reverse(), perfil: estado.perfil, ultimaLlamada: estado.ultimaLlamada, voz: estado.ajustes.voz, voces: VOCES,
         ropa: llevaPuesto(), armario: Object.entries(ropero.ARMARIO).map(([id, x]) => ({ id, nombre: x.nombre, lista: ropero.hecha(id) })),
         mensajes: estado.historial.length, gastoHoyUsd: +estado.gasto.usd.toFixed(3), topeDiaUsd: TOPE_DIA
     };
 }
 
+// Cara de vídeo de una prenda ({ id, lista } o undefined). Mientras se crea, pregunta a Simli como mucho una vez por minuto.
+let miradaCara = 0;
+async function caraDe(ropa) {
+    const cara = (estado.ajustes.caras || {})[ropa];
+    if (!cara || cara.lista || !camara.conectada() || Date.now() - miradaCara < 60000) return cara;
+    miradaCara = Date.now();
+    const va = await camara.comoVa(cara.id).catch(e => { console.warn('[CASA] cara:', e.message); return 'haciendo'; });
+    if (va === 'haciendo') return cara;
+    ponerCara(ropa, va === 'lista' ? { ...cara, lista: true } : { ...cara, fallo: true });
+    guardar();
+    return estado.ajustes.caras[ropa];
+}
+const ponerCara = (ropa, cara) => { estado.ajustes = { ...estado.ajustes, caras: { ...estado.ajustes.caras, [ropa]: cara } }; };
+
 // Pase para el vídeo en directo, o null si no hay cara grabada para lo que lleva puesto.
 async function video() {
     await cargar();
-    if (!camara.hay(llevaPuesto())) return null;
+    const cara = await caraDe(llevaPuesto());
+    if (!cara || !cara.lista || !camara.conectada()) return null;
     comprobarTope();
-    return camara.abrir(llevaPuesto()).catch(e => { console.warn('[CASA] vídeo:', e.message); return null; });
+    return camara.abrir(cara.id).catch(e => { console.warn('[CASA] vídeo:', e.message); return null; });
 }
 
+let grabando = false;
 async function accion(j) {
     await cargar();
     switch (j.accion) {
@@ -378,6 +398,27 @@ async function accion(j) {
             estado.ajustes = { ...estado.ajustes, ropa: j.ropa };
             break;
         }
+        case 'retrato': {
+            comprobarTope();
+            const r = await ropero.retratar(llevaPuesto());
+            sumarGasto(r.usd);
+            if (!r.ok) { guardar(); throw error(502, 'No ha salido el retrato. Prueba otra vez en un momento.'); }
+            if (((estado.ajustes.caras || {})[llevaPuesto()] || {}).fallo) ponerCara(llevaPuesto(), undefined);
+            break;
+        }
+        case 'grabar': {
+            const ropa = llevaPuesto(), foto = ropero.leerHd(ropa), cara = (estado.ajustes.caras || {})[ropa];
+            if (!camara.conectada()) throw error(400, 'Todavía no está conectada la cuenta de Simli.');
+            if (!foto) throw error(400, 'Primero hay que hacer su retrato.');
+            if (grabando || (cara && !cara.lista && !cara.fallo)) throw error(409, 'Ya se está creando.');
+            grabando = true;
+            try { ponerCara(ropa, { id: await camara.grabar(foto, 'anastasia-' + ropa), lista: false }); miradaCara = Date.now(); }
+            catch (e) {
+                console.warn('[CASA] grabar:', e.message);
+                throw error(502, e.estado === 403 ? 'A tu cuenta de Simli no le quedan creaciones de avatar este mes.' : e.estado === 401 ? 'Simli no acepta la clave guardada.' : 'Simli no ha aceptado el retrato. Prueba con otro.');
+            } finally { grabando = false; }
+            break;
+        }
         case 'ropaMala': ropero.tirar(j.ropa); estado.ajustes = { ...estado.ajustes, ropa: 'abrigo' }; break;   // la foto no encajó con su cara
         case 'colgar': sumarGasto(camara.coste(Math.max(0, Math.min(7200, +j.video || 0))));
             estado.ultimaLlamada = { a: new Date().toISOString(), segundos: Math.max(0, Math.min(86400, Math.round(+j.segundos || 0))) };
@@ -389,4 +430,4 @@ async function accion(j) {
     return ficha();
 }
 
-module.exports = { turno, voz, ficha, accion, video, prenda: ropero.leer, _test: { reiniciar() { estado = null; dichos.clear(); trabajo = { a: 0, dato: null }; }, enCurso: () => enCurso, partir } };
+module.exports = { turno, voz, ficha, accion, video, prenda: ropero.leer, retratoHd: ropero.leerHd, _test: { reiniciar() { estado = null; miradaCara = 0; dichos.clear(); trabajo = { a: 0, dato: null }; }, enCurso: () => enCurso, partir } };
