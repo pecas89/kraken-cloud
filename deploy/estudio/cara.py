@@ -9,7 +9,8 @@ Usa LivePortrait (licencia MIT, pesos ONNX de Hugging Face) en el procesador; no
   python deploy/estudio/cara.py dibuja foto.jpg 0 4              una parte de cuatro; lánzalas a la vez, una por núcleo. Se puede parar y seguir
   python deploy/estudio/cara.py monta public/assets/anastasia    une los fotogramas
 
-La foto mide 936 × 1248 con la cara donde la de anastasia-casa.jpg: el recorte (158, 58, 520) está también en el sombreador de anastasia-viva.js.
+La foto es public/assets/anastasia-pc.jpg (768 × 1328). Con otra, cambia TAMANO y el recorte aquí y en ESCENA, de anastasia-viva.js: la boca tiene que caer
+en el centro de BOCA.
 Con cuatro núcleos tarda una media hora. Al cambiar los clips, sube VERSION en anastasia-cara.js.
 """
 import json, os, subprocess, sys, urllib.request
@@ -19,7 +20,7 @@ from PIL import Image
 CASA = os.environ.get('ESTUDIO', os.path.expanduser('~/.cache/anastasia-estudio'))
 PESOS, FOTOGRAMAS = CASA + '/modelos/', CASA + '/fotogramas/'
 ORIGEN = 'https://huggingface.co/warmshao/FasterLivePortrait/resolve/eb937f4bec7186598df2d1f68e1ddbb488ae1de5/liveportrait_onnx/'
-X0, Y0, LADO = 158, 58, 520            # recorte de la cabeza en la foto
+TAMANO, X0, Y0, LADO = (768, 1328), 192, 254, 420   # la foto y el recorte de la cabeza: los mismos números que ESCENA en anastasia-viva.js
 BOCA = (136, 252, 240, 200)            # recorte de la boca en el clip de 512 × 512
 FPS = 24
 # Formas de la boca, en el orden que espera anastasia-cara.js
@@ -119,7 +120,7 @@ class Cara:
         s.c = json.load(open(PESOS + 'corte.json')); s.cose = sesion(PESOS + 'stitching.onnx'); s.s1 = sesion(PESOS + 's1.onnx'); s.rejilla = sesion(rejilla.SerializeToString())
         s.s2, s.s3 = (nucleo.compile_model(nucleo.read_model(PESOS + f), 'CPU', ajustes) for f in ('s2.onnx', 's3.onnx'))
         s.foto = Image.open(foto).convert('RGB')
-        if s.foto.size != (936, 1248): sys.exit('La foto tiene que medir 936 × 1248.')
+        if s.foto.size != TAMANO: sys.exit('La foto tiene que medir %d × %d.' % TAMANO)
         x = np.asarray(s.foto.crop((X0, Y0, X0 + LADO, Y0 + LADO)).resize((256, 256), Image.LANCZOS), np.float32).transpose(2, 0, 1)[None] / 255
         s.rasgos = sesion(PESOS + 'appearance_feature_extractor.onnx').run(None, {'img': x})[0]
         p, y, r, t, e, z, k = sesion(PESOS + 'motion_extractor.onnx').run(None, {'img': x})
@@ -150,8 +151,8 @@ class Cara:
 
 def muestra(foto, salida):
     c = Cara(foto, os.cpu_count()); momentos = [('calla', 3.5, None), ('calla', 8.5, None), ('habla', 2.2, None), ('piensa', 1.5, None), ('rie', .9, None), ('beso', 1.25, None), ('beso', 2.4, None)] + [('habla', 2.2, i) for i in range(5)]
-    hoja = Image.new('RGB', (6 * 360, 2 * 490))
-    for i, (n, s, b) in enumerate(momentos): hoja.paste(c.en_foto(c.pinta(c.postura(guion(n)[int(s * FPS)]), b)).crop((60, 20, 780, 1000)).resize((360, 490)), (i % 6 * 360, i // 6 * 490))
+    hoja = Image.new('RGB', (6 * 360, 2 * 432))
+    for i, (n, s, b) in enumerate(momentos): hoja.paste(c.en_foto(c.pinta(c.postura(guion(n)[int(s * FPS)]), b)).crop((X0 - 40, Y0 - 40, X0 + LADO + 40, Y0 + LADO + 140)).resize((360, 432)), (i % 6 * 360, i // 6 * 432))
     hoja.save(salida, quality=90)
 
 def dibuja(foto, parte=0, partes=1):

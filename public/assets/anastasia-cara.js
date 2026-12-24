@@ -3,7 +3,7 @@
  * Cada clip empieza y acaba en la postura de la foto. «habla» lleva al lado cinco formas de la boca; el sonido elige cuál se ve.
  * Aquí se decide qué clip toca y con qué mezcla; lo pinta anastasia-viva.js.
  */
-const CARPETA = '/assets/anastasia/', VERSION = 1,   // súbela al cambiar los clips: el móvil los guarda
+const CARPETA = '/assets/anastasia/', VERSION = 2,   // súbela al cambiar los clips: el móvil los guarda
   BUCLES = ['calla', 'habla'], GESTOS = ['piensa', 'rie', 'beso'];
 const FUNDIDO = { habla: .13, piensa: .2, calla: .2, rie: .18, beso: .2 };
 

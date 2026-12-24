@@ -8,7 +8,7 @@
  */
 const ANCHO = 936, ALTO = 1248;
 // La escena del PC: tamaño de la foto, recorte de la cabeza (x, y, lado) y altura a la que empieza la mesa. También están en deploy/estudio/cara.py
-export const ESCENA = { ancho: 768, alto: 1328, cabeza: [0, 0, 512], mesa: 1100, centro: 384 };
+export const ESCENA = { ancho: 768, alto: 1328, cabeza: [192, 254, 420], mesa: 1070, centro: 398 };
 
 const VERTICES = `attribute vec2 a; varying vec2 v; void main(){ v = a * .5 + .5; v.y = 1. - v.y; gl_Position = vec4(a, 0., 1.); }`;
 const PIXELES = `
