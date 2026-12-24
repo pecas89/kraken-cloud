@@ -25,6 +25,7 @@ functions/anastasia_casa.json
 functions/anastasia_sesion.key
 functions/anastasia_ropa/
 functions/anastasia_push.key
+functions/valentina_memoria.json
 *.tmp
 functions/lab_cache/
 functions/lab_noche_resultado.json
