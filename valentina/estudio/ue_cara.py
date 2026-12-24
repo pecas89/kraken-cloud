@@ -1,0 +1,56 @@
+"""Se ejecuta dentro de Unreal, después de moldea.py. Pone la cara de /proyecto/base/cara.v al personaje y saca cómo ha quedado.
+   Antes hace la misma prueba con la cara de partida: si no vuelve igual, el orden de los puntos no es el que espera Epic."""
+import array, json, traceback
+import unreal
+
+B, RUTA = '/proyecto/base', '/Game/Valentina/Valentina'
+info = {}
+s = unreal.get_editor_subsystem(unreal.MetaHumanCharacterEditorSubsystem)
+
+
+def lee(nombre):
+    a = array.array('f'); d = open(f'{B}/{nombre}.v', 'rb').read(); a.frombytes(d)
+    return [unreal.Vector(a[i], a[i + 1], a[i + 2]) for i in range(0, len(a), 3)]
+
+
+def guarda(nombre, v, i):
+    array.array('f', [c for p in v for c in (p.x, p.y, p.z)]).tofile(open(f'{B}/{nombre}.v', 'wb')); array.array('i', [int(x) for x in i]).tofile(open(f'{B}/{nombre}.i', 'wb'))
+
+
+def pon(personaje, puntos, cortes):
+    trozos = [puntos[a:b] for a, b in zip(cortes, cortes[1:])]; ojos = [t for t in trozos if len(t) == 770]
+    q = unreal.MetaHumanCharacterFitToVerticesParams(); o = unreal.FitToTargetOptions()
+    o.alignment_options = unreal.MetaHumanAlignmentOptions.NONE; o.adapt_neck = True; o.disable_high_frequency_delta = False
+    q.options = o; q.head_vertices = trozos[0]
+    if len(ojos) == 2: q.left_eye_vertices, q.right_eye_vertices = ojos
+    dientes = [t for t in trozos if len(t) == 4246]
+    if dientes: q.teeth_vertices = dientes[0]
+    bien = s.fit_state_to_target_vertices(personaje, q)
+    if bien: s.commit_face_state(personaje)
+    return {'aceptada': bool(bien), 'cabeza': len(trozos[0]), 'ojos': len(ojos), 'dientes': bool(dientes)}
+
+
+def saca(personaje, nombre):
+    e = unreal.MetaHumanGeometryExportParams(); e.head_skeletal_mesh = True; e.body_skeletal_mesh = False; e.full_body_skeletal_mesh = False
+    e.project_path = '/Game/Valentina/' + nombre; e.overwrite_existing_assets = True
+    unreal.MetaHumanCharacterExportBlueprintLibrary.export_geometry(personaje, e)
+    r = unreal.AssetRegistryHelpers.get_asset_registry(); hay = [str(a.package_name) for a in r.get_assets_by_path(e.project_path, True) or [] if str(a.asset_class_path.asset_name) == 'SkeletalMesh']
+    if not hay: return {'malla': None}
+    v, i, *_ = s.get_mesh_data_for_conforming(unreal.load_asset(hay[0])); guarda(nombre, v, i); return {'malla': hay[0], 'puntos': len(v)}
+
+
+cortes = json.load(open(f'{B}/cara.json')); base = json.load(open(f'{B}/info.json')); info['cortes'] = cortes
+p = unreal.load_asset(RUTA)
+if s.try_add_object_to_edit(p):
+    try:
+        for nombre, origen in (('igual', 'm0_SKM_Face'), ('valentina', 'cara')):
+            try:
+                puntos = lee(origen); info[nombre] = pon(p, puntos, cortes); info[nombre].update(saca(p, nombre))
+            except Exception:
+                info[nombre] = {'error': traceback.format_exc()}
+        unreal.EditorAssetLibrary.save_asset(RUTA, only_if_is_dirty=False)
+    finally:
+        s.remove_object_to_edit(p)
+else:
+    info['error'] = 'no se puede editar el personaje'
+json.dump(info, open(f'{B}/cara_info.json', 'w'), indent=1); unreal.log('CARA_OK ' + json.dumps(info)[:1500])
