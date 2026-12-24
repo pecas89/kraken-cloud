@@ -1,6 +1,6 @@
 /**
  * Rutas de la llamada con Anastasia (las monta functions/autonomous_daemon_runner.js).
- *   GET  /llamada                   página (también en Firebase Hosting)
+ *   GET  /llamada, /casa            páginas (también en Firebase Hosting): la llamada y la casa en 3D
  *   GET  /anastasia/entrada         ¿se puede entrar con Google? (configuración pública)
  *   POST /anastasia/entrada         { idToken } -> { sesion }
  *   GET  /anastasia/casa            memoria y ajustes
@@ -23,6 +23,9 @@ const PUBLICO = path.join(__dirname, '..', 'public');
 const ESTATICOS = {
     '/llamada': ['llamada.html', 'text/html; charset=utf-8'],
     '/llamada.html': ['llamada.html', 'text/html; charset=utf-8'],
+    '/casa': ['casa.html', 'text/html; charset=utf-8'],
+    '/casa.html': ['casa.html', 'text/html; charset=utf-8'],
+    '/assets/casa-3d.js': ['assets/casa-3d.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-casa.jpg': ['assets/anastasia-casa.jpg', 'image/jpeg'],
     '/assets/anastasia-viva.js': ['assets/anastasia-viva.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-cine.js': ['assets/anastasia-cine.js', 'text/javascript; charset=utf-8'],
@@ -43,6 +46,9 @@ for (const id of Object.keys(ropero.ARMARIO)) {
     if (fs.existsSync(path.join(PUBLICO, foto))) ESTATICOS['/' + foto] = [foto, 'image/jpeg'];
     if (fs.existsSync(carpeta)) for (const f of fs.readdirSync(carpeta)) if (/^\w+\.webm$/.test(f)) ESTATICOS[`/assets/anastasia/${id}/${f}`] = [`assets/anastasia/${id}/${f}`, 'video/webm'];
 }
+// La casa en 3D (deploy/estudio/casa3d)
+const TIPOS = { js: 'text/javascript; charset=utf-8', json: 'application/json; charset=utf-8', glb: 'model/gltf-binary', hdr: 'application/octet-stream', webp: 'image/webp', jpg: 'image/jpeg' }, CASA3D = path.join(PUBLICO, 'assets/casa3d');
+if (fs.existsSync(CASA3D)) for (const f of fs.readdirSync(CASA3D)) if (TIPOS[f.split('.').pop()]) ESTATICOS['/assets/casa3d/' + f] = ['assets/casa3d/' + f, TIPOS[f.split('.').pop()]];
 ESTATICOS['/assets/anastasia/musica.webm'] = ['assets/anastasia/musica.webm', 'video/webm'];
 const MAX_CUERPO = 3 * 1024 * 1024;   // ~25 s de WAV 16 kHz mono en base64, con margen
 const HORA = 60 * 60 * 1000;
@@ -74,7 +80,7 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
             const datos = fs.readFileSync(path.join(PUBLICO, archivo));
             res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=(self)');
             res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');   // Firebase Authentication necesita saber el origen
-            res.writeHead(200, { 'Content-Type': tipo, 'Content-Length': datos.length, 'Cache-Control': tipo === 'video/webm' ? 'public, max-age=31536000, immutable' : 'no-cache' });
+            res.writeHead(200, { 'Content-Type': tipo, 'Content-Length': datos.length, 'Cache-Control': tipo === 'video/webm' || url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'no-cache' });
             return res.end(datos);
         }
         if (bloqueado(ip)) return json(429, { ok: false, error: 'Demasiados intentos de clave fallidos. Espera 15 minutos.' });

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15110e">
+<title>La casa</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Inter:wght@400;500;600&display=swap">
+<style>
+  :root { --noche:#15110e; --cuero:#241c16; --marfil:#f3e9dc; --ceniza:#b8a899; --miel:#e6bd7c; --borde:#4a3b30; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; background:var(--noche); color:var(--marfil); font:16px/1.5 Inter,system-ui,sans-serif; overflow:hidden; overscroll-behavior:none; }
+  button, a { font:inherit; color:inherit; } [hidden] { display:none !important; }
+  :focus-visible { outline:3px solid var(--miel); outline-offset:2px; }
+  #casa { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; } #casa:active { cursor:grabbing; }
+  h1 { margin:0; font:500 30px/1.1 Fraunces,Georgia,serif; letter-spacing:-.01em; }
+  .arriba { position:fixed; inset:0 0 auto; display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:calc(env(safe-area-inset-top) + 16px) 18px 0; pointer-events:none; text-shadow:0 1px 3px #15110e,0 0 16px #15110e; }
+  .arriba p { margin:3px 0 0; color:#e2d6c8; font-size:15px; min-height:1.5em; }
+  .abajo { position:fixed; inset:auto 0 0; padding:48px 0 calc(env(safe-area-inset-bottom) + 16px); background:linear-gradient(#15110e00,#15110ecc 60%); pointer-events:none; }
+  .abajo > * { pointer-events:auto; }
+  .sitios { display:flex; gap:8px; overflow-x:auto; padding:4px 18px; scrollbar-width:none; } .sitios::-webkit-scrollbar { display:none; }
+  .sitios span { flex:none; align-self:center; color:var(--ceniza); font-size:14px; padding:0 2px 0 8px; } .sitios span:first-child { padding-left:0; }
+  .boton { flex:none; min-height:46px; padding:0 17px; border-radius:13px; border:1px solid var(--borde); background:#241c16e0; font-weight:500; font-size:15px; cursor:pointer; display:inline-flex; align-items:center; text-decoration:none; }
+  .boton[aria-current=true] { background:var(--marfil); border-color:var(--marfil); color:var(--noche); } .boton.si { background:var(--miel); border-color:var(--miel); color:#241a0c; font-weight:600; }
+  .ella { margin:0 18px 12px; padding:14px 16px; border-radius:16px; background:#241c16f2; border:1px solid var(--borde); display:flex; align-items:center; justify-content:space-between; gap:14px; max-width:440px; } .ella p { margin:0; }
+  .carga { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; justify-content:flex-end; padding:0 26px calc(env(safe-area-inset-bottom) + 64px); background:linear-gradient(#15110e33 40%,#15110ef2),url(/assets/casa3d/portada.jpg) center/cover var(--noche); transition:opacity .9s; }
+  .carga p { margin:8px 0 18px; color:#e2d6c8; } .barra { height:3px; border-radius:2px; background:#f3e9dc33; overflow:hidden; } .barra i { display:block; height:100%; width:0; background:var(--miel); transition:width .3s; }
+  #gafas button { position:static !important; width:auto !important; opacity:1 !important; min-height:46px; padding:0 17px !important; border-radius:13px !important; border:1px solid var(--borde) !important; background:#241c16e0 !important; color:var(--marfil) !important; font:500 15px Inter,sans-serif !important; pointer-events:auto; }
+  @media (prefers-reduced-motion:reduce) { .carga { transition:none; } }
+</style>
+</head>
+<body>
+<canvas id="casa" aria-label="La casa en 3D. Arrastra para mirar y toca el suelo para caminar"></canvas>
+<header class="arriba"><div><h1>La casa</h1><p id="donde" role="status"></p></div><span id="gafas"></span></header>
+<div class="abajo">
+  <div class="ella" id="ella" hidden><p id="t-ella"></p><a class="boton si" id="con-ella" href="/llamada">Hablar con ella</a></div>
+  <nav class="sitios" id="sitios" aria-label="Sitios de la casa"></nav>
+</div>
+<div class="carga" id="carga"><h1>La casa</h1><p id="t-carga">Encendiendo las luces…</p><div class="barra"><i id="barra"></i></div></div>
+<script type="module">
+const $ = id => document.getElementById(id);
+const fallo = t => { $('t-carga').textContent = t; $('barra').parentElement.hidden = true; };
+let quien = null;
+function mostrarElla(p) { quien = p; $('ella').hidden = !p; if (p) { $('t-ella').textContent = p.frase; $('con-ella').href = p.enlace; } }
+try {
+  const { abrirCasa, SITIOS } = await import('/assets/casa-3d.js');
+  const hora = +new Date().toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hourCycle: 'h23' }), noche = hora >= 20 || hora < 6;
+  // Quién está y dónde. Las demás entran cuando tengan su cara y su voz.
+  const GENTE = [{ id: 'anastasia', nombre: 'Anastasia', imagen: '/assets/casa3d/anastasia.webp', enlace: '/llamada', ...(noche ? { a: [2.05, 9.35], sitio: 'salon', frase: 'Anastasia te espera junto a la chimenea.' } : { a: [-10.0, 9.7], sitio: 'estudio', frase: 'Anastasia está trabajando en el estudio.' }) }];
+  const casa = await abrirCasa({
+    lienzo: $('casa'), alAvanzar: x => { $('barra').style.width = Math.round(x * 100) + '%'; }, alLlegar: ({ persona }) => mostrarElla(GENTE.find(g => g.id === persona.id)),
+    alAndar: s => { const p = SITIOS[s]; $('donde').textContent = p ? p.de || p.nombre : ''; for (const b of $('sitios').querySelectorAll('button')) { const si = b.dataset.sitio === s; b.setAttribute('aria-current', si); if (si) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); } mostrarElla(GENTE.find(g => g.sitio === s) || null); }
+  });
+  for (const g of GENTE) casa.ponerPersona(g);
+  const grupo = (t, ids) => { const e = document.createElement('span'); e.textContent = t; $('sitios').append(e, ...ids.map(id => { const b = document.createElement('button'); b.className = 'boton'; b.type = 'button'; b.dataset.sitio = id; b.textContent = SITIOS[id].nombre; b.onclick = () => casa.viajar(id); return b; })); };
+  grupo('Abajo', Object.keys(SITIOS).filter(k => !SITIOS[k].alto)); grupo('Arriba', Object.keys(SITIOS).filter(k => SITIOS[k].alto));
+  if (casa.botonGafas) $('gafas').append(casa.botonGafas);
+  casa.viajar('entrada', true); $('donde').textContent = 'Arrastra para mirar. Toca el suelo para caminar.'; window.casa = casa;
+  $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), 900);
+  document.addEventListener('visibilitychange', () => casa.pausa(document.hidden));
+} catch (e) { console.warn(e); fallo('No se ha podido abrir la casa en este dispositivo. Prueba con Chrome actualizado.'); }
+</script>
+</body>
+</html>
