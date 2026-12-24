@@ -2,7 +2,7 @@
 
   python moldea.py BASE CABEZA.npz PUNTOS.task SALIDA
     BASE     prefijo de los .v y .i que saca ue_base.py (coordenadas de Unreal: X derecha, Y hacia la cámara, Z arriba, en cm)
-    CABEZA   v (n×3: x derecha, y arriba, z hacia la cámara) y f (caras)
+    CABEZA   v (n×3: x derecha, y arriba, z hacia la cámara) y f (caras); si trae «foto» (478×3, los puntos de su foto), los rasgos salen de ahí
     SALIDA   escribe SALIDA.v y SALIDA.png (antes, objetivo y después, de frente y de lado)
 """
 import json
@@ -16,6 +16,7 @@ from scipy.spatial import cKDTree
 LADO = 720
 # Puntos de MediaPipe que caen en rasgos claros: ojos, cejas, nariz, labios. El contorno depende del punto de vista y pesa menos
 OVALO = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109]
+LABIOS = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 146, 91, 181, 84, 17, 314, 405, 321, 375, 78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 95, 88, 178, 87, 14, 317, 402, 318, 324]
 MEJILLAS = [50, 280, 117, 346, 205, 425, 187, 411]
 OJOS = [33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7, 263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249]
 
@@ -103,7 +104,16 @@ def piel_visible(vt, ft, pt, salto=.10, giro=.80):
     vis = pos[piel & ok]; d, _ = cKDTree(vis).query(vt); return (d < .12) & (nv[:, 2] > .1), piel, im
 
 
-def moldea(v0, f0, vt, ft, busca, dice=print):
+def rasgos_foto(foto, pb, pt, dentro):
+    """Pone los puntos de la foto a la medida de la base. Ancho y alto salen de la foto; el fondo, de la cabeza 3D."""
+    e, R, t = semejanza(foto[dentro], pb[dentro]); q = e * foto @ R.T + t; x0 = np.nanmean(pb[[168, 6, 197, 195, 5, 4, 1, 2, 164, 0, 17, 152], 0])
+    par = cKDTree(np.nan_to_num(pb[:, :2], nan=1e6)).query(np.nan_to_num(pb[:, :2] * [-1, 1] + [2 * x0, 0], nan=-1e6))[1]        # el gemelo de cada punto al otro lado de la cara
+    xm = np.mean(q[dentro, 0] + q[par[dentro], 0]) / 2; q = np.stack([(q[:, 0] - xm + xm - q[par, 0]) / 2 + x0, (q[:, 1] + q[par, 1]) / 2], 1)       # la foto está un pelín girada: se promedian los dos lados
+    r = pt.copy(); r[dentro, :2] = q[dentro]; alrededor = [164, 167, 393, 18, 200, 57, 287, 43, 273]
+    r[LABIOS, 2] = pb[LABIOS, 2] + np.nanmean((pt - pb)[alrededor, 2]); return r                                                  # los labios de la cabeza 3D son planos: se deja el relieve de la base
+
+
+def moldea(v0, f0, vt, ft, busca, dice=print, foto=None):
     cortes = piezas(f0, len(v0)); nc = cortes[1]; todo = v0; fc = f0[(f0 < nc).all(1)]; v0 = v0[:nc]        # se moldea solo la piel; ojos, dientes y pestañas la siguen después
     pb, pt = puntos3d(todo, f0, busca, 'la base'), puntos3d(vt, ft, busca, 'la cabeza')
     vale = ~(np.isnan(pb[:, 0]) | np.isnan(pt[:, 0])); dentro = vale.copy(); dentro[OVALO] = False
@@ -112,6 +122,8 @@ def moldea(v0, f0, vt, ft, busca, dice=print):
     es_piel, mascara, im = piel_visible(vt, ft, pt); dice(f'piel: {mascara.mean():.0%} de la imagen, {es_piel.sum()} puntos'); buenos = np.where(es_piel)[0]
     nt = normales(vt, ft)[buenos]; vb = vt[buenos]; arbol = cKDTree(vb); vale &= arbol.query(np.nan_to_num(pt, nan=1e6))[0] < .5; vale[OVALO] = False      # un rasgo tapado por el pelo no cuenta
     n = nc; ar = np.unique(np.sort(np.vstack([fc[:, [0, 1]], fc[:, [1, 2]], fc[:, [2, 0]]]), 1), axis=0); m = len(ar); g = np.bincount(ar.ravel(), minlength=n)
+    if foto is not None:
+        antes = pt; pt = rasgos_foto(foto, pb, pt, dentro); vale |= dentro & ~np.isnan(pt[:, 0]); dice(f'rasgos de la foto: a {np.nanmean(np.linalg.norm((pt - antes)[dentro, :2], axis=1)):.3f} cm de los de la cabeza 3D')
     # Dos muelles: uno contra estirones y otro contra dobleces. El segundo es el que evita las arrugas donde se acaba la cara
     L = sparse.csr_matrix((np.r_[np.ones(m), -np.ones(m)], (np.r_[np.arange(m), np.arange(m)], np.r_[ar[:, 0], ar[:, 1]])), (m, n)); LtL = (L.T @ L).tocsc()
     K = sparse.diags(1 / np.maximum(g, 1)) @ LtL; KtK = (K.T @ K).tocsc()
@@ -120,7 +132,7 @@ def moldea(v0, f0, vt, ft, busca, dice=print):
     peso = np.ones(478); peso[OJOS] = .5
     P = sparse.csr_matrix(((wp[jj] * peso[jj, None]).ravel(), (np.repeat(np.arange(len(jj)), 3), ip[jj].ravel())), (len(jj), n)); dP = (pt - pb)[jj] * peso[jj, None]
     ov = pb[OVALO][~np.isnan(pb[OVALO][:, 0])][:, :2]; ov = ov.mean(0) + (ov - ov.mean(0)) * .97; nb = normales(v0, fc)
-    zona = dentro_de(ov, v0[:, :2]) & (nb[:, 2] > .15); do = cKDTree(pb[OJOS][~np.isnan(pb[OJOS][:, 0])]).query(v0)[0]; fuerza = np.clip((do - .5) / 1., 0, 1)
+    zona = dentro_de(ov, v0[:, :2]) & (nb[:, 2] > .15); suelta = pb[OJOS + LABIOS]; do = cKDTree(suelta[~np.isnan(suelta[:, 0])]).query(v0)[0]; fuerza = np.clip((do - .4) / 1., 0, 1)
     pos = dibuja(todo, f0)[1]; vis = pos[~np.isnan(pos[..., 0])]; zona &= cKDTree(vis).query(v0)[0] < .25                       # dentro de la boca o detrás de los párpados no se toca
     dice(f'{len(jj)} rasgos, {zona.sum()} puntos de la cara de {n}')
     D = np.zeros_like(v0); quieto = sparse.identity(n, format='csc') * 1e-4
@@ -162,6 +174,6 @@ if __name__ == '__main__':
         if busca(dibuja(v0, f)[0]) is not None: break
     else:
         Image.fromarray(np.hstack([dibuja(v0, f)[0], dibuja(v0, f, 90)[0]])).save(salida + '.png'); sys.exit('No encuentro la cara en la base; mira ' + salida + '.png')
-    v1, vt = moldea(v0, f, vt, ft, busca)
+    v1, vt = moldea(v0, f, vt, ft, busca, foto=z['foto'].astype(float) if 'foto' in z else None)
     (v1 * signo)[:, [0, 2, 1]].astype(np.float32).tofile(salida + '.v'); json.dump(piezas(f0, len(ue)), open(salida + '.json', 'w'))
     compara(v0, v1, f, vt, ft, salida + '.png'); print('piezas', np.diff(piezas(f0, len(ue))).tolist()); print('escrito', salida)
