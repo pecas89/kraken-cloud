@@ -84,7 +84,10 @@ def hace(v, f, ft, fu, foto, actual, busca, dice=print):
     for q in OJO + [BOCA]: bordes = bordes * (1 - ndimage.gaussian_filter(poligono(pf[q], forma, .92), L * .002))       # el globo del ojo y el interior de la boca no son piel
     lado = max(2048, actual.shape[0]); base = np.asarray(Image.fromarray((actual * 255).round().astype(np.uint8)).resize((lado, lado), Image.LANCZOS)) / 255.
     img, mas = pinta(v[ft], M.normales(v, f)[ft], fu, piel, w2f, bordes, lado); m2 = mas > .6; dice(f'pintado: {m2.mean():.1%} de la textura')
-    bl = lin(base); bl = bl * (lin(TONO) / np.maximum(np.median(bl[m2], 0), 1e-3)); return srgb(bl * (1 - mas[..., None]) + img * mas[..., None]), mas, piel
+    if base[m2].mean(0)[2] > base[m2].mean(0)[0]: dice('la textura actual no es de color; uso un tono liso'); base = np.ones_like(base) * TONO
+    bl = lin(base); bl = bl * (lin(TONO) / np.maximum(np.median(bl[m2], 0), 1e-3))
+    lum = bl.mean(-1); poro = np.clip(lum / np.maximum(ndimage.gaussian_filter(lum, lado * .004), 1e-3), .75, 1.25); img = img * (poro ** .7)[..., None]      # los poros finos los pone la piel de Epic: la foto no llega a tanto detalle
+    return srgb(bl * (1 - mas[..., None]) + img * mas[..., None]), mas, piel
 
 
 if __name__ == '__main__':
