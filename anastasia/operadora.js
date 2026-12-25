@@ -14,6 +14,9 @@ const calendario = require('./calendario');
 const jornada = require('./jornada');
 const metodo = require('./metodo');
 const videos = require('./videos');
+const automatas = require('./automatas');
+const salud = require('./salud');
+const vara = require('./vara');
 const { LIMITES, hora, dia } = require('./limites');
 
 const CADA = 30 * 60e3, CADA_NOCHE = 60 * 60e3, CADA_CRIPTO = 120 * 60e3, HUECO = 10 * 60e3, CRIBA = 2, SEGURA = 6;
@@ -23,7 +26,7 @@ const corto = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 /** Lo que valen sus resultados, sin adornos: con pocas no se sabe, y con más se da el margen de error. */
 function nota(ops) {
-    const l = ops.filter(x => x.de !== 'pedro' && Number.isFinite(x.R)), n = l.length, total = l.reduce((a, x) => a + x.R, 0), eur = l.reduce((a, x) => a + (+x.eur || 0), 0), media = n ? total / n : 0;
+    const l = ops.filter(x => (x.de || 'ella') === 'ella' && Number.isFinite(x.R)), n = l.length, total = l.reduce((a, x) => a + x.R, 0), eur = l.reduce((a, x) => a + (+x.eur || 0), 0), media = n ? total / n : 0;
     const d = n > 1 ? Math.sqrt(l.reduce((a, x) => a + (x.R - media) ** 2, 0) / (n - 1)) : 0, error = n ? 2 * d / Math.sqrt(n) : 0;
     return {
         n, ganadas: l.filter(x => x.R > 0).length, total: +total.toFixed(2), eur: +eur.toFixed(2), media: +media.toFixed(2), error: +error.toFixed(2),
@@ -70,10 +73,12 @@ const DECIDE = {
     }, required: ['lectura', 'gestion', 'nueva', 'niveles'], propertyOrdering: ['lectura', 'gestion', 'nueva', 'niveles']
 };
 const CONTRASTE = { type: 'OBJECT', properties: { contra: S('STRING'), sigo: S('BOOLEAN'), lado: LADO, stop: S('NUMBER'), objetivo: S('NUMBER'), seguridad: S('INTEGER'), razon: S('STRING'), invalida: S('STRING') }, required: ['contra', 'sigo', 'lado', 'stop', 'objetivo', 'seguridad', 'razon', 'invalida'], propertyOrdering: ['contra', 'sigo', 'lado', 'stop', 'objetivo', 'seguridad', 'razon', 'invalida'] };
+const INFORME = { type: 'OBJECT', properties: { resumen: S('STRING'), bien: S('STRING'), mal: S('STRING'), cambio: S('STRING') }, required: ['resumen', 'bien', 'mal', 'cambio'], propertyOrdering: ['resumen', 'bien', 'mal', 'cambio'] };
 const REPASO = { type: 'OBJECT', properties: { repaso: S('STRING'), leccion: S('STRING') }, required: ['repaso', 'leccion'] };
 
-/** casa: { estado(), guardar(), sumarGasto(usd), hayDinero(), nuevoId(), cuando(iso), modelos, precio, pensar(m), noticias(sym), crear(sym, leido), probarEn(claves, regla), pedir(texto), motor() } */
+/** casa: { estado(), guardar(), sumarGasto(usd), hayDinero(), nuevoId(), cuando(iso), modelos, precio, pensar(m), noticias(sym), crear(sym, leido), probarEn(claves, regla), repasarPapel(), pedir(texto), avisar(texto, cual), motor() } */
 module.exports = function operadora(casa) {
+    let arranque = Date.now(); const ia = { fallos: 0 }; let rechazos = 0;
     const T = () => { const e = casa.estado(), t = e.trading = e.trading || {}; for (const [k, v] of Object.entries({ activa: true, diario: [], lecciones: [], repasadas: [], ultima: null, gasto: {} })) if (t[k] === undefined) t[k] = v; return t; };
     const motor = () => casa.motor();
     function gastar(usd) {
@@ -99,12 +104,13 @@ module.exports = function operadora(casa) {
     }
     async function pensar(texto, esquema) {
         const r = await vertex.generar({ clave: 'casa-opera', modelos: casa.modelos, precio: casa.precio, plazoMs: 60000, rutaMs: 45000, cuerpo: m => ({ systemInstruction: { parts: [{ text: OFICIO }] }, contents: [{ role: 'user', parts: [{ text: texto }] }], generationConfig: { maxOutputTokens: 8192, responseMimeType: 'application/json', responseSchema: esquema, thinkingConfig: /^gemini-2\.5/.test(m) ? { thinkingBudget: 2048 } : { thinkingLevel: 'HIGH' } } }) });
-        gastar(r.usd || 0); if (!r.ok) throw Object.assign(new Error('ahora mismo no puedes pensar con claridad: la IA no contesta'), { codigo: 502 });
+        gastar(r.usd || 0); ia.fallos = r.ok ? 0 : ia.fallos + 1; if (!r.ok) throw Object.assign(new Error('ahora mismo no puedes pensar con claridad: la IA no contesta'), { codigo: 502 });
         return JSON.parse(r.partes.filter(p => !p.thought).map(p => p.text || '').join(''));
     }
     const mirar = async que => { const v = await videos.ver(que, { modelos: casa.modelos, precio: casa.precio }); gastar(v.usd); return v; };
-    let Met; const J = jornada({ T, casa, apuntar, pensar, buscar, mirar, interes, motor, resultados: () => metodo.contarDatos(Met.datos()), metodo: () => Met.contar() });
-    Met = metodo({ T, casa, apuntar, pensar, normas: J.normas, mejoras: J.contarMejoras, motor });
+    let Met; const J = jornada({ T, casa, apuntar, pensar, buscar, mirar, interes, motor, resultados: () => metodo.contarDatos(Met.datos()), metodo: () => Met.contar(), informe: () => informe() });
+    const A = automatas({ T, casa, apuntar, motor });
+    Met = metodo({ T, casa, apuntar, pensar, normas: J.normas, mejoras: J.contarMejoras, vara: () => contarVara(), motor });
     /** ¿Ha cambiado algo desde la última mirada? Si no, no se gasta en pensar lo mismo otra vez. */
     const firma = (miro, mias) => JSON.stringify([miro.map(x => { const m = x.l.marcos, t = k => m[k] ? m[k].tendencia.slice(0, 3) : ''; return [x.k, t('1D'), t('4H'), t('1H'), t('15m'), Math.round(m['1H'].rsi / 7), x.por]; }), mias.map(p => [p.casilla, Math.round(2 * (p.R || 0))])]);
     const pos = p => `[${p.casilla}] ${p.lado} de ${p.activo} desde ${casa.cuando(p.abierta)}: entrada ${p.entrada}, stop ${p.stop}, objetivo ${p.objetivo}, ahora ${p.precio == null ? '?' : p.precio} (${signo(p.R, 2)} R, arriesga unos ${mercado.es(p.eur, 0)} €). Entraste por: ${p.razon || '?'}.${p.plan && p.plan.invalida ? ` Te equivocas si: ${p.plan.invalida}.` : ''}`;
@@ -149,7 +155,7 @@ module.exports = function operadora(casa) {
         if (ocupada) return { hecho: [], texto: 'ya estabas mirando el mercado en este momento' };
         ocupada = true; T().ultima = new Date().toISOString();
         try {
-            const M = motor(), d = M.deElla(), s = M.resumen(), abiertos = [], mias = d.abiertas.filter(p => p.de !== 'pedro'), hecho = [];
+            const M = motor(), d = M.deElla(), s = M.resumen(), abiertos = [], mias = d.abiertas.filter(p => p.de === 'ella'), hecho = [];
             for (const a of s.activos.filter(a => a.enEntrada && !a.pausado)) { const sym = await mercado.resolver(a.clave); if (sym && !calendario.impide(sym)) abiertos.push(a.clave); }
             let claves = [...new Set([...mias.map(p => p.activo), ...(activo ? [activo] : abiertos)])];
             if (activo && !abiertos.includes(activo)) { const sym = await mercado.resolver(activo); return { hecho, texto: `ahora no se puede abrir nada en ${activo}: ${sym && calendario.impide(sym) || 'está cerrado, en pausa o fuera del laboratorio'}`, ver: { activo } }; }
@@ -159,7 +165,7 @@ module.exports = function operadora(casa) {
             if (!miro.length) { const x = apuntar('espera', c.length ? `${c.length} mercados mirados y ninguno claro. Espero.` : 'Por la hora deberían estar abiertos, pero no se mueven: será festivo. Espero.'); return { hecho, texto: x.texto }; }
             const f = firma(miro, mias), t0 = T(); if (!motivo && !activo && t0.firma && t0.firma.f === f && Date.now() - t0.firma.a < 3 * 36e5) { const x = apuntar('espera', `Nada ha cambiado desde la última mirada en ${miro.map(y => y.k).join(', ')}. Sigo esperando.`); return { hecho, texto: x.texto }; }
             t0.firma = { f, a: Date.now() };
-            const r = await pensar(`${calendario.contar()}${motivo ? `\nMiras ahora porque: ${motivo}.` : ''}\n\n${Met.contar()}\n\nLO QUE TE PIDE PEDRO (síguelo siempre; no cambia tus límites):\n${J.normas()}\n\n${J.contarPlan()}\n\n${d.impide ? `Hoy no puedes abrir nada nuevo: ${d.impide}. Solo cuidas lo abierto; "nueva" es "esperar".` : 'Puedes abrir una como mucho en esta mirada, o ninguna.'}\n\n${libreta(d)}\n\nLO QUE TIENES ABIERTO:\n${mias.map(pos).join('\n') || 'nada'}\n\nLO QUE HAS ESCRITO HACE POCO:\n${T().diario.slice(-6).map(x => `${casa.cuando(x.a)}: ${x.texto}`).join('\n') || 'nada'}\n\nGRÁFICOS QUE MERECE LA PENA MIRAR:\n${miro.map(x => `${mercado.contar(x.l)}\nPor qué lo miras: ${x.por || 'lo tienes abierto'}.`).join('\n\n')}\n\nEL RESTO, SIN NADA ESPECIAL: ${c.filter(x => !miro.includes(x)).map(x => `${x.k} ${x.l.marcos['1H'] ? x.l.marcos['1H'].tendencia.split(',')[0] : ''}`).join(', ') || 'ninguno'}.\n\n"lectura": cómo ves el mercado en una o dos frases. "gestion": una línea por cada operación abierta. "nueva": lo que decides. "niveles": sitios donde esperarías una entrada en las próximas horas, con el precio exacto; te avisarán cuando llegue. Vacío si no hay ninguno.`, DECIDE);
+            const r = await pensar(`${calendario.contar()}${motivo ? `\nMiras ahora porque: ${motivo}.` : ''}\n\n${Met.contar()}\n\nLO QUE TE PIDE PEDRO (síguelo siempre; no cambia tus límites):\n${J.normas()}\n\n${J.contarPlan()}\n\n${d.impide ? `Hoy no puedes abrir nada nuevo: ${d.impide}. Solo cuidas lo abierto; "nueva" es "esperar".` : 'Puedes abrir una como mucho en esta mirada, o ninguna.'}\n\n${libreta(d)}\n\nLO QUE TIENES ABIERTO:\n${mias.map(pos).join('\n') || 'nada'}${d.abiertas.some(p => p.de !== 'ella') ? `\nTambién abiertas, pero no las tocas tú: ${d.abiertas.filter(p => p.de !== 'ella').map(p => `${p.lado} de ${p.activo} (${p.de === 'auto' ? 'automática' : 'de Pedro'}, ${signo(p.R, 2)} R)`).join('; ')}` : ''}\n\nLO QUE HAS ESCRITO HACE POCO:\n${T().diario.slice(-6).map(x => `${casa.cuando(x.a)}: ${x.texto}`).join('\n') || 'nada'}\n\nGRÁFICOS QUE MERECE LA PENA MIRAR:\n${miro.map(x => `${mercado.contar(x.l)}\nPor qué lo miras: ${x.por || 'lo tienes abierto'}.`).join('\n\n')}\n\nEL RESTO, SIN NADA ESPECIAL: ${c.filter(x => !miro.includes(x)).map(x => `${x.k} ${x.l.marcos['1H'] ? x.l.marcos['1H'].tendencia.split(',')[0] : ''}`).join(', ') || 'ninguno'}.\n\n"lectura": cómo ves el mercado en una o dos frases. "gestion": una línea por cada operación abierta. "nueva": lo que decides. "niveles": sitios donde esperarías una entrada en las próximas horas, con el precio exacto; te avisarán cuando llegue. Vacío si no hay ninguno.`, DECIDE);
             const nv = J.limpiarNiveles(r.niveles, s.activos.filter(a => !a.pausado)).filter(x => { const y = c.find(z => z.k === x.activo); return y && Math.abs(x.nivel / y.l.precio - 1) < .12; }); if (nv.length) J.ponerNiveles(nv);
             for (const g of (r.gestion || []).filter(g => g.que !== 'dejar')) {
                 const p = mias.find(x => x.casilla === g.casilla); if (!p) continue;
@@ -169,13 +175,14 @@ module.exports = function operadora(casa) {
             const n = r.nueva || {}, k = miro.find(x => x.k === String(n.activo || '').toUpperCase().trim());
             if (n.que === 'abrir' && !k) { const t = `${corto(r.lectura, 400)} Quería abrir ${corto(n.activo, 20) || 'algo'} sin tener su gráfico delante, así que no.`; apuntar('fuera', t); return { hecho, texto: t }; }
             if (n.que !== 'abrir' || !['compra', 'venta'].includes(n.lado) || !(n.seguridad >= SEGURA) || d.impide) { const t = `${corto(r.lectura, 400)} ${n.que === 'abrir' ? 'No me convence lo bastante' : 'Espero'}: ${corto(n.razon, 250)}`; if (!hecho.length || n.que !== 'esperar') apuntar('espera', t); return { hecho, texto: t }; }
+            if (d.abiertas.some(p => p.activo === k.k)) { const t = `Me gusta ${n.lado} de ${k.k}, pero ya hay una abierta ahí.`; apuntar('fuera', t, { activo: k.k }); return { hecho, texto: t, ver: { activo: k.k } }; }      // se sabe antes de gastar en pensarlo dos veces
             const en = Met.entrada(n.entrada); if (T().metodo && !en && !(n.seguridad >= 8)) { const t = `Me gusta ${n.lado} de ${k.k}, pero no es ninguna de las entradas de mi método y no lo veo tan claro como para saltármelo.`; apuntar('fuera', t, { activo: k.k }); return { hecho, texto: t, ver: { activo: k.k } }; }
             const freno = J.frena(k.k); if (freno) { const t = `Me gusta ${n.lado} de ${k.k}, pero ${freno}.`; apuntar('fuera', t, { activo: k.k }); return { hecho, texto: t, ver: { activo: k.k } }; }
             const x = await contrastar(k, n);
             if (!x.sigo || x.lado !== n.lado || !(x.seguridad >= SEGURA)) { const t = `Iba a abrir ${n.lado} de ${k.k} y me he echado atrás: ${corto(x.contra, 350)}`; apuntar('fuera', t, { activo: k.k }); return { hecho, texto: t, fuentes: x.fuentes, ver: { activo: k.k } }; }
             const o = orden(k, { ...x, entrada: en ? en.nombre : 'fuera de método', tipo: en ? en.tipo : null }, n.lado, false);
             if (!T().activa) { const e = await M.abrirElla({ ...o, pedro: true, ensayo: true }); if (!e.ok) return { hecho, texto: `te gusta ${o.lado} de ${o.activo}, pero ahora no se puede: ${e.error}`, ver: { activo: k.k } }; return { hecho, texto: `Abrirías ${o.lado} de ${o.activo}, con stop en ${o.stop} y objetivo en ${o.objetivo}: ${o.razon}. No la has abierto porque Pedro tiene apagado que operes sola`, fuentes: x.fuentes, ver: { activo: k.k }, prepara: preparar(o, e) }; }
-            const q = await M.abrirElla(o);
+            const q = await M.abrirElla(o); rechazos = q.ok ? 0 : /Pepperstone no (la ha abierto|ha aceptado)/.test(q.error) ? rechazos + 1 : rechazos;
             const t = q.ok ? `Abro ${contarHecha(q)}. ${o.plan.razon} Me equivoco si: ${o.plan.invalida}` : `Quería abrir ${o.lado} de ${o.activo}, pero no se ha abierto: ${q.error}`;
             apuntar(q.ok ? 'abre' : 'fuera', t, { activo: k.k, ...(q.ok ? { casilla: q.casilla } : {}) }); if (q.ok) hecho.push(k.k);
             return { hecho, abierta: q.ok ? q : null, texto: t, fuentes: x.fuentes, ver: { activo: k.k } };
@@ -185,6 +192,7 @@ module.exports = function operadora(casa) {
 
     /** Pedro se lo pide hablando. «Mira y decide» lo hace ella; si él dice qué comprar o vender, ella pone el stop y a él le sale el botón. */
     async function pedida({ que, activo, idea, dicho = '', archivo = null }) {
+        if (que === 'informe') { const i = await informe(true); return { ver: { activo: '', ver: 'diario' }, nota: `(Has preparado el informe de los últimos siete días.\n${contarInforme(i)}\nCuéntaselo en cuatro frases, primero el resultado.)` }; }
         if (que === 'ver_video') {
             const enlace = [dicho, idea].find(x => videos.id(x)) || '', red = !archivo && !enlace && videos.otraRed(`${dicho} ${idea}`);
             if (red) return { nota: `(${red[0].toUpperCase() + red.slice(1)} no deja que un programa vea sus vídeos. Dile que lo guarde en el móvil y te lo pase con el botón «Enseñar» de la llamada, o que te diga el tema y lo buscas tú en YouTube.)` };
@@ -220,9 +228,9 @@ module.exports = function operadora(casa) {
         const t = T(), nuevas = motor().deElla().cerradas.filter(x => !t.repasadas.includes(x.id)).slice(0, 5).reverse();
         for (const x of nuevas) {
             t.repasadas = [...t.repasadas, x.id].slice(-120);
-            let r = null; if (x.de !== 'pedro' && hayDinero()) try { r = await pensar(`Se ha cerrado una operación tuya. Repásala con frialdad.\n${x.lado} de ${x.activo}, abierta ${casa.cuando(x.abierta)} a ${x.entrada}, cerrada ${casa.cuando(x.cerrada)} a ${x.salida}: ${signo(x.R, 2)} R (${signo(x.eur, 2)} €), ${x.motivo}.\nTu plan: ${JSON.stringify(x.plan || {})}\nTus lecciones de ahora:\n${t.lecciones.map(y => '- ' + y.texto).join('\n') || 'ninguna'}\n\n"repaso": qué hiciste bien o mal en la decisión, en una frase. Perder con un buen plan no es un error, y ganar con uno malo no es un acierto. "leccion": solo si hay algo que harías distinto la próxima vez y sirve para otras, en una frase; una sola operación casi nunca enseña nada, así que lo normal es dejarla vacía.`, REPASO); } catch (e) { }
+            let r = null; if (x.de === 'ella' && hayDinero()) try { r = await pensar(`Se ha cerrado una operación tuya. Repásala con frialdad.\n${x.lado} de ${x.activo}, abierta ${casa.cuando(x.abierta)} a ${x.entrada}, cerrada ${casa.cuando(x.cerrada)} a ${x.salida}: ${signo(x.R, 2)} R (${signo(x.eur, 2)} €), ${x.motivo}.${x.maxR == null ? '' : ` Llegó a ganar ${mercado.es(x.maxR, 2)} R antes de cerrarse.`}\nTu plan: ${JSON.stringify(x.plan || {})}\nTus lecciones de ahora:\n${t.lecciones.map(y => '- ' + y.texto).join('\n') || 'ninguna'}\n\n"repaso": qué hiciste bien o mal en la decisión, en una frase. Perder con un buen plan no es un error, y ganar con uno malo no es un acierto. "leccion": solo si hay algo que harías distinto la próxima vez y sirve para otras, en una frase; una sola operación casi nunca enseña nada, así que lo normal es dejarla vacía.`, REPASO); } catch (e) { }
             const l = corto(r && r.leccion, 200); if (l.length > 10 && !t.lecciones.some(y => y.texto === l)) t.lecciones = [...t.lecciones, { id: casa.nuevoId(), a: new Date().toISOString(), texto: l }].slice(-10);
-            apuntar('resultado', `${x.activo}, ${x.lado}: ${signo(x.R, 2)} R, ${signo(x.eur, 2)} €. ${corto(r && r.repaso, 300) || x.motivo}`, { activo: x.activo, R: x.R, eur: x.eur, ...(x.de === 'pedro' ? { de: 'pedro' } : {}) });
+            apuntar('resultado', `${x.de === 'auto' ? 'Automática. ' : ''}${x.activo}, ${x.lado}: ${signo(x.R, 2)} R, ${signo(x.eur, 2)} €. ${corto(r && r.repaso, 300) || x.motivo}`, { activo: x.activo, R: x.R, eur: x.eur, ...(x.de === 'pedro' ? { de: 'pedro' } : {}) });
         }
         return nuevas;
     }
@@ -231,7 +239,7 @@ module.exports = function operadora(casa) {
     let llegan = [];      // avisos de los gráficos y de sus niveles, hasta que los mira
     /** Cada medio minuto. Mira el reloj y decide qué toca; casi siempre nada. Devuelve lo que merece contarle a Pedro. */
     async function latido(sucesos = []) {
-        const t = T(), dicho = (await repasar()).map(x => `se ha cerrado ${x.de === 'pedro' ? 'la' : 'tu'} ${x.lado} de ${x.activo}: ${signo(x.R, 2)} R, ${signo(x.eur, 2)} euros`), M = motor();
+        const t = T(), dicho = (await repasar()).map(x => `se ha cerrado ${x.de === 'pedro' ? 'la' : x.de === 'auto' ? 'una automática, la' : 'tu'} ${x.lado} de ${x.activo}: ${signo(x.R, 2)} R, ${signo(x.eur, 2)} euros`), M = motor();
         if (!t.activa || ocupada || !casa.hayDinero()) return dicho;
         const d = M.deElla(); if (!d.demo) return dicho;
         const parado = M.resumen().pausaGeneral;
@@ -239,7 +247,7 @@ module.exports = function operadora(casa) {
         const k = parado ? null : J.toca(Date.now(), hayDinero);
         if (k) { ocupada = true; try { await J.hacer(k); } finally { ocupada = false; casa.guardar(); } return dicho; }
         const ultima = Date.parse(t.ultima) || 0, van = Date.now() - ultima;
-        if (d.impide && !d.abiertas.some(p => p.de !== 'pedro')) return dicho;
+        if (d.impide && !d.abiertas.some(p => p.de === 'ella')) return dicho;
         const nuevos = M.avisosLab().filter(p => Met.caso(p) === 'sigo' && !oidos.has(p.casilla + p.abierta)); for (const p of nuevos) oidos.add(p.casilla + p.abierta); if (oidos.size > 300) oidos = new Set([...oidos].slice(-100));
         llegan = [...llegan, ...sucesos.filter(s => s.fuerte), ...nuevos.map(p => ({ texto: `${p.est.toUpperCase()} avisa de ${p.lado} de ${p.activo} en ${p.tf}` })), ...(await J.tocados())].slice(-6);
         const abre = J.apertura(ultima); if (van < HUECO && !abre || !hayDinero('ronda')) return dicho;
@@ -251,17 +259,76 @@ module.exports = function operadora(casa) {
         return dicho;
     }
 
+    // --- Minuto a minuto, sin IA: cuidar lo abierto, sus automáticas y mirarse a sí misma
+    let cuidando = false, cuidadas = 0;
+    async function cuidar(ahora = Date.now()) {
+        if (cuidando || ahora - cuidadas < 55e3) return; cuidando = true; cuidadas = ahora;
+        try {
+            const M = motor(), k = Met.cuidado();
+            for (const p of M.deElla().abiertas) {
+                const m = await M.medirElla(p.casilla); if (!m || p.de !== 'ella') continue;
+                const d = p.dir, horas = (ahora - Date.parse(p.abierta)) / 36e5;
+                if (k.caduca && horas >= k.caduca && m.maxR < .5) { const q = await M.cerrarAMano(p.casilla, 'caducada: no avanzaba'); if (q.ok) apuntar('cierra', `Cierro ${p.activo}: en ${k.caduca} horas no ha llegado a ganar ni medio R.`, { activo: p.activo, casilla: p.casilla }); continue; }
+                let stop = p.stop, por = '';
+                if (k.protegerEn && m.maxR >= k.protegerEn && (p.entrada - p.stop) * d > 0) { stop = p.entrada + d * .05 * p.riesgo; por = `ha llegado a ganar ${mercado.es(k.protegerEn, 1)} R: ya no puede perder`; }
+                if (k.seguir && m.maxR >= Math.max(1, k.protegerEn)) { const l = mercado.ultima(p.activo, 3 * 36e5), a = l && l.marcos['1H'] ? l.marcos['1H'].atr : 2 * p.atr, s = p.entrada + d * (m.maxR * p.riesgo - k.seguir * a); if ((s - stop) * d > 0) { stop = s; por = 'sigo al precio'; } }
+                if ((stop - p.stop) * d < .2 * p.riesgo) continue;      // para cuatro céntimos no se molesta a Pepperstone
+                const q = await M.ajustarElla(p.casilla, stop); if (q.ok) apuntar('mueve', `Protejo ${p.activo}: stop en ${coma(q.stop)}, ${por}.`, { activo: p.activo, casilla: p.casilla });
+            }
+        } finally { cuidando = false; }
+    }
+    /** Se mira a sí misma. Lo grave que dura se lo cuenta a Pedro, y también cuando se arregla. */
+    let miradas = 0;
+    async function vigilarse(ahora = Date.now()) {
+        if (ahora - miradas < 55e3) return null; miradas = ahora;
+        const t = T(), M = motor(), v = await M.vida(), d = M.deElla(), act = M.resumen().activos.filter(x => x.enEntrada && !x.pausado), abiertos = []; for (const x of act) { const sym = await mercado.resolver(x.clave); if (sym && !calendario.impide(sym)) abiertos.push(x); }
+        if (v.broker) t.brokerOk = v.broker;
+        const cosas = salud.mirar({ ahora, arranque, latido: v.latido, broker: t.brokerOk, mantenimiento: v.mantenimiento, ia, activa: t.activa, puede: !d.impide, abiertos: abiertos.length > 0, cadaMs: abiertos.every(x => x.turno === 'CRYPTO') ? CADA_CRIPTO : abiertos.some(x => ['US', 'EU'].includes(x.turno)) ? CADA : CADA_NOCHE, ultima: Date.parse(t.ultima) || 0, dinero: hayDinero('ronda') || hayDinero('plan'), sinStop: d.abiertas.filter(p => !p.conStop).map(p => p.activo), rechazos, conMetodo: !!t.metodo });
+        const r = salud.seguir(t.salud = t.salud || {}, cosas, ahora);
+        for (const x of r.malas) { apuntar('salud', `Algo va mal: ${x}.`); await casa.avisar(`algo no funciona: ${x}`, 'salud'); } for (const x of r.buenas) { apuntar('salud', `Arreglado: ${x}.`); await casa.avisar(`ya está arreglado lo de que ${x}`, 'arreglado'); }
+        return cosas;
+    }
+    const contarSalud = () => { const l = Object.values((T().salud || {}).cosas || {}); return l.length ? `hay algo que no va: ${l.map(x => x.texto).join('; ')}` : 'todo funciona'; };
+
+    // --- ¿Vale lo que hace? Contra el azar y contra comprar el índice y esperar
+    async function medirse() {
+        const t = T(), M = motor(), ops = M.deElla().cerradas.filter(x => x.de === 'ella'), velas = new Map(), trae = k => { if (!velas.has(k)) velas.set(k, mercado.resolver(k).then(s => mercado.velas(s, '1H', 1000))); return velas.get(k); }, turnos = Object.fromEntries(M.resumen().activos.map(a => [a.clave, a]));
+        const r = await vara.medir(ops.slice(0, 120).map(x => ({ s: x.activo, R: x.R, entrada: x.entrada, riesgo: x.riesgo, tp: x.tp, abierta: x.abierta })), trae, k => taller.costes(turnos[k] || {}).lado);
+        try { const suyas = M.deElla().cerradas.filter(x => x.de !== 'pedro'), primera = suyas.length ? Math.min(...suyas.map(x => Date.parse(x.abierta))) : 0, v = await M.vida(); if (primera && v.saldoEur) { const eur = suyas.reduce((a, x) => a + (+x.eur || 0), 0), b = await mercado.velas(await mercado.resolver('US500'), '1D'), i = b.findIndex(x => x.t + 864e5 > primera); r.cuentaPct = +(100 * eur / (v.saldoEur - eur)).toFixed(2); if (i >= 0) r.indicePct = +(100 * (b[b.length - 1].c / b[i].o - 1)).toFixed(2); r.desde = new Date(primera).toISOString(); } } catch (e) { }
+        t.vara = { ...r, a: new Date().toISOString() }; casa.guardar(); return t.vara;
+    }
+    const contarVara = () => { const v = T().vara; return `¿VALE LO QUE HACES? ${!v ? 'Todavía no te has medido.' : `${v.media == null ? `Llevas ${v.n} para comparar.` : `En ${v.n} operaciones, ${signo(v.media, 2)} R de media; entrando al azar con los mismos stops, ${signo(v.monos, 2)} R. Ganas al ${v.percentil} % de las rachas al azar.`} ${vara.TEXTO[v.juicio]}${v.cuentaPct == null ? '' : ` Tu parte de la cuenta, ${signo(v.cuentaPct, 2)} %${v.indicePct == null ? '' : `; comprar el S&P 500 y esperar, ${signo(v.indicePct, 2)} %`}.`}`}`; };
+
+    // --- El informe de los domingos. Las cuentas las hace el programa; ella solo las explica
+    async function informe(pedido = false) {
+        const t = T(), ahora = Date.now(), M = motor(), d = M.deElla(), sem = d.cerradas.filter(x => ahora - Date.parse(x.cerrada) < 7 * 864e5), de = k => sem.filter(x => (x.de || 'ella') === k), suma = (l, k) => +l.reduce((a, x) => a + (+x[k] || 0), 0).toFixed(2);
+        await medirse().catch(() => { });
+        const mejor = [...sem].sort((a, b) => b.R - a.R), dentro = l => (l || []).filter(x => ahora - Date.parse(x.a) < 7 * 864e5), g = gastar(0);
+        const n = { a: new Date().toISOString(), cerradas: sem.length, ganadas: sem.filter(x => x.R > 0).length, R: suma(sem, 'R'), eur: suma(sem, 'eur'), ella: { n: de('ella').length, R: suma(de('ella'), 'R') }, auto: { n: de('auto').length, R: suma(de('auto'), 'R') }, mejor: mejor[0] ? { activo: mejor[0].activo, R: mejor[0].R } : null, peor: mejor.length > 1 ? { activo: mejor[mejor.length - 1].activo, R: mejor[mejor.length - 1].R } : null, abiertas: d.abiertas.length, estudios: dentro(t.estudios).length, videos: dentro(t.videos).length, fallos: dentro(t.diario).filter(x => x.tipo === 'salud' && /va mal/.test(x.texto)).length, gastoMes: +(g.usdMes || 0).toFixed(2), saldo: (await M.vida().catch(() => ({}))).saldoEur || null, vara: t.vara || null };
+        let r = null; try { r = await pensar(`Es ${casa.cuando(n.a)}. Escribe el informe de tu semana para Pedro, con franqueza y sin vender nada. No inventes cifras: solo estas.\n\nLA SEMANA: ${JSON.stringify(n)}\n\n${Met.contar()}\n\n${contarVara()}\n\n${A.contar()}\n\nTU DIARIO:\n${dentro(t.diario).filter(x => !['espera', 'salud'].includes(x.tipo)).slice(-30).map(x => `${casa.cuando(x.a)} ${x.tipo}: ${x.texto}`).join('\n') || 'vacío'}\n\n"resumen": cómo ha ido, empezando por el resultado, en dos frases. "bien" y "mal": una frase cada una, sobre decisiones y no sobre suerte. "cambio": qué harás distinto la semana que viene, o que no cambias nada y por qué.`, INFORME); } catch (e) { }
+        n.resumen = corto(r && r.resumen, 500) || (n.cerradas ? `${n.cerradas} operaciones cerradas, ${n.ganadas} ganadas: ${signo(n.R, 2)} R, ${signo(n.eur, 2)} €.` : 'Esta semana no se ha cerrado ninguna operación.'); n.bien = corto(r && r.bien, 300); n.mal = corto(r && r.mal, 300); n.cambio = corto(r && r.cambio, 300);
+        t.informes = [...(t.informes || []), n].slice(-12); apuntar('informe', `Informe de la semana. ${n.resumen}`); if (!pedido) await casa.avisar(`tienes su informe de la semana: ${n.resumen} ${n.cambio}`, 'informe'); return n;
+    }
+    const contarInforme = n => `${n.resumen}\nCuentas: ${n.cerradas} cerradas, ${n.ganadas} ganadas, ${signo(n.R, 2)} R, ${signo(n.eur, 2)} €${n.saldo ? `; saldo de la demo, ${mercado.es(n.saldo, 2)} €` : ''}.\nBien: ${n.bien || '?'}\nMal: ${n.mal || '?'}\nLa próxima semana: ${n.cambio || '?'}`;
+
+    /** Cada medio minuto, aparte de las decisiones. Cada cosa por su lado: si una falla, las demás siguen. */
+    let repasando = false;      // medir las de papel tarda: va aparte para no dejar de cuidar lo abierto
+    async function pulso() {
+        const r = []; for (const [n, f] of [['cuidar', cuidar], ['automáticas', async () => { if (!repasando) { repasando = true; A.repasar().catch(e => console.warn('[OPERADORA] papel:', e.message)).finally(() => { repasando = false; }); } await A.tick(); }], ['vigilarse', vigilarse]]) try { await f(); } catch (e) { r.push(`${n}: ${e.message}`); }
+        return r;
+    }
+
     /** Lo que tiene presente cuando habla con Pedro. */
     function contexto() {
         const d = motor().deElla(), t = T();
-        return `${calendario.contar()}\n\n${Met.contar()}\n\n${J.contarPlan()}\n\nINSTRUCCIONES DE PEDRO PARA OPERAR:\n${J.normas()}\n\n${J.contarEstudios()}\n${J.contarMejoras()}\n${J.contarVideos()}\n\nTU OPERATIVA EN LA DEMO: ${t.activa ? 'operas tú sola' : 'Pedro tiene apagado que operes sola'}.${d.impide ? ` Ahora no puedes abrir: ${d.impide}.` : ''}\n${libreta(d)}\nABIERTAS:\n${d.abiertas.map(pos).join('\n') || 'ninguna'}\nTU DIARIO:\n${t.diario.slice(-8).map(x => `${casa.cuando(x.a)}: ${x.texto}`).join('\n') || 'vacío'}`;
+        return `${calendario.contar()}\n\n${Met.contar()}\n\n${J.contarPlan()}\n\nINSTRUCCIONES DE PEDRO PARA OPERAR:\n${J.normas()}\n\n${J.contarEstudios()}\n${J.contarMejoras()}\n${J.contarVideos()}\n\n${A.contar()}\n\n${contarVara()}\n\nCÓMO ESTÁS: ${contarSalud()}\n\nTU OPERATIVA EN LA DEMO: ${t.activa ? 'operas tú sola' : 'Pedro tiene apagado que operes sola'}.${d.impide ? ` Ahora no puedes abrir: ${d.impide}.` : ''}\n${libreta(d)}\nABIERTAS:\n${d.abiertas.map(pos).join('\n') || 'ninguna'}\nTU DIARIO:\n${t.diario.slice(-8).map(x => `${casa.cuando(x.a)}: ${x.texto}`).join('\n') || 'vacío'}`;
     }
     /** Lo que ve Pedro en pantalla. */
     function diario() {
         const d = motor().deElla(), t = T();
-        return { activa: t.activa, impide: d.impide, limites: LIMITES, hoy: d.hoy, nota: nota(d.cerradas), riesgo: d.riesgo, mando: d.mando, metodo: t.metodo || null, enVivo: Met.enVivo(), abiertas: d.abiertas, diario: t.diario.slice(-25).reverse(), lecciones: t.lecciones.slice().reverse(), ...J.pantalla() };
+        return { activa: t.activa, impide: d.impide, limites: LIMITES, hoy: d.hoy, nota: nota(d.cerradas), riesgo: d.riesgo, mando: d.mando, metodo: t.metodo || null, enVivo: Met.enVivo(), abiertas: d.abiertas, diario: t.diario.slice(-25).reverse(), lecciones: t.lecciones.slice().reverse(), autos: A.pantalla(), vara: t.vara || null, varaTexto: t.vara ? vara.TEXTO[t.vara.juicio] : '', informes: (t.informes || []).slice(-3).reverse(), salud: Object.values((t.salud || {}).cosas || {}).map(x => ({ texto: x.texto, grave: x.grave })), cuidado: metodo.cuentaCuidado(Met.cuidado()), ...J.pantalla() };
     }
     function encender(si) { const t = T(); if (t.activa !== si) { t.activa = si; apuntar('ajuste', si ? 'Pedro me deja operar sola en la demo.' : 'Pedro me pide que no abra nada sola.'); } return { ok: true }; }
-    return { metodo: Met, jornada: J, norma: J.norma, quitarNorma: J.quitarNorma, ronda, pedida, latido, repasar, contexto, diario, encender, olvidarLeccion: id => { const t = T(); t.lecciones = t.lecciones.filter(x => x.id !== id); casa.guardar(); }, _test: { interes, nota, hayDinero, reiniciar: () => { ocupada = false; llegan = []; oidos = new Set(); J.reiniciar(); } } };
+    return { metodo: Met, jornada: J, automatas: A, pulso, cuidar, vigilarse, medirse, informe, norma: J.norma, quitarNorma: J.quitarNorma, ronda, pedida, latido, repasar, contexto, diario, encender, olvidarLeccion: id => { const t = T(); t.lecciones = t.lecciones.filter(x => x.id !== id); casa.guardar(); }, _test: { interes, nota, hayDinero, reiniciar: () => { ocupada = false; llegan = []; oidos = new Set(); cuidadas = miradas = rechazos = ia.fallos = 0; arranque = Date.now(); J.reiniciar(); } } };
 };
 module.exports.nota = nota; module.exports.interes = interes;

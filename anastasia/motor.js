@@ -778,11 +778,11 @@ const ocupar = async () => { for (let i = 0; corriendo && i < 200; i++) await ne
 const cuentaElla = () => limites.cuentaDelDia(estado.abiertas, estado.cerradas.slice(0, 300));
 /** Lo que arriesga ella en cada una. Se gana subiéndolo con resultados que no sean suerte, y se baja solo cuando va mal. */
 const suRiesgo = () => limites.riesgo(estado.cerradas.filter(x => limites.sola(x) && x.confirmada && !x.sinDato), broker.configRiesgo().riesgoEurObjetivo);
-function puedeElla(pedro = false) {
+function puedeElla(pedro = false, auto = false) {
     if (!broker.esDemo()) return 'esta cuenta no es la demo';
     if (estado.pausaGeneral) return 'Pedro tiene el laboratorio en pausa';
     if (estadoFrenoDiario().activo) return 'ha saltado el freno diario del laboratorio';
-    return limites.puede(cuentaElla(), { pedro, riesgo: suRiesgo().eur });
+    return limites.puede(cuentaElla(), { pedro, auto, riesgo: suRiesgo().eur * (auto ? .5 : 1) });
 }
 /** p: { activo, lado, stop, objetivo, atr15, atr4h, razon, plan, pedro, ensayo }. Con «ensayo» solo dice si se podría. Vuelve a mirar el precio y todos los límites justo antes de enviar. */
 async function abrirElla(p) {
@@ -790,17 +790,17 @@ async function abrirElla(p) {
     if (!sym) return no(`${p.activo} no está en el laboratorio`);
     if (!await ocupar()) return no('el laboratorio está ocupado');
     try {
-        const motivo = puedeElla(p.pedro); if (motivo) return no(motivo);
+        const motivo = puedeElla(p.pedro, p.auto); if (motivo) return no(motivo);
         if (sym.pausado) return no(`${p.activo} está en pausa`);
         if (!catalogo.enVentanaEntrada(sym, Date.now(), relojUS)) return no(`el mercado de ${p.activo} está cerrado o a punto de cerrar`);
         const fiesta = calendario.impide(sym, Date.now(), p.pedro ? 0 : 15); if (fiesta) return no(fiesta);
         const d = await broker.diferencial(sym.id).catch(() => null), dir = p.lado === 'compra' ? 1 : p.lado === 'venta' ? -1 : 0;
-        const v = limites.revisar({ activo: p.activo, turno: sym.turno, dir, stop: p.stop, objetivo: p.objetivo, pedro: p.pedro }, { ...(d || {}), atr15: p.atr15, atr4h: p.atr4h }, cuentaElla());
+        const v = limites.revisar({ activo: p.activo, turno: sym.turno, dir, stop: p.stop, objetivo: p.objetivo, pedro: p.pedro, auto: p.auto }, { ...(d || {}), atr15: p.atr15, atr4h: p.atr4h }, cuentaElla());
         if (!v.ok) return no(v.error);
         const pos = {
-            est: 'ana', de: p.pedro ? 'pedro' : 'ella', casilla: `ana_1H_${p.activo}_${dir > 0 ? 'C' : 'V'}`, s: p.activo, tf: '1H', lado: dir > 0 ? 'C' : 'V', dir, salida: 'ANA', turno: sym.turno,
+            est: 'ana', de: p.pedro ? 'pedro' : p.auto ? 'auto' : 'ella', casilla: `ana_1H_${p.activo}_${dir > 0 ? 'C' : 'V'}`, s: p.activo, tf: '1H', lado: dir > 0 ? 'C' : 'V', dir, salida: 'ANA', turno: sym.turno,
             abierta: new Date().toISOString(), entrada: v.entrada, atr: p.atr15, riesgo: v.riesgo, sl: +p.stop, tp: +p.objetivo, mejor: v.entrada, armada: false, velas: 0, ultVela: null,
-            riesgoEur: suRiesgo().eur, score: null, nivelFamilias: '-', motivoP9: String(p.razon || '').slice(0, 160), plan: p.plan || null
+            riesgoEur: suRiesgo().eur * (p.auto ? .5 : 1), score: null, nivelFamilias: '-', motivoP9: String(p.razon || '').slice(0, 160), plan: p.plan || null
         };
         await broker.cargarEspecificaciones([sym.id]).catch(() => { });
         const t = broker.calcularVolumenRiesgo(sym, pos);
@@ -838,13 +838,22 @@ async function ajustarElla(casilla, stop) {
         return { ok: true, stop: pos.sl };
     } finally { corriendo = false; }
 }
+/** El precio de ahora de una suya, y hasta dónde llegó a ganar y a perder. Sirve para cuidarla y, al cerrarse, para aprender. */
+async function medirElla(casilla) {
+    const pos = estado.abiertas.find(p => p.casilla === casilla && limites.suya(p)); if (!pos || !(pos.riesgo > 0)) return null;
+    const sym = catalogo.mapaActivos(estado)[pos.s], d = sym && await broker.diferencial(sym.id).catch(() => null), px = d && (pos.dir > 0 ? d.venta : d.compra); if (!px) return null;
+    const R = (px - pos.entrada) * pos.dir / pos.riesgo; pos.maxR = +Math.max(pos.maxR || 0, R).toFixed(2); pos.minR = +Math.min(pos.minR || 0, R).toFixed(2);
+    return { precio: px, R: +R.toFixed(2), maxR: pos.maxR, minR: pos.minR };
+}
+/** Para saber si todo va: cuándo dio la última señal el motor y si Pepperstone contesta. */
+async function vida() { const c = await broker.estadoCuenta().catch(() => null); return { latido: Date.parse(estado.latido) || 0, broker: c && c.ok ? Date.parse(c.actualizado) || 0 : 0, saldoEur: c && c.ok ? c.balanceEur : null, mantenimiento: !!broker.enMantenimiento().activo }; }
 /** Todo lo suyo, para ella y para la pantalla. Las que ordena Pedro van marcadas y no cuentan en su nota. */
 function deElla() {
     const c = cuentaElla(), px = s => estado.precios && estado.precios[s] && estado.precios[s].precio, R = x => x == null ? null : +x.toFixed(2);
     return {
         demo: broker.esDemo(), mando: mandaElla() ? 'ella' : 'todos', riesgo: suRiesgo(), hoy: { aperturas: c.aperturas, eur: c.eur, racha: c.racha, enRiesgo: c.enRiesgo }, impide: puedeElla(),
-        abiertas: c.abiertas.map(p => ({ casilla: p.casilla, activo: p.s, de: p.de, lado: p.dir < 0 ? 'venta' : 'compra', entrada: p.entrada, stop: p.sl, objetivo: p.tp, precio: px(p.s) || null, R: px(p.s) && p.riesgo > 0 ? R((px(p.s) - p.entrada) * p.dir / p.riesgo) : null, eur: p.real && p.real.riesgoEstimadoEur, abierta: p.abierta, razon: p.motivoP9, plan: p.plan })),
-        cerradas: estado.cerradas.filter(x => limites.suya(x) && x.confirmada && !x.sinDato).slice(0, 400).map(x => ({ id: String(x.dealId), activo: x.s, de: x.de, lado: x.dir < 0 ? 'venta' : 'compra', R: x.R, eur: x.euros, motivo: x.motivo, abierta: x.abierta, cerrada: x.cerradaBroker || x.cerrada, entrada: x.entrada, salida: x.salidaPrecio, plan: x.plan, razon: x.motivoP9 }))
+        abiertas: c.abiertas.map(p => ({ casilla: p.casilla, activo: p.s, de: p.de, lado: p.dir < 0 ? 'venta' : 'compra', entrada: p.entrada, stop: p.sl, objetivo: p.tp, precio: px(p.s) || null, R: px(p.s) && p.riesgo > 0 ? R((px(p.s) - p.entrada) * p.dir / p.riesgo) : null, eur: p.real && p.real.riesgoEstimadoEur, abierta: p.abierta, razon: p.motivoP9, plan: p.plan, dir: p.dir, riesgo: p.riesgo, atr: p.atr, maxR: p.maxR || 0, minR: p.minR || 0, conStop: !!(p.real && p.real.slServidor != null) })),
+        cerradas: estado.cerradas.filter(x => limites.suya(x) && x.confirmada && !x.sinDato).slice(0, 400).map(x => ({ id: String(x.dealId), activo: x.s, de: x.de, lado: x.dir < 0 ? 'venta' : 'compra', R: x.R, eur: x.euros, motivo: x.motivo, abierta: x.abierta, cerrada: x.cerradaBroker || x.cerrada, entrada: x.entrada, salida: x.salidaPrecio, plan: x.plan, razon: x.motivoP9, maxR: x.maxR == null ? null : x.maxR, riesgo: x.riesgo, tp: x.tp }))
     };
 }
 
@@ -1170,6 +1179,8 @@ module.exports = {
     ajustarElla,
     puedeElla,
     deElla,
+    medirElla,
+    vida,
     avisosLab,
     paraMetodo,
     mandar,

@@ -32,7 +32,7 @@ const MEJORA = { type: 'OBJECT', properties: { flojo: S('STRING'), idea: S('STRI
 const DIA_REPASO = { type: 'OBJECT', properties: { repaso: S('STRING'), manana: S('STRING') }, required: ['repaso', 'manana'] };
 const corto = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
-/** c: { T(), casa, apuntar(), pensar(texto, esquema), buscar(texto), mirar(video), interes(l), motor() } */
+/** c: { T(), casa, apuntar(), pensar(texto, esquema), buscar(texto), mirar(video), interes(l), informe(), motor() } */
 module.exports = function jornada(c) {
     const T = () => { const t = c.T(); if (!t.normas) t.normas = NORMAS.map(texto => ({ id: c.casa.nuevoId(), texto })); t.plan = t.plan || {}; t.niveles = t.niveles || []; t.estudios = t.estudios || []; t.mejoras = t.mejoras || []; t.videos = t.videos || []; t.hecho = t.hecho || {}; return t; };
     const hoy = () => dia(Date.now()), planes = () => Object.values(T().plan).filter(p => Date.now() < p.hasta);      // el de Asia se escribe antes de medianoche y vale hasta que cierra Hong Kong
@@ -146,6 +146,7 @@ module.exports = function jornada(c) {
     function toca(ahora = Date.now(), dinero = () => true) {
         const eu = calendario.region('EU', ahora), us = calendario.region('US', ahora), as = calendario.region('AS', ahora), h = hora(ahora), va = (k, si, para) => si && una(k).veces < 2 && dinero(para);
         for (const [r, s] of [['US', us], ['EU', eu], ['AS', as]]) if (va('plan:' + r, s && ahora > s.abre - PLAN_ANTES[0] * MIN && ahora < s.abre - PLAN_ANTES[1] * MIN, 'plan')) return 'plan:' + r;
+        if (va('informe', new Date(ahora).toLocaleDateString('en', { timeZone: ROMA, weekday: 'short' }) === 'Sun' && h >= 18 && h < 22, 'plan')) return 'informe';
         const fin = Math.max(us ? us.cierra : 0, eu ? eu.cierra : 0), sesion = fin > 0;
         if (va('repaso', sesion && ahora > fin + 10 * MIN && ahora < fin + 100 * MIN, 'repaso')) return 'repaso';
         if (va('estudio', sesion ? h === 22 && ahora > fin + 20 * MIN || h === 23 : h >= 11 && h < 14, 'estudio')) return 'estudio';
@@ -154,7 +155,7 @@ module.exports = function jornada(c) {
     }
     async function hacer(k) {
         const u = una(k); u.marcar(u.veces + 1);      // si falla, lo intenta una vez más y no insiste
-        if (k.startsWith('plan:')) await preparar(k.slice(5)); else if (k === 'repaso') await repasarDia(); else if (k === 'estudio2' && !(Date.now() - Date.parse((T().mejoras.filter(x => !x.video).slice(-1)[0] || {}).a) < 5 * 864e5)) await mejorar();
+        if (k.startsWith('plan:')) await preparar(k.slice(5)); else if (k === 'informe') await c.informe(); else if (k === 'repaso') await repasarDia(); else if (k === 'estudio2' && !(Date.now() - Date.parse((T().mejoras.filter(x => !x.video).slice(-1)[0] || {}).a) < 5 * 864e5)) await mejorar();
         else { const t = T(); t.tocaVideo = !t.tocaVideo; if (!t.tocaVideo || (await verVideo()).vacio) await estudiar(); }      // un día vídeo y otro lectura; si no hay vídeo que valga, lee
         u.marcar(9);
     }

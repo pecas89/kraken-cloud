@@ -111,7 +111,7 @@ Pocas condiciones (de 1 a 3) y números redondos: cuantas más reglas, más fác
     }
     /** Las que están en papel, medidas solo con las velas que han salido desde que aprobaron. */
     async function repasarPapel(lista = E().estrategias.filter(x => x.papel)) {
-        for (const x of lista.slice(-8)) {
+        for (const x of lista.slice(-24)) {
             try {
                 const sym = await mercado.resolver(x.activo), velas = mercado.cerradas(await mercado.velas(sym, x.regla.marco, 1500), x.regla.marco);
                 Object.assign(x.papel, await taller.aparte({ que: 'papel', velas, regla: x.regla, costes: taller.costes(sym), desde: Date.parse(x.papel.desde) }), { visto: new Date().toISOString() });
@@ -161,7 +161,7 @@ Pocas condiciones (de 1 a 3) y números redondos: cuantas más reglas, más fác
         return {
             activo: sym.clave, nombre: sym.desc || sym.nombre, digitos: l.digitos, precio: l.precio, cambioDia: l.cambioDia == null ? null : l.cambioDia, abierto: l.abierto, marco: m.marco, vigilada: E().vigila.includes(sym.clave), ...g, soportes: l.soportes, resistencias: l.resistencias,
             marcos: Object.fromEntries(Object.entries(l.marcos).map(([t, x]) => [t, { tendencia: x.tendencia.split(',')[0], rsi: Math.round(x.rsi) }])), noticias: n, broker: k && mercado.contarCondiciones(k), operaciones: ops,
-            estrategias: suyas(sym.clave).slice(-5).reverse().map(x => ({ id: x.id, nombre: x.regla.nombre, texto: taller.enPalabras(x.regla), nota: x.examen.nota, porque: x.examen.porque, examen: x.examen.examen, papel: x.papel || null, curva: x.examen.curva, examenDesde: x.examen.examenDesde }))
+            estrategias: suyas(sym.clave).slice(-5).reverse().map(x => ({ id: x.id, nombre: x.regla.nombre, texto: taller.enPalabras(x.regla), nota: x.examen.nota, porque: x.examen.porque, examen: x.examen.examen, papel: x.papel || null, curva: x.examen.curva, examenDesde: x.examen.examenDesde, sola: !!x.auto }))
         };
     }
 
@@ -173,5 +173,5 @@ Pocas condiciones (de 1 a 3) y números redondos: cuantas más reglas, más fác
         try { const s = await mercado.vigilar(e.vigila); if (s.length) { e.loVisto = [...e.loVisto, ...s].slice(-40); casa.guardar(); } return s; } finally { ocupada = false; }
     }
 
-    return { hacer, contexto, pantalla, vigilar, noticias, estudiar: (sym, leido) => crear(sym, '', '', leido), probarEn, _test: { crear, buscar, archivar, resultado, repasarPapel, reiniciar: () => { ultima = 0; } } };
+    return { hacer, contexto, pantalla, vigilar, noticias, estudiar: (sym, leido) => crear(sym, '', '', leido), probarEn, repasarPapel: () => repasarPapel(), _test: { crear, buscar, archivar, resultado, repasarPapel, reiniciar: () => { ultima = 0; } } };
 };

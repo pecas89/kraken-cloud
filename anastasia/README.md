@@ -88,6 +88,14 @@ Trabaja las 24 horas en Pepperstone: de noche Australia (AUS200), Japón (JPN225
 4. **Límites** (`limites.js`, cuentas y no IA): el motor los comprueba justo antes de enviar, con el precio de ese momento. Siempre con stop; si Pepperstone no lo acepta, cierra al instante. Unos 10 € por operación (hasta 15, o algo más si se lo ha ganado), cinco abiertas, dos en la misma dirección por región (Sídney, Tokio y Hong Kong cuentan como una), ocho al día y como mucho tres en Asia, unos 60 € en juego al día y parar tras tres pérdidas seguidas. El stop solo se mueve para proteger. Solo funciona con el servidor de demo.
 5. **Diario y repaso**: apunta cada decisión y, al cerrarse, qué hizo bien o mal. Los resultados salen de Pepperstone, no de lo que diga ella. Con menos de 30 cerradas no hay conclusión, y después se da el margen de error.
 
+### Lo que hace cada minuto, sin gastar IA
+
+- **Se mira a sí misma** (`salud.js`): si Pepperstone y la IA contestan, si mira el mercado cuando toca, si el motor da señales y si todo lo abierto tiene stop. Lo grave que dura diez minutos se lo dice a Pedro, y también cuando se arregla; de noche espera a las nueve. Si se apaga el ordenador entero no puede avisar.
+- **Cuida lo abierto**: con los números de su método lleva el stop a la entrada, sigue al precio o cierra lo que no avanza. Nunca aleja un stop. Apunta hasta dónde llegó a ganar cada una, para aprender. Las de Pedro no las toca.
+- **Sus estrategias automáticas** (`automatas.js`): sube la que aprueba el examen y además gana 30 operaciones en papel. Abre con la mitad de riesgo, cuatro a la vez como mucho y dentro del mismo tope de dinero del día. Si en vivo pierde 5 R desde su mejor momento, o 0,2 R de media en diez operaciones, baja a papel. Lo de papel se mide cada seis horas.
+
+**Los domingos de 18 a 22** escribe su informe y se mide (`vara.js`): contra entrar al azar en los mismos mercados, días, stops y objetivos, y contra comprar el S&P 500 y esperar. Las cuentas las hace el programa. Pruebas: `anastasia/autonomia.test.js`.
+
 ### Su jornada
 
 La lleva ella sola, mirando el reloj (`calendario.js` y `jornada.js`):

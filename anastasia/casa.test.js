@@ -17,7 +17,7 @@ require.cache[require.resolve('./motor')] = {
         pausarTodo: p => { hechos.push(['todo', p]); return { ok: true }; },
         alternarPausaActivo: (c, p) => { hechos.push([c, p]); return { ok: true }; },
         puedeElla: () => null, abrirElla: async o => { hechos.push(['abre', o.activo, o.lado, o.pedro]); return { ok: true, casilla: 'ana_1H_NVDA_C', activo: o.activo, lado: o.lado, entrada: 100, stop: o.stop, objetivo: o.objetivo, gana: 2, riesgoEur: 10 }; },
-        deElla: () => ({ demo: true, hoy: { aperturas: 0, eur: 0, racha: 0, enRiesgo: 0 }, impide: null, mando: 'ella', riesgo: { eur: 10, porque: 'lo normal' }, abiertas: [], cerradas: [] }), avisosLab: () => [], paraMetodo: () => ({ cerradas: [], sombras: [] }), mandar: q => { hechos.push(['mando', q]); return { ok: true }; },
+        deElla: () => ({ demo: true, hoy: { aperturas: 0, eur: 0, racha: 0, enRiesgo: 0 }, impide: null, mando: 'ella', riesgo: { eur: 10, porque: 'lo normal' }, abiertas: [], cerradas: [] }), medirElla: async () => null, vida: async () => ({ latido: Date.now(), broker: Date.now(), saldoEur: 987.5, mantenimiento: false }), avisosLab: () => [], paraMetodo: () => ({ cerradas: [], sombras: [] }), mandar: q => { hechos.push(['mando', q]); return { ok: true }; },
         cerrarAMano: async c => { hechos.push(['cerrar', c]); return { ok: false, error: 'Pepperstone no ha aceptado el cierre. Sigue abierta.' }; },
         resumen: () => ({ activos: [{ clave: 'NVDA', desc: 'Nvidia' }], abiertas: [{ casilla: 'p6_5m_P6X', est: 'p6', tf: '5m', s: 'XAUUSD', dir: -1, flotanteR: 0.4 }] }),
         resumenConCuenta: async () => ({

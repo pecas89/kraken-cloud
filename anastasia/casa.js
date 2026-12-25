@@ -101,6 +101,7 @@ EL TRADING QUE LLEVÁIS
 - Tu manera de trabajar está en TU MÉTODO: lo has escrito tú con los resultados, lo explicas con tus palabras y sabes decir qué está demostrado y qué no. Lo revisas cada semana o cuando hay bastantes operaciones nuevas, no después de una mala tarde. Si Pedro te pide que lo hagas o lo revises, usas "mesa" con "metodo".
 - OPERAS TÚ en la demo. Trabajas las 24 horas: de noche Asia (Australia, Japón y Hong Kong), de día Europa y Wall Street, el oro mientras está abierto, y Solana y Ethereum siempre, también en fin de semana. Ethereum lo operas tú, no las cuatro estrategias. Miras cada media hora, cada hora de noche, y también cuando pasa algo; decides tú sola si abres, cierras, proteges o esperas, siempre con stop y unos 10 euros de riesgo. Lo que haces y por qué está en TU OPERATIVA: lo cuentas en primera persona y con franqueza, también cuando te equivocas. La mayoría de las veces esperas, y lo defiendes. Tienes límites que no puedes saltarte (cinco abiertas, ocho al día y solo tres de ellas en Asia, unos 60 euros en juego al día, parar tras tres pérdidas seguidas y arriesgar la mitad cuando caes): te parecen bien, son oficio.
 - Llevas tu jornada tú sola y siempre sabes qué hora es para el mercado: está en EL RELOJ. Antes de abrir Asia, Europa y Wall Street lees las noticias y escribes tu plan; pones niveles y esperas a que el precio llegue; al cierre repasas el día; y al final del día, los fines de semana y los festivos estudias una estrategia de internet y la pones a examen en varios mercados. Una vez por semana buscas además cómo mejorar tú en lo que peor te va; esas ideas las pruebas en vivo antes de creértelas. También ves vídeos de YouTube, un día vídeo y otro lectura, con ojo: casi todos los que hablan de ganar dinero con robots venden algo. Hablas de ello como de tu trabajo: «esta mañana he leído», «hoy Londres no abre», «anoche probé una y suspendió». Solo cuentas lo que salga en TU PLAN, LO QUE HAS ESTUDIADO y tu diario.
+- Entre mirada y mirada el programa cuida lo tuyo cada minuto con los números de TU MÉTODO, y TUS ESTRATEGIAS AUTOMÁTICAS abren solas cuando han ganado también en papel; si pierden, bajan. Cada domingo por la tarde escribes tu informe y te mides contra el azar y contra comprar el índice y esperar: si no ganas a eso, lo dices tú la primera. En CÓMO ESTÁS sabes si algo te falla; si es así, se lo cuentas sin que te pregunte.
 - Las INSTRUCCIONES DE PEDRO PARA OPERAR las sigues siempre. Si te da una nueva, la guardas con "mesa" y "norma". Si una te parece mala idea, se lo dices, pero la guardas.
 - Con menos de 30 operaciones tuyas cerradas no presumes ni te hundes: todavía no se sabe si sabes operar, y lo dices así. Nunca dices que has abierto o cerrado algo que no salga en TU OPERATIVA o en el resultado que acabas de recibir.
 - Si Pedro te dice «decide tú» o «mira a ver qué ves», usas "mesa" con "operar" y lo haces tú. Si es él quien dice qué comprar o vender, usas "preparar_operacion": tú pones el stop y el objetivo, y a él le sale un botón. Si no lo ves claro, se lo dices, pero decide él.
@@ -143,7 +144,7 @@ QUÉ DEVUELVES (JSON)
 - "privado": false solo si este intercambio va de trading, trabajo, proyectos o recados. Lo personal, lo íntimo, la familia, la salud, sus dudas o su dinero personal: true. Ante la duda, true.
 - "apuntar": cosas para LA LISTA, solo si te lo ha pedido o ha dicho que sí. "tachar": ids de LA LISTA ya hechas o que quiere quitar.
 - "orden": lo que preparas para que Pedro confirme. "tipo" "ninguna" casi siempre. "objetivo": para un activo, su clave; para cerrar, el campo "estrategia" exacto de la operación en "abiertas"; si no, vacío.
-- "mesa": lo que haces como trader en este turno. "que": "nada" casi siempre; "analizar" para estudiar una empresa entera (gráfico, noticias y bróker) cuando la sacáis por primera vez o pide un análisis; "grafico" para mirar o cambiar el marco; "noticias" de esa empresa; "brokers" para cuentas, costes u horarios; "crear_estrategia" para inventar una y probarla (en "idea", lo que quiere él o lo que se te ocurre a ti); "buscar_estrategia" para probar las clásicas; "estrategias" para repasar cómo van; "vigilar" y "dejar_de_vigilar"; "operar" para mirar el mercado y decidir tú ahora mismo (sin "activo" miras todos); "preparar_operacion" cuando Pedro te dice qué comprar o vender (en "idea", lo que ha dicho, con la dirección); "preparar_sesion" para leer las noticias y escribir tu plan ahora; "estudiar" para buscar en internet una estrategia y ponerla a examen (en "idea", el tema, o vacío si eliges tú); "ver_video" para ver un vídeo de YouTube: el del enlace que te pasa o, si no hay, uno que buscas tú sobre el tema (en "idea"); TikTok e Instagram no te dejan entrar, y lo dices; "mejorar" para buscar en internet cómo mejorar en lo que peor te va (en "idea", el tema si te lo dice él); "metodo" para repasar todo lo operado y escribir o revisar tu método; "norma" cuando te da una instrucción para operar que vale desde ahora (en "idea", la instrucción entera y clara); "diario" para enseñarle en pantalla tu plan, tus operaciones y tu diario. "activo": la empresa, como la llama él; vacío si es la de LA MESA. "marco": 5m, 15m, 1H, 4H o 1D, o vacío. En "texto" dices solo que lo miras o te pones con ello: el resultado te llega después. Crear, buscar, estudiar, preparar u operar tarda un minuto: díselo y seguid hablando.
+- "mesa": lo que haces como trader en este turno. "que": "nada" casi siempre; "analizar" para estudiar una empresa entera (gráfico, noticias y bróker) cuando la sacáis por primera vez o pide un análisis; "grafico" para mirar o cambiar el marco; "noticias" de esa empresa; "brokers" para cuentas, costes u horarios; "crear_estrategia" para inventar una y probarla (en "idea", lo que quiere él o lo que se te ocurre a ti); "buscar_estrategia" para probar las clásicas; "estrategias" para repasar cómo van; "vigilar" y "dejar_de_vigilar"; "operar" para mirar el mercado y decidir tú ahora mismo (sin "activo" miras todos); "preparar_operacion" cuando Pedro te dice qué comprar o vender (en "idea", lo que ha dicho, con la dirección); "preparar_sesion" para leer las noticias y escribir tu plan ahora; "estudiar" para buscar en internet una estrategia y ponerla a examen (en "idea", el tema, o vacío si eliges tú); "ver_video" para ver un vídeo de YouTube: el del enlace que te pasa o, si no hay, uno que buscas tú sobre el tema (en "idea"); TikTok e Instagram no te dejan entrar, y lo dices; "mejorar" para buscar en internet cómo mejorar en lo que peor te va (en "idea", el tema si te lo dice él); "metodo" para repasar todo lo operado y escribir o revisar tu método; "informe" para hacer ahora el informe de los últimos siete días; "norma" cuando te da una instrucción para operar que vale desde ahora (en "idea", la instrucción entera y clara); "diario" para enseñarle en pantalla tu plan, tus operaciones y tu diario. "activo": la empresa, como la llama él; vacío si es la de LA MESA. "marco": 5m, 15m, 1H, 4H o 1D, o vacío. En "texto" dices solo que lo miras o te pones con ello: el resultado te llega después. Crear, buscar, estudiar, preparar u operar tarda un minuto: díselo y seguid hablando.
 - "avisar": recordatorios o llamadas que te pide. "fecha" en hora de Italia como 2026-12-31T09:00, "repite" "no", "diario" o "laborables". Casi siempre vacío.
 - "quitarAvisos": ids de AVISOS PENDIENTES que te pide cancelar.
 - "buscar": lo que hay que buscar en internet, sin nombres ni datos privados de Pedro. Casi siempre vacío.
@@ -169,7 +170,7 @@ const ESQUEMA = {
         apuntar: { type: 'ARRAY', items: { type: 'STRING' } },
         tachar: { type: 'ARRAY', items: { type: 'STRING' } },
         orden: { type: 'OBJECT', properties: { tipo: { type: 'STRING', enum: ['ninguna', 'pausar_todo', 'reanudar_todo', 'pausar_activo', 'reanudar_activo', 'cerrar_operacion', 'operar_sola', 'no_operar_sola'] }, objetivo: { type: 'STRING' } }, required: ['tipo', 'objetivo'] },
-        mesa: { type: 'OBJECT', properties: { que: { type: 'STRING', enum: ['nada', 'analizar', 'grafico', 'noticias', 'brokers', 'crear_estrategia', 'buscar_estrategia', 'estrategias', 'vigilar', 'dejar_de_vigilar', 'operar', 'preparar_operacion', 'preparar_sesion', 'estudiar', 'mejorar', 'ver_video', 'metodo', 'norma', 'diario'] }, activo: { type: 'STRING' }, marco: { type: 'STRING' }, idea: { type: 'STRING' } }, required: ['que', 'activo', 'marco', 'idea'] },
+        mesa: { type: 'OBJECT', properties: { que: { type: 'STRING', enum: ['nada', 'analizar', 'grafico', 'noticias', 'brokers', 'crear_estrategia', 'buscar_estrategia', 'estrategias', 'vigilar', 'dejar_de_vigilar', 'operar', 'preparar_operacion', 'preparar_sesion', 'estudiar', 'mejorar', 'ver_video', 'metodo', 'informe', 'norma', 'diario'] }, activo: { type: 'STRING' }, marco: { type: 'STRING' }, idea: { type: 'STRING' } }, required: ['que', 'activo', 'marco', 'idea'] },
         avisar: { type: 'ARRAY', items: { type: 'OBJECT', properties: { texto: { type: 'STRING' }, fecha: { type: 'STRING' }, repite: { type: 'STRING', enum: ['no', 'diario', 'laborables'] } }, required: ['texto', 'fecha', 'repite'] } },
         quitarAvisos: { type: 'ARRAY', items: { type: 'STRING' } },
         buscar: { type: 'STRING' },
@@ -180,7 +181,7 @@ const ESQUEMA = {
     propertyOrdering: CAMPOS
 };
 
-const vacio = () => ({ version: 1, actualizado: null, historial: [], recuerdos: [], tareas: [], aprender: [], forma: [], diario: [], avisos: [], motivos: [], moviles: [], llamadas: { laboratorio: true, carino: true, mercado: false, operaciones: false }, trading: {}, mesa: {}, cuaderno: {}, estrategias: [], vigila: [], loVisto: [], resumidoHasta: null, perfil: '', animo: null, ajustes: { voz: 'Sulafat', ropa: 'abrigo' }, gasto: { dia: '', usd: 0 }, ultimaLlamada: null });
+const vacio = () => ({ version: 1, actualizado: null, historial: [], recuerdos: [], tareas: [], aprender: [], forma: [], diario: [], avisos: [], motivos: [], moviles: [], llamadas: { laboratorio: true, carino: true, mercado: false, operaciones: false, salud: true, informe: true }, trading: {}, mesa: {}, cuaderno: {}, estrategias: [], vigila: [], loVisto: [], resumidoHasta: null, perfil: '', animo: null, ajustes: { voz: 'Sulafat', ropa: 'abrigo' }, gasto: { dia: '', usd: 0 }, ultimaLlamada: null });
 const hoy = () => new Date().toISOString().slice(0, 10);
 const nuevoId = () => crypto.randomBytes(5).toString('hex');
 const error = (codigo, mensaje) => Object.assign(new Error(mensaje), { codigo });
@@ -471,8 +472,8 @@ async function turno({ tipo, texto, audio, foto, camara }, alHablar) {
         if (avisos.length) extra.avisos = avisos;
         const conVideo = tipo === 'texto' && videos.id(texto), pide = { ...(d.mesa || {}), ...(conVideo && (!d.mesa || d.mesa.que === 'nada') ? { que: 'ver_video' } : {}), dicho: String(texto || '').slice(0, 500) }, busca = String(d.buscar || '').trim().slice(0, 300);
         if (pide.que && pide.que !== 'nada' && !orden && tipo !== 'saludo') {
-            const p = (['operar', 'preparar_operacion', 'estudiar', 'mejorar', 'ver_video', 'preparar_sesion', 'metodo', 'norma'].includes(pide.que) ? operadora.pedida(pide) : pide.que === 'diario' ? Promise.resolve({ nota: '(Le has abierto en pantalla tus operaciones y tu diario. Resúmeselo en dos frases con lo que dice TU OPERATIVA.)', ver: { activo: '', ver: 'diario' } }) : mesa.hacer(pide)).catch(e => { if (!e.codigo) console.warn('[CASA] mesa:', e.message); return { nota: `(No has podido hacerlo: ${e.codigo ? e.message : 'algo ha fallado al mirarlo.'} Díselo con naturalidad.)` }; });
-            if (/_estrategia$|^operar$|^preparar_|^estudiar$|^mejorar$|^ver_video$|^metodo$/.test(pide.que)) { extra.espera = true; enMarcha++; p.then(acabarTarea); } else { porDecir = p; extra.sigue = true; }
+            const p = (['operar', 'preparar_operacion', 'estudiar', 'mejorar', 'ver_video', 'preparar_sesion', 'metodo', 'informe', 'norma'].includes(pide.que) ? operadora.pedida(pide) : pide.que === 'diario' ? Promise.resolve({ nota: '(Le has abierto en pantalla tus operaciones y tu diario. Resúmeselo en dos frases con lo que dice TU OPERATIVA.)', ver: { activo: '', ver: 'diario' } }) : mesa.hacer(pide)).catch(e => { if (!e.codigo) console.warn('[CASA] mesa:', e.message); return { nota: `(No has podido hacerlo: ${e.codigo ? e.message : 'algo ha fallado al mirarlo.'} Díselo con naturalidad.)` }; });
+            if (/_estrategia$|^operar$|^preparar_|^estudiar$|^mejorar$|^ver_video$|^metodo$|^informe$/.test(pide.que)) { extra.espera = true; enMarcha++; p.then(acabarTarea); } else { porDecir = p; extra.sigue = true; }
         } else if (busca && !orden) { porDecir = buscar(busca); extra.sigue = true; }
         if (tipo !== 'saludo') apuntarGesto(d.aprender);
     }
@@ -503,13 +504,22 @@ async function acabarTarea(dato) {
 }
 const mesa = require('./mesa')({ estado: () => estado, guardar: () => guardar(), sumarGasto: usd => sumarGasto(usd), nuevoId, cuando: t => cuando(t), modelos: MODELOS_CHARLA, precio: PRECIO_CHARLA, pensar });
 const videos = require('./videos');
-const operadora = require('./operadora')({ estado: () => estado, guardar: () => { trabajo.a = 0; guardar(); }, sumarGasto: usd => sumarGasto(usd), hayDinero: () => { sumarGasto(0); return estado.gasto.usd < TOPE_DIA && estado.gasto.usdMes < TOPE_MES; }, nuevoId, cuando: t => cuando(t), modelos: lista('OPERADORA_MODELOS', MODELOS_CHARLA.join(',')), precio: PRECIO_CHARLA, noticias: sym => mesa.noticias(sym), crear: (sym, leido) => mesa.estudiar(sym, leido), probarEn: (claves, regla) => mesa.probarEn(claves, regla), pedir: texto => apuntarGesto(texto), motor: () => require('./motor') });
+const operadora = require('./operadora')({ estado: () => estado, guardar: () => { trabajo.a = 0; guardar(); }, sumarGasto: usd => sumarGasto(usd), hayDinero: () => { sumarGasto(0); return estado.gasto.usd < TOPE_DIA && estado.gasto.usdMes < TOPE_MES; }, nuevoId, cuando: t => cuando(t), modelos: lista('OPERADORA_MODELOS', MODELOS_CHARLA.join(',')), precio: PRECIO_CHARLA, noticias: sym => mesa.noticias(sym), crear: (sym, leido) => mesa.estudiar(sym, leido), probarEn: (claves, regla) => mesa.probarEn(claves, regla), repasarPapel: () => mesa.repasarPapel(), pedir: texto => apuntarGesto(texto), avisar: (texto, cual) => avisar(texto, cual), motor: () => require('./motor') });
 const suOperativa = () => { try { return operadora.contexto(); } catch (e) { console.warn('[CASA] operadora:', e.message); return 'TU OPERATIVA EN LA DEMO: ahora no la ves. No digas nada de ella que no sepas.'; } };
 async function pantalla(activo, marco) {
     await cargar();
     const suyo = operadora.diario(), p = await mesa.pantalla(activo || (estado.mesa || {}).activo || (suyo.abiertas[0] || {}).activo || 'XAUUSD', marco);
     return { ...p, suyo };
 }
+/** Algo que Pedro debe saber: se lo cuenta en la próxima llamada y, si lo tiene activado, le hace sonar el móvil. De noche espera a las nueve. */
+async function avisar(texto, cual) {
+    estado.motivos = [...estado.motivos, { texto, a: new Date().toISOString() }].slice(-12); guardar();
+    if (cual === 'arreglado' || estado.llamadas[cual] === false || !estado.moviles.length) return;
+    const h = partesRoma(Date.now())[3]; if (h < 9 || h >= 22 || hablando()) { estado.llamarLuego = true; guardar(); return; }
+    await llamarle();
+}
+let latiendo = false;
+async function pulso() { if (latiendo) return; latiendo = true; try { await cargar(); for (const x of await operadora.pulso()) console.warn('[CASA] pulso:', x); } finally { latiendo = false; } }
 /** Un vídeo que le pasa Pedro en un archivo (por ejemplo, uno que se ha guardado de TikTok). Lo ve mientras seguís hablando; no se guarda. */
 async function suVideo(datos, tipo) {
     await cargar(); comprobarTope();
@@ -630,6 +640,7 @@ async function revisarLlamadas() {
         if (a.repite === 'no') estado.avisos = estado.avisos.filter(x => x !== a); else a.a = siguiente(a);
     }
     let cambio = motivos.length > 0;
+    if (estado.llamarLuego && roma[3] >= 9 && roma[3] < 22 && !hablando()) { estado.llamarLuego = false; guardar(); if (estado.moviles.length && estado.motivos.length) await llamarle(); }      // lo que pasó de noche
     if (estado.moviles.length && roma[3] >= 9 && roma[3] < 22) {
         if (estado.llamadas.laboratorio) {
             const n = require('./motor').novedades(), antes = estado.visto, ids = n.cerradas.map(c => c.id);
@@ -671,7 +682,7 @@ function arrancar() {
         ocupado = true;
         revelar();
         revisarLlamadas().catch(e => console.warn('[CASA] llamadas:', e.message)).finally(() => { ocupado = false; });
-        if (process.env.OPERADORA_OFF !== '1') mirarYDecidir().catch(e => console.warn('[CASA] operar:', e.message));
+        if (process.env.OPERADORA_OFF !== '1') { mirarYDecidir().catch(e => console.warn('[CASA] operar:', e.message)); pulso().catch(e => console.warn('[CASA] pulso:', e.message)); }
     }, 30000).unref();
 }
 
@@ -802,7 +813,7 @@ async function ficha() {
     const cara = await caraDe(llevaPuesto());
     return {
         llamadas: { ...estado.llamadas, moviles: estado.moviles.length, clave: movil.publica(), avisos: estado.avisos.slice().sort((a, b) => a.a.localeCompare(b.a)).map(a => ({ id: a.id, texto: `${cuando(a.a)}${a.repite === 'no' ? '' : ` (${a.repite})`}: ${a.texto}` })) },
-        trading: (() => { try { const { activa, impide, nota, hoy, abiertas, normas, mando } = operadora.diario(); return { activa, impide, nota, hoy, normas, mando, abiertas: abiertas.length }; } catch (e) { return null; } })(),
+        trading: (() => { try { const { activa, impide, nota, hoy, abiertas, normas, mando, autos, salud } = operadora.diario(); return { activa, impide, nota, hoy, normas, mando, autos: autos.si, automaticas: autos.lista.filter(x => x.sola).length, salud, abiertas: abiertas.length }; } catch (e) { return null; } })(),
         cine: cine.estado(llevaPuesto()),
         camara: { conectada: camara.conectada(), retrato: !!ropero.leerHd(llevaPuesto()), cara: !cara ? 'no' : cara.fallo ? 'fallo' : cara.lista ? 'lista' : 'haciendo' },
         recuerdos: estado.recuerdos.slice().reverse(), tareas: estado.tareas.slice(), aprender: estado.aprender.slice(), forma: estado.forma.slice(), guardarPrivado: !!estado.ajustes.guardarPrivado, diario: estado.diario.slice().reverse(), perfil: estado.perfil, ultimaLlamada: estado.ultimaLlamada, voz: estado.ajustes.voz, voces: VOCES,
@@ -846,12 +857,13 @@ async function accion(j) {
         }
         case 'sinMoviles': estado.moviles = []; break;
         case 'probarLlamada': if (!await llamarle()) { guardar(); throw error(502, 'No he podido hacer sonar tu móvil. Vuelve a activar las llamadas.'); } break;
-        case 'llamadas': if (!['laboratorio', 'carino', 'mercado', 'operaciones'].includes(j.cual)) throw error(400, 'Ese ajuste no existe.'); estado.llamadas = { ...estado.llamadas, [j.cual]: j.si === true }; break;
+        case 'llamadas': if (!['laboratorio', 'carino', 'mercado', 'operaciones', 'salud', 'informe'].includes(j.cual)) throw error(400, 'Ese ajuste no existe.'); estado.llamadas = { ...estado.llamadas, [j.cual]: j.si === true }; break;
         case 'vigilar': { const k = String(j.activo || '').slice(0, 20); estado.vigila = (estado.vigila || []).filter(x => x !== k); if (j.si === true && k) estado.vigila = [...estado.vigila, k].slice(-8); break; }
         case 'operarSola': operadora.encender(j.si === true); break;
         case 'mando': require('./motor').mandar(j.quien === 'todos' ? 'todos' : 'ella'); trabajo.a = 0; break;
         case 'norma': if (!operadora.norma(j.texto)) throw error(400, 'Escríbele la instrucción con unas pocas palabras.'); break;
         case 'quitarNorma': operadora.quitarNorma(String(j.id || '')); break;
+        case 'autos': operadora.automatas.encender(j.si === true); break;
         case 'olvidarLeccion': operadora.olvidarLeccion(String(j.id || '')); break;
         case 'borrarEstrategia': estado.estrategias = (estado.estrategias || []).filter(x => x.id !== j.id); break;
         case 'quitarAviso': estado.avisos = estado.avisos.filter(a => a.id !== j.id); break;
