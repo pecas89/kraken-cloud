@@ -107,15 +107,11 @@ sudo docker run --rm --gpus all -e NVIDIA_DRIVER_CAPABILITIES=all -e VK_ICD_FILE
 - Las opciones «limpia» y «valentina» de `ue_cara.py` dan la misma cara.
 - `cabeza.npz.enc` está cifrado, pero no hace falta la clave: ya está descifrado en `/opt/valentina/estudio/cabeza.npz`.
 
-## El retrato que sí es ella (25-12, 4:10)
+## La cara: no rehacerla (25-12, 4:20)
 
-`valentina/retrato/`: Valentina sentada en un cuarto, de cintura para arriba, con las manos en la mesa. Está hecho así:
+Pedro ha rechazado todas las caras rehechas, también la mejor: su foto girada de frente con LivePortrait y puesta en otro cuerpo con `retrato/ponle_cara.py` (0,67). De frente se le ensancha la cara. **`quien.py` sirve para descartar, no para aprobar: aprueba Pedro.**
 
-1. Su foto original, girada de frente, sonriendo y mirando a cámara con LivePortrait (giro 1,15; mirada px 6): `cara.png.enc`, 0,79 de parecido.
-2. El cuerpo y la habitación, con FLUX.2-klein a partir de esa cara: `cuerpo-crema.png.enc`. La cara que inventa no vale (0,57).
-3. `ponle_cara.py` pone la cara del paso 1 en el cuerpo del 2, sin estirarla, y opcionalmente los ojos verdes: `valentina-cuarto.png.enc`, **0,67**. Se queda algo por debajo del 0,70 que recomienda `quien.py`; a la vista es ella. Falta que Pedro lo apruebe.
-
-Los `.enc` usan la misma clave que `estudio/foto.png.enc`.
+Lo que hay ahora es **su foto original sin tocar**: recortada (`retrato/silueta.png.enc`) y puesta delante de un cuarto vacío (`retrato/cuarto-vacio.png.enc`), en `retrato/en-cuarto.png.enc`. Para moverla, LivePortrait en la postura de la foto, sin girarla de frente: ahí conserva 0,97. Falta que Pedro la apruebe. Los `.enc` usan la misma clave que `estudio/foto.png.enc`.
 
 ## Qué falta
 
