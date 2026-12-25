@@ -455,7 +455,7 @@ function calcularVolumenRiesgo(sym, pos, cuenta = cacheCuenta) {
     const precioRef = Math.abs(+(pos && pos.entrada) || 0);
     const riesgoPorVol1 = (riesgoPts * tasaEur) / 100;
     const margenPorVol1 = ((precioRef * tasaEur) / 100) / lev;
-    const riesgoObj = RIESGO_EUR_OBJ();
+    const riesgoObj = +(pos && pos.riesgoEur) > 0 ? +pos.riesgoEur : RIESGO_EUR_OBJ();
     const maxMargenPos = MAX_MARGEN_POS_EUR();
 
     let rawVol = riesgoPorVol1 > 0 ? (riesgoObj / riesgoPorVol1) : minVol;

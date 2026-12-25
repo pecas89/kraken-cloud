@@ -71,14 +71,21 @@ Pedro nombra una empresa y ella abre el gráfico, lo mira en cinco marcos de tie
 - `public/assets/anastasia-mesa.js` — el gráfico en la llamada.
 - Pruebas: `anastasia/mercado.test.js`.
 
-## Anastasia opera (solo en la demo)
+## Anastasia lleva la cuenta (solo en la demo)
+
+Desde el 25 de diciembre de 2026 el laboratorio deja de ser una prueba: la cuenta demo la lleva ella (`mando: 'ella'` en el estado del motor). Las cuatro estrategias ya no envían órdenes. Le avisan, y lo que habrían hecho se sigue **a la sombra**: vela a vela, con costes y sin dinero, para saber si valen. Lo que tenían abierto se cierra con sus reglas. En «Memoria, ropa y voz» se puede hacer que vuelvan a abrir.
+
+**Su método** (`metodo.js`): repasa todo lo operado por estrategia, activo, lado y hora, con su margen de error, y escribe sus conclusiones, de dos a cuatro entradas, cómo sale, qué evita y qué avisos sigue, mira o ignora. Las cuentas las hace el programa, no la IA. Cada operación suya lleva el nombre de la entrada, así se ve cuál funciona en vivo; fuera de método solo abre si lo ve muy claro. Lo revisa cada semana si hay datos nuevos, o con 25 operaciones suyas más.
+
+**Lo que arriesga** (`limites.riesgo`): 10 € por operación. La mitad si cae 6 R desde su mejor momento, y 15 € solo cuando lleva 30 o más ganando por encima del margen de error.
+
 
 Trabaja las 24 horas en Pepperstone: de noche Australia (AUS200), Japón (JPN225) y Hong Kong (HK50); de día Europa y Wall Street; el oro mientras está abierto; y Solana y Ethereum siempre, también en fin de semana. Ethereum es solo de ella: las cuatro estrategias no lo operan (`soloElla`), y su número en Pepperstone se busca por el nombre al arrancar. Mira cada media hora, cada hora de noche, o antes si un gráfico que vigila da un susto, y decide ella sola. Lo normal es que espere.
 
 1. **Criba** (`operadora.js`, sin IA): lee los mercados abiertos y se queda con los que tienen algo: tendencia clara, retroceso, un nivel cerca o una estrategia suya en papel que da señal.
 2. **Decide**: Gemini ve esos gráficos, lo que tiene abierto, sus cuentas y sus lecciones. Puede abrir una, cerrar o proteger las suyas, o esperar.
 3. **Se lleva la contraria**: antes de abrir busca noticias, mira los costes y escribe el mejor argumento para no hacerlo.
-4. **Límites** (`limites.js`, cuentas y no IA): el motor los comprueba justo antes de enviar, con el precio de ese momento. Siempre con stop; si Pepperstone no lo acepta, cierra al instante. Unos 10 € por operación (15 como mucho), tres abiertas, dos en la misma dirección por región (Sídney, Tokio y Hong Kong cuentan como una), cinco al día y como mucho dos en Asia, unos 40 € en juego al día y parar tras tres pérdidas seguidas. El stop solo se mueve para proteger. Solo funciona con el servidor de demo.
+4. **Límites** (`limites.js`, cuentas y no IA): el motor los comprueba justo antes de enviar, con el precio de ese momento. Siempre con stop; si Pepperstone no lo acepta, cierra al instante. Unos 10 € por operación (hasta 15, o algo más si se lo ha ganado), cinco abiertas, dos en la misma dirección por región (Sídney, Tokio y Hong Kong cuentan como una), ocho al día y como mucho tres en Asia, unos 60 € en juego al día y parar tras tres pérdidas seguidas. El stop solo se mueve para proteger. Solo funciona con el servidor de demo.
 5. **Diario y repaso**: apunta cada decisión y, al cerrarse, qué hizo bien o mal. Los resultados salen de Pepperstone, no de lo que diga ella. Con menos de 30 cerradas no hay conclusión, y después se da el margen de error.
 
 ### Su jornada

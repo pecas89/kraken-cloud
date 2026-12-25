@@ -100,6 +100,7 @@
   .mesa-precio { color:var(--ceniza); font-size:15px; } .mesa-precio b { color:var(--marfil); font-weight:600; font-variant-numeric:tabular-nums; } .mesa-precio .mas { color:#5fd0a8; } .mesa-precio .menos { color:#ff9c8b; }
   .mesa-x { flex:none; min-height:44px; margin:-6px -6px 0 0; padding:0 8px; border:0; background:none; color:var(--miel); font-weight:500; font-size:15px; }
   .mesa-marcos, .mesa-partes { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; } .mesa-partes { grid-auto-columns:auto; gap:5px; }
+  .mesa-lista { margin:0; padding-left:18px; display:flex; flex-direction:column; gap:4px; }
   .mesa-reloj, .mesa-agenda { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; font-size:14px; line-height:1.4; color:var(--ceniza); } .mesa-reloj b, .mesa-agenda b { color:var(--marfil); font-weight:600; font-variant-numeric:tabular-nums; } .mesa-reloj .si b { color:#5fd0a8; }
   .mesa-cifra { font:500 34px/1.1 Fraunces,Georgia,serif; font-variant-numeric:tabular-nums; } .mesa-apartado { margin:6px 0 0; font-size:15px; font-weight:600; } .mesa-apunte { display:flex; flex-direction:column; gap:2px; } .mesa .boton { min-height:44px; padding:0 2px; font-size:13.5px; line-height:1.15; border-radius:11px; }
   .mesa-marcos small { display:block; font-weight:400; font-size:11.5px; color:var(--ceniza); } .mesa-marcos [aria-pressed=true] small { color:#5b4a3c; }
@@ -787,7 +788,7 @@ $('teclado').onclick = () => {
   if (soloTexto) $('texto').focus();
   if (llamada && !llamada.ocupada) escuchar();
 };
-$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Analiza Nvidia conmigo', 'Mira el mercado y decide tú', '¿Cómo te va operando?', '¿Qué plan tienes hoy?', 'Estudia una estrategia nueva', '¿Qué sabes hacer?', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
+$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Analiza Nvidia conmigo', 'Mira el mercado y decide tú', '¿Cómo te va operando?', '¿Qué plan tienes hoy?', 'Enséñame tu método', 'Estudia una estrategia nueva', '¿Qué sabes hacer?', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
   const b = document.createElement('button');
   b.className = 'boton'; b.type = 'button'; b.textContent = t;
   b.onclick = () => { if (llamada && !llamada.ocupada && !oido.hablando) { linea('tuyo', t); turno({ tipo: 'texto', texto: t }); } };
@@ -1011,7 +1012,9 @@ function pintarTrading(t, aviso) {
   if (!t) return;
   const b = document.createElement('button'); b.className = 'boton'; b.type = 'button'; b.textContent = 'Que opere sola en la demo'; b.setAttribute('aria-pressed', t.activa);
   b.onclick = async () => { b.disabled = true; try { const f = await pedir('/anastasia/casa/accion', { accion: 'operarSola', si: !t.activa }); pintarTrading(f.trading, f.trading.activa ? 'Encendido: mira el mercado de día y de noche, y decide ella.' : 'Apagado: no abrirá nada sola. Lo que tenga abierto sigue con su stop.'); } catch (e) { pintarTrading(t, e.message); } };
-  $('trading').append(b);
+  const c = document.createElement('button'), todos = t.mando === 'todos'; c.className = 'boton'; c.type = 'button'; c.textContent = 'Que abran también las cuatro estrategias'; c.setAttribute('aria-pressed', todos);
+  c.onclick = async () => { c.disabled = true; try { const f = await pedir('/anastasia/casa/accion', { accion: 'mando', quien: todos ? 'ella' : 'todos' }); pintarTrading(f.trading, f.trading.mando === 'todos' ? 'Abren ella y las cuatro estrategias.' : 'Solo abre ella. Las cuatro estrategias le avisan y se siguen midiendo sin dinero.'); } catch (e) { pintarTrading(t, e.message); } };
+  $('trading').append(b, c);
 }
 function pintarLlamadas(l, aviso) {
   const boton = (t, hacerlo, marcado) => {

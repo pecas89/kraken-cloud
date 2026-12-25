@@ -1,0 +1,86 @@
+/**
+ * EL MÉTODO DE ANASTASIA — mira todo lo que se ha operado (las cuatro estrategias, lo suyo y lo que sigue a la sombra), saca conclusiones y escribe cómo
+ * va a trabajar. Las cuentas las hace este archivo, no la IA: a ella le llegan ya con su margen de error, para que no confunda suerte con saber.
+ * Lo revisa cada semana o cuando hay bastantes operaciones nuevas; no después de cada mala tarde.
+ */
+'use strict';
+
+const mercado = require('./mercado');
+const calendario = require('./calendario');
+const { sola } = require('./limites');
+
+const NUEVAS = 25, SEMANA = 7 * 864e5, TIPOS = ['tendencia', 'retroceso', 'ruptura', 'rebote', 'aviso', 'noticia'];
+const NOMBRE = { p9: 'P9', p9t: 'P9T', p6: 'P6', p6m: 'P6M', ana: 'tuyas' };
+const corto = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n), S = t => ({ type: t }), signo = x => `${x > 0 ? '+' : ''}${mercado.es(x, 2)}`;
+const horaDe = t => +new Date(t).toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hourCycle: 'h23' });
+const FRANJAS = [[0, 8, 'noche, 0 a 8'], [8, 12, 'mañana, 8 a 12'], [12, 15, 'mediodía, 12 a 15'], [15, 18, 'apertura de EE. UU., 15 a 18'], [18, 24, 'tarde de EE. UU., 18 a 24']];
+
+/** Media por operación con su margen de error. El margen es ancho (2,6) porque se miran muchos grupos y alguno sale bueno por suerte. */
+function grupo(l) {
+    const n = l.length, total = l.reduce((a, x) => a + x.R, 0), media = n ? total / n : 0, d = n > 1 ? Math.sqrt(l.reduce((a, x) => a + (x.R - media) ** 2, 0) / (n - 1)) : 0, error = n > 1 ? 2.6 * d / Math.sqrt(n) : 0;
+    return { n, media: +media.toFixed(3), error: +error.toFixed(3), total: +total.toFixed(1), eur: +l.reduce((a, x) => a + (+x.euros || 0), 0).toFixed(2), acierto: n ? Math.round(100 * l.filter(x => x.R > 0).length / n) : 0, juicio: n < 20 ? 'pocas' : media - error > 0 ? 'gana' : media + error < 0 ? 'pierde' : 'suerte' };
+}
+function tabla(l, clave, min = 8) { const g = {}; for (const x of l) { const k = clave(x); if (k) (g[k] = g[k] || []).push(x); } return Object.entries(g).map(([k, v]) => ({ k, ...grupo(v) })).filter(x => x.n >= min).sort((a, b) => b.media - a.media); }
+const valida = x => x && Number.isFinite(x.R) && Math.abs(x.R) < 50;
+/** Todo lo que se sabe, en cuentas. d: { cerradas, sombras, kraken } */
+function estudiar(d) {
+    const real = d.cerradas.filter(valida), lab = real.filter(x => x.est !== 'ana'), suyas = real.filter(sola), sombra = d.sombras.filter(valida), todo = [...lab, ...sombra], est = x => `${NOMBRE[x.est] || x.est} en ${x.tf}`, lado = x => x.dir < 0 ? 'vendiendo' : 'comprando';
+    const cruces = tabla(todo, x => `${est(x)}, ${x.s}, ${lado(x)}`, 15);
+    return {
+        n: real.length, general: grupo(lab), suyas: grupo(suyas), sombra: grupo(sombra), estrategias: tabla(todo, est), lados: tabla(todo, x => `${est(x)}, ${lado(x)}`), activos: tabla(todo, x => x.s), franjas: tabla(todo, x => (FRANJAS.find(([a, b]) => horaDe(x.abierta) >= a && horaDe(x.abierta) < b) || [])[2]),
+        cruces: [...cruces.slice(0, 6), ...cruces.slice(6).slice(-6)], mirados: cruces.length, porEntrada: tabla(suyas, x => x.plan && x.plan.entrada, 1), porTipo: tabla(suyas, x => x.plan && x.plan.tipo, 1), porActivo: tabla(suyas, x => x.s, 1)
+    };
+}
+const JUICIO = { pocas: 'pocas para saberlo', gana: 'gana de verdad', pierde: 'pierde de verdad', suerte: 'puede ser suerte' };
+const linea = x => `${x.k}: ${x.n} operaciones, ${signo(x.media)} R de media (margen ±${mercado.es(x.error, 2)}), acierta el ${x.acierto} %: ${JUICIO[x.juicio]}`;
+function contar(e) {
+    const t = (n, l) => `${n}\n${l.map(linea).join('\n') || 'sin datos'}`;
+    return [`LABORATORIO, con dinero de la demo: ${linea({ k: 'las cuatro estrategias juntas', ...e.general })}; ${signo(e.general.eur)} €.`, e.sombra.n ? `A LA SOMBRA, sin dinero: ${linea({ k: 'juntas', ...e.sombra })}.` : '', t('POR ESTRATEGIA:', e.estrategias), t('COMPRANDO Y VENDIENDO:', e.lados), t('POR ACTIVO:', e.activos), t('POR HORA DE ITALIA A LA QUE SE ABRIÓ:', e.franjas),
+        t(`LOS MEJORES Y LOS PEORES CRUCES (de ${e.mirados} mirados: alguno sale bueno o malo solo por suerte):`, e.cruces), `LO TUYO: ${linea({ k: 'todas', ...e.suyas })}; ${signo(e.suyas.eur)} €.`, e.porEntrada.length ? t('TUYAS, POR ENTRADA DE TU MÉTODO:', e.porEntrada) : '', e.porTipo.length ? t('TUYAS, POR TIPO:', e.porTipo) : '', e.porActivo.length ? t('TUYAS, POR ACTIVO:', e.porActivo) : ''].filter(Boolean).join('\n\n');
+}
+
+const METODO = {
+    type: 'OBJECT', properties: {
+        conclusiones: { type: 'ARRAY', items: S('STRING') }, resumen: S('STRING'),
+        entradas: { type: 'ARRAY', items: { type: 'OBJECT', properties: { nombre: S('STRING'), tipo: { type: 'STRING', enum: TIPOS }, cuando: S('STRING'), mercados: S('STRING'), marco: S('STRING') }, required: ['nombre', 'tipo', 'cuando', 'mercados', 'marco'] } },
+        salidas: { type: 'ARRAY', items: S('STRING') }, evitar: { type: 'ARRAY', items: S('STRING') },
+        avisos: { type: 'ARRAY', items: { type: 'OBJECT', properties: { estrategia: { type: 'STRING', enum: ['P9', 'P9T', 'P6', 'P6M'] }, marco: { type: 'STRING', enum: ['5m', '15m', '1H'] }, caso: { type: 'STRING', enum: ['sigo', 'miro', 'ignoro'] }, porque: S('STRING') }, required: ['estrategia', 'marco', 'caso', 'porque'] } },
+        cambio: S('STRING'), meEquivoco: S('STRING')
+    }, required: ['conclusiones', 'resumen', 'entradas', 'salidas', 'evitar', 'avisos', 'cambio', 'meEquivoco'], propertyOrdering: ['conclusiones', 'resumen', 'entradas', 'salidas', 'evitar', 'avisos', 'cambio', 'meEquivoco']
+};
+
+/** c: { T(), casa, apuntar(), pensar(texto, esquema), normas(), motor() } */
+module.exports = function metodo(c) {
+    const T = () => c.T(), datos = () => c.motor().paraMetodo();
+    const cuantas = d => d.cerradas.filter(sola).length, sombras = d => d.sombras.length + d.cerradas.length;
+    /** ¿Toca escribirlo o revisarlo? La primera vez, cada semana con la bolsa cerrada, o con 25 operaciones suyas nuevas. */
+    function toca(cerrado) {
+        const m = T().metodo; if (!m) return true;
+        const d = datos(), van = Date.now() - Date.parse(m.a); return cuantas(d) - (m.suyas || 0) >= NUEVAS && van > 2 * 864e5 || van > SEMANA && cerrado && sombras(d) > (m.vistas || 0);
+    }
+    async function escribir(motivo = '') {
+        const t = T(), d = datos(), e = estudiar(d), antes = t.metodo, probadas = (c.casa.estado().estrategias || []).slice(-12);
+        const r = await c.pensar(`${antes ? 'Vas a REVISAR tu método de trabajo.' : 'Vas a ESCRIBIR tu método de trabajo. Hasta ahora la cuenta demo la llevaban cuatro estrategias automáticas para probar. Desde hoy la llevas tú.'} El encargo de Pedro: hacer subir la cuenta demo, viendo tú el mercado en vivo y sin limitarte a esas cuatro estrategias.${motivo ? ` Motivo: ${motivo}.` : ''}\n\nTODO LO QUE SE HA OPERADO (cuentas hechas con los resultados de Pepperstone; R es lo arriesgado en cada una):\n${contar(e)}\n\nESTRATEGIAS QUE HAS PROBADO CON AÑOS DE VELAS:\n${probadas.map(x => `${x.regla.nombre} en ${x.activo} (${x.regla.marco}): ${x.examen.porque}`).join('\n') || 'ninguna todavía'}\n\nTUS LECCIONES:\n${t.lecciones.map(x => '- ' + x.texto).join('\n') || 'ninguna'}\n\nLO QUE TE PIDE PEDRO:\n${c.normas()}${antes ? `\n\nTU MÉTODO DE AHORA (versión ${antes.version}):\n${texto(antes)}` : ''}\n\nLOS MERCADOS QUE PUEDES OPERAR: ${c.motor().resumen().activos.filter(a => !a.pausado).map(a => a.clave).join(', ')}.\n\nPiensa como matemática: di qué está demostrado, qué es solo un indicio y qué no se sabe. Lo que pierde de verdad se deja. Lo que "puede ser suerte" no es una prueba de nada. Si los datos no dan para una conclusión, dilo y propón cómo averiguarlo en vivo.
+"conclusiones": de tres a seis, cada una con su cifra. "resumen": tu método en dos o tres frases. "entradas": de dos a cuatro maneras concretas de entrar que puedas reconocer mirando el gráfico en vivo, cada una con un nombre corto, cuándo entras exactamente, en qué mercados y en qué marco. "salidas": cómo pones el stop y el objetivo, cuándo proteges y cuándo te sales. "evitar": lo que no haces. "avisos": para cada estrategia y marco del laboratorio, si sigues su aviso, solo lo miras o lo ignoras, según sus resultados. "cambio": ${antes ? 'qué cambias respecto a la versión anterior y por qué; si nada lo justifica, no cambies nada y dilo' : 'de dónde sale este método'}. "meEquivoco": qué resultado, con cuántas operaciones, te haría cambiarlo.${antes ? ' Conserva el nombre de las entradas que sigan igual, para poder seguir midiéndolas.' : ''}`, METODO);
+        const l = (x, n, m) => (Array.isArray(x) ? x : []).map(y => corto(y, m)).filter(Boolean).slice(0, n);
+        const m = {
+            version: antes ? antes.version + 1 : 1, a: new Date().toISOString(), suyas: cuantas(d), vistas: sombras(d), resumen: corto(r.resumen, 600), conclusiones: l(r.conclusiones, 6, 260), salidas: l(r.salidas, 6, 220), evitar: l(r.evitar, 6, 200), cambio: corto(r.cambio, 400), meEquivoco: corto(r.meEquivoco, 300),
+            entradas: (r.entradas || []).slice(0, 4).map(x => ({ nombre: corto(x.nombre, 40), tipo: TIPOS.includes(x.tipo) ? x.tipo : 'tendencia', cuando: corto(x.cuando, 320), mercados: corto(x.mercados, 120), marco: corto(x.marco, 40) })).filter(x => x.nombre && x.cuando),
+            avisos: (r.avisos || []).slice(0, 8).map(x => ({ estrategia: x.estrategia, marco: x.marco, caso: ['sigo', 'miro', 'ignoro'].includes(x.caso) ? x.caso : 'miro', porque: corto(x.porque, 160) }))
+        };
+        if (!m.entradas.length || !m.resumen) throw new Error('el método ha llegado a medias');
+        if (antes) t.metodosViejos = [...(t.metodosViejos || []), { version: antes.version, a: antes.a, resumen: antes.resumen, cambio: antes.cambio }].slice(-8);
+        t.metodo = m; c.apuntar('metodo', `${antes ? `Reviso mi método, versión ${m.version}` : 'Escribo mi método'}. ${m.resumen} ${m.cambio}`); return m;
+    }
+    function texto(m) {
+        return `${m.resumen}\nCONCLUSIONES: ${m.conclusiones.join(' | ')}\nENTRADAS:\n${m.entradas.map(x => `- ${x.nombre} (${x.tipo}; ${x.mercados}; ${x.marco}): ${x.cuando}`).join('\n')}\nSALIDAS: ${m.salidas.join(' | ')}\nNO HACES: ${m.evitar.join(' | ') || 'nada en especial'}\nAVISOS DEL LABORATORIO: ${m.avisos.map(x => `${x.estrategia} ${x.marco}: ${x.caso}`).join(', ') || 'sin decidir'}\nLO CAMBIARÍAS SI: ${m.meEquivoco}`;
+    }
+    const contarMetodo = () => { const m = T().metodo; return m ? `TU MÉTODO (versión ${m.version}, del ${m.a.slice(0, 10)}):\n${texto(m)}` : 'TU MÉTODO: todavía no lo has escrito.'; };
+    /** Qué hace con un aviso de las cuatro estrategias, según su método. Si aún no lo tiene, lo mira. */
+    const caso = p => { const m = T().metodo, x = m && m.avisos.find(y => y.estrategia.toLowerCase() === p.est && y.marco === p.tf); return x ? x.caso : 'miro'; };
+    const entrada = n => { const m = T().metodo, x = m && m.entradas.find(y => y.nombre.toLowerCase() === String(n || '').toLowerCase().trim()); return x || null; };
+    /** Cómo van sus entradas en vivo, para la pantalla y para ella. */
+    const enVivo = () => estudiar(datos()).porEntrada;
+    return { toca, escribir, contar: contarMetodo, texto, caso, entrada, enVivo, datos: () => estudiar(datos()) };
+};
+Object.assign(module.exports, { grupo, tabla, estudiar, contarDatos: contar, TIPOS });

@@ -26,6 +26,7 @@ const pepCentinela = require('../functions/pepperstone_centinela');
 const catalogo = require('./catalogo');
 const limites = require('./limites');
 const calendario = require('./calendario');
+const { costes } = require('./estrategias');
 const turnos = require('./turnos');
 const vertex = require('./vertex');
 const broker = require('./pepperstone');
@@ -68,6 +69,9 @@ let estado = {
     revisiones: {},
     activosExtra: {},
     activosPausados: [],
+    mando: 'ella',          // 'ella': la cuenta la lleva Anastasia y las cuatro estrategias solo avisan · 'todos': las cuatro también abren
+    sombras: [],            // lo que habrían abierto las cuatro, seguido sin dinero
+    sombrasCerradas: [],
     chatHistorial: [],
     log: [],
     errores: 0
@@ -314,7 +318,21 @@ function apuntar(c, t, info) {
     };
 }
 
+// Con Anastasia al mando, las cuatro estrategias no envían órdenes: lo que habrían abierto se sigue vela a vela y se apunta aparte, con costes.
+const mandaElla = () => estado.mando !== 'todos';
+function aLaSombra(pos) {
+    pos.sombra = true; pos.slInicial = pos.sl; estado.sombras = [...(estado.sombras || []), pos].slice(-150); huboCambioCiclo = true;
+    nota(`aviso para Anastasia: ${pos.casilla} ${pos.dir < 0 ? 'venta' : 'compra'} a ${pos.entrada}`);
+}
+function cerrarSombra(pos, salida, motivo, t) {
+    estado.sombras = estado.sombras.filter(x => x !== pos); huboCambioCiclo = true;
+    const gasto = 2 * costes(catalogo.mapaActivos(estado)[pos.s]).lado * pos.entrada, R = salida == null || !(pos.riesgo > 0) ? null : +(((salida - pos.entrada) * pos.dir - gasto) / pos.riesgo).toFixed(2);
+    if (R != null) estado.sombrasCerradas = [{ casilla: pos.casilla, est: pos.est, s: pos.s, tf: pos.tf, dir: pos.dir, R, motivo, abierta: pos.abierta, cerrada: new Date(t ? Date.parse(t) + TF[pos.tf].ms : Date.now()).toISOString() }, ...(estado.sombrasCerradas || [])].slice(0, 1500);
+    return true;
+}
+
 async function cerrar(pos, salida, motivo, t, yaCerradaEnBroker = false) {
+    if (pos.sombra) return cerrarSombra(pos, salida, motivo, t);
     estado.abiertas = estado.abiertas.filter(x => x !== pos);
     const itemCerrado = {
         ...pos,
@@ -410,7 +428,7 @@ async function revisarCasilla(c, bars, symCfg) {
 
     // 1. Gestionar posición abierta de esta casilla con todas las velas cerradas nuevas
     let cerroEnEsteCiclo = false;
-    for (const pos of estado.abiertas.filter(p => p.casilla === c.id)) {
+    for (const pos of [...estado.abiertas, ...(estado.sombras || [])].filter(p => p.casilla === c.id)) {
         for (const b of bars.filter(b => b.t > (pos.ultVela || pos.abierta))) {
             pos.ultVela = b.t;
             if (await gestionar(pos, b, symCfg)) {
@@ -424,7 +442,7 @@ async function revisarCasilla(c, bars, symCfg) {
     if (yaEvaluada && estado.revisiones && estado.revisiones[c.id]) return;
     estado.ultimaVela[c.id] = tUlt;
 
-    const yaAbierta = estado.abiertas.some(p => p.casilla === c.id);
+    const yaAbierta = estado.abiertas.some(p => p.casilla === c.id) || mandaElla() && (estado.sombras || []).some(p => p.casilla === c.id);
     const msCierreVela = Date.parse(tUlt) + TF[c.tf].ms;
     // Usar el instante actual si la vela acaba de cerrar (< 20 min), o el cierre de la vela
     const msEval = Math.abs(Date.now() - msCierreVela) < 20 * 60000 ? Date.now() : msCierreVela;
@@ -442,7 +460,7 @@ async function revisarCasilla(c, bars, symCfg) {
             : freno.activo ? `🛡️ Freno diario activo (${freno.pnlDiaEur} € / -${freno.limiteEur} €) · ${sg.reason}`
             : !enSesion ? `Mercado cerrado (${symCfg.turno}) · ${sg.reason}`
             : !enEntrada ? `Cerca de cierre (${symCfg.turno}) · ${sg.reason}`
-            : sg.action === 'BUY' ? `SEÑAL: ${sg.reason}` : sg.reason;
+            : sg.action === 'BUY' ? `SEÑAL${mandaElla() ? ' para Anastasia' : ''}: ${sg.reason}` : sg.reason;
 
         apuntar(c, tUlt, { que: estadoTxt, precio: ult.c, score: sg.score, rsi2: sg.rsi2Real, enTurno: enSesion });
         if (yaEvaluada || yaAbierta || cerroEnEsteCiclo || !enEntrada || sg.action !== 'BUY') return;
@@ -457,6 +475,7 @@ async function revisarCasilla(c, bars, symCfg) {
             mejor: entrada, armada: false, velas: 0, ultVela: tUlt,
             score: sg.score, nivelFamilias: '-', motivoP9: (sg.reason || '').slice(0, 160)
         };
+        if (mandaElla()) return aLaSombra(pos);
         estado.abiertas.push(pos);
         huboCambioCiclo = true;
         nota(`señal ${c.id} ${dir < 0 ? 'venta' : 'compra'} a ${entrada} (score ${sg.score})`);
@@ -496,7 +515,7 @@ async function revisarCasilla(c, bars, symCfg) {
         : freno.activo ? `🛡️ Freno diario activo (${freno.pnlDiaEur} € / -${freno.limiteEur} €) · Score ${p.score}`
         : !enSesion ? `Mercado cerrado (${symCfg.turno}) · Score ${p.score} (${p.nivel || 0}/6)`
         : !enEntrada ? `Cerca de cierre (${symCfg.turno}) · Score ${p.score}`
-        : accion === 'BUY' ? `SEÑAL: ${detalle}` : detalle;
+        : accion === 'BUY' ? `SEÑAL${mandaElla() ? ' para Anastasia' : ''}: ${detalle}` : detalle;
 
     apuntar(c, tUlt, { que: estadoTxt.slice(0, 150), precio: ult.c, score: p.score, familias: p.nivel || 0, tx4: tx4 ? !!tx4.up : null, enTurno: enSesion });
     if (yaEvaluada || yaAbierta || cerroEnEsteCiclo || !enEntrada || accion !== 'BUY') return;
@@ -511,6 +530,7 @@ async function revisarCasilla(c, bars, symCfg) {
         mejor: entrada, armada: false, velas: 0, ultVela: tUlt,
         score: p.score, nivelFamilias: p.nivel, motivoP9: detalle.slice(0, 160)
     };
+    if (mandaElla()) return aLaSombra(pos);
     estado.abiertas.push(pos);
     huboCambioCiclo = true;
     nota(`señal ${c.id} ${dir < 0 ? 'venta' : 'compra'} a ${entrada} (score ${p.score}, ${p.nivel}/6 familias)`);
@@ -603,7 +623,7 @@ async function ciclo() {
             const symCfg = mapa[sym];
             if (!symCfg) continue;
 
-            const tieneAbierta = estado.abiertas.some(p => p.s === sym);
+            const tieneAbierta = estado.abiertas.some(p => p.s === sym) || (estado.sombras || []).some(p => p.s === sym);
             const activoEnTurno = catalogo.enSesionActivo(symCfg, ahora, relojUS) || catalogo.enSesionActivo(symCfg, ahora - 20 * 60000, relojUS);
             const faltaFotoInicial = !(estado.precios && estado.precios[sym]) || cs.some(c => !c.retirada && !(estado.revisiones && estado.revisiones[c.id]));
 
@@ -756,11 +776,13 @@ async function cerrarAMano(casilla, motivo = 'cerrada a mano por Pedro') {
 // Van a la misma demo, con su etiqueta «ana» y aparte en las cuentas, para no ensuciar la prueba de las cuatro estrategias.
 const ocupar = async () => { for (let i = 0; corriendo && i < 200; i++) await new Promise(r => setTimeout(r, 200)); return corriendo ? false : (corriendo = true); };      // espera su turno y se lo queda, sin hueco entre medias
 const cuentaElla = () => limites.cuentaDelDia(estado.abiertas, estado.cerradas.slice(0, 300));
+/** Lo que arriesga ella en cada una. Se gana subiéndolo con resultados que no sean suerte, y se baja solo cuando va mal. */
+const suRiesgo = () => limites.riesgo(estado.cerradas.filter(x => limites.sola(x) && x.confirmada && !x.sinDato), broker.configRiesgo().riesgoEurObjetivo);
 function puedeElla(pedro = false) {
     if (!broker.esDemo()) return 'esta cuenta no es la demo';
     if (estado.pausaGeneral) return 'Pedro tiene el laboratorio en pausa';
     if (estadoFrenoDiario().activo) return 'ha saltado el freno diario del laboratorio';
-    return limites.puede(cuentaElla(), { pedro });
+    return limites.puede(cuentaElla(), { pedro, riesgo: suRiesgo().eur });
 }
 /** p: { activo, lado, stop, objetivo, atr15, atr4h, razon, plan, pedro, ensayo }. Con «ensayo» solo dice si se podría. Vuelve a mirar el precio y todos los límites justo antes de enviar. */
 async function abrirElla(p) {
@@ -778,12 +800,12 @@ async function abrirElla(p) {
         const pos = {
             est: 'ana', de: p.pedro ? 'pedro' : 'ella', casilla: `ana_1H_${p.activo}_${dir > 0 ? 'C' : 'V'}`, s: p.activo, tf: '1H', lado: dir > 0 ? 'C' : 'V', dir, salida: 'ANA', turno: sym.turno,
             abierta: new Date().toISOString(), entrada: v.entrada, atr: p.atr15, riesgo: v.riesgo, sl: +p.stop, tp: +p.objetivo, mejor: v.entrada, armada: false, velas: 0, ultVela: null,
-            score: null, nivelFamilias: '-', motivoP9: String(p.razon || '').slice(0, 160), plan: p.plan || null
+            riesgoEur: suRiesgo().eur, score: null, nivelFamilias: '-', motivoP9: String(p.razon || '').slice(0, 160), plan: p.plan || null
         };
         await broker.cargarEspecificaciones([sym.id]).catch(() => { });
         const t = broker.calcularVolumenRiesgo(sym, pos);
         if (!t.ok) return no(`no hay garantía libre bastante: ${t.motivo}`);
-        if (t.riesgoEstimadoEur > limites.LIMITES.riesgoEur) return no(`con el tamaño mínimo ya arriesga ${t.riesgoEstimadoEur} €, y el tope es de ${limites.LIMITES.riesgoEur} €`);
+        const topeEur = Math.max(limites.LIMITES.riesgoEur, 1.5 * pos.riesgoEur); if (t.riesgoEstimadoEur > topeEur) return no(`con el tamaño mínimo ya arriesga ${t.riesgoEstimadoEur} €, y el tope es de ${topeEur} €`);
         if (p.ensayo) return { ok: true, ensayo: true, gana: v.gana, riesgoEur: t.riesgoEstimadoEur, entrada: v.entrada };
         let dicho = ''; const oir = x => { dicho = x; nota(x); };
         estado.abiertas.push(pos);
@@ -820,11 +842,17 @@ async function ajustarElla(casilla, stop) {
 function deElla() {
     const c = cuentaElla(), px = s => estado.precios && estado.precios[s] && estado.precios[s].precio, R = x => x == null ? null : +x.toFixed(2);
     return {
-        demo: broker.esDemo(), hoy: { aperturas: c.aperturas, eur: c.eur, racha: c.racha, enRiesgo: c.enRiesgo }, impide: puedeElla(),
+        demo: broker.esDemo(), mando: mandaElla() ? 'ella' : 'todos', riesgo: suRiesgo(), hoy: { aperturas: c.aperturas, eur: c.eur, racha: c.racha, enRiesgo: c.enRiesgo }, impide: puedeElla(),
         abiertas: c.abiertas.map(p => ({ casilla: p.casilla, activo: p.s, de: p.de, lado: p.dir < 0 ? 'venta' : 'compra', entrada: p.entrada, stop: p.sl, objetivo: p.tp, precio: px(p.s) || null, R: px(p.s) && p.riesgo > 0 ? R((px(p.s) - p.entrada) * p.dir / p.riesgo) : null, eur: p.real && p.real.riesgoEstimadoEur, abierta: p.abierta, razon: p.motivoP9, plan: p.plan })),
         cerradas: estado.cerradas.filter(x => limites.suya(x) && x.confirmada && !x.sinDato).slice(0, 400).map(x => ({ id: String(x.dealId), activo: x.s, de: x.de, lado: x.dir < 0 ? 'venta' : 'compra', R: x.R, eur: x.euros, motivo: x.motivo, abierta: x.abierta, cerrada: x.cerradaBroker || x.cerrada, entrada: x.entrada, salida: x.salidaPrecio, plan: x.plan, razon: x.motivoP9 }))
     };
 }
+
+/** Los avisos frescos de las cuatro estrategias: los de la última vela y media. */
+const avisosLab = () => (estado.sombras || []).filter(p => Date.now() - Date.parse(p.abierta) < 1.5 * TF[p.tf].ms).map(p => ({ casilla: p.casilla, est: p.est, tf: p.tf, activo: p.s, lado: p.dir < 0 ? 'venta' : 'compra', entrada: p.entrada, stop: p.sl, objetivo: p.tp, abierta: p.abierta }));
+/** Todo lo operado, para que saque sus conclusiones. */
+const paraMetodo = () => ({ cerradas: estado.cerradas.filter(x => x.confirmada && !x.sinDato && x.R != null && esOperacionLimpia(x)), sombras: estado.sombrasCerradas || [] });
+function mandar(quien) { estado.mando = quien === 'todos' ? 'todos' : 'ella'; nota(mandaElla() ? 'ANASTASIA AL MANDO: las cuatro estrategias solo avisan' : 'las cuatro estrategias también abren'); guardar(true); return { ok: true }; }
 
 // Lo mínimo para saber si ha pasado algo importante, sin calcular el resumen entero
 const novedades = () => ({
@@ -1002,6 +1030,8 @@ function resumen() {
         historicoRetiradas: { ops: cerradasRetiradas.length, ganadas: cerradasRetiradas.filter(x => x.R > 0).length, R: +Rret.toFixed(2) },
         frenoDiario: estadoFrenoDiario(),
         pausaGeneral: estado.pausaGeneral || null,
+        mando: estado.mando,
+        sombra: { abiertas: (estado.sombras || []).length, cerradas: (estado.sombrasCerradas || []).length },
         gastoVertex: vertex.estadoGasto(),
         latido: estado.latido || null,
         revisiones: estado.revisiones || {},
@@ -1140,6 +1170,9 @@ module.exports = {
     ajustarElla,
     puedeElla,
     deElla,
+    avisosLab,
+    paraMetodo,
+    mandar,
     novedades,
     paraMirar: () => ({ activosExtra: estado.activosExtra || {}, activosPausados: estado.activosPausados || [] }),   // solo lectura, para mercado.js
     guardarMensajeChat,

@@ -68,6 +68,15 @@ export function crearMesa({ raiz, pedir, decir, alCambiar }) {
     if (!s) return [el('p', '', 'Ahora no se puede leer su diario.')];
     const n = s.nota, r = [], b = boton(s.activa ? 'Opera sola en la demo: sí' : 'Opera sola en la demo: no', async () => { b.disabled = true; try { await pedir('/anastasia/casa/accion', { accion: 'operarSola', si: !s.activa }); await refrescar(); } catch (e) { b.disabled = false; b.textContent = e.message; } }, s.activa);
     r.push(b, el('p', 'mesa-cifra', `${signo(n.total, 1)} R`), el('p', '', n.n ? `${n.n} cerradas, ${n.ganadas} ganadas, ${signo(n.eur)} €. Por operación, ${signo(n.media)} R de media, con ${num(n.error)} de margen de error.` : 'Todavía no ha cerrado ninguna operación.'), el('p', 'mesa-tenue', n.texto), el('p', 'mesa-tenue', `Hoy: ${s.hoy.aperturas} de ${s.limites.dia} aperturas, ${signo(s.hoy.eur)} €, y ${num(s.hoy.enRiesgo, 0)} € en riesgo de ${s.limites.perderDiaEur} como mucho.${s.impide ? ` Ahora no puede abrir: ${s.impide}.` : ''}`));
+    // Su método: lo escribe ella con todo lo operado
+    r.push(el('p', 'mesa-tenue', `Arriesga ${num(s.riesgo && s.riesgo.eur, 0)} € por operación: ${s.riesgo ? s.riesgo.porque : ''}.`), el('h3', 'mesa-apartado', s.metodo ? `Su método, versión ${s.metodo.version}` : 'Su método'));
+    if (!s.metodo) r.push(el('p', '', 'Todavía no lo ha escrito. Lo saca de todo lo que se ha operado.'), boton('Que lo escriba ahora', () => decir('Repasa todo lo operado y escribe tu método')));
+    else {
+      const m = s.metodo, lista = (t, l) => { if (!l.length) return; const u = el('ul', 'mesa-lista'); for (const x of l) u.append(el('li', '', x)); r.push(el('p', 'mesa-tenue', t), u); };
+      r.push(el('p', '', m.resumen)); lista('Lo que ha concluido', m.conclusiones);
+      for (const e of m.entradas) { const v = (s.enVivo || []).find(x => x.k === e.nombre), a = el('article', 'mesa-estrategia'); a.append(el('h3', '', e.nombre), el('p', '', e.cuando), el('p', 'mesa-tenue', `${e.mercados} · ${e.marco} · en vivo: ${v ? `${v.n} operaciones, ${signo(v.media)} R de media` : 'aún ninguna'}`)); r.push(a); }
+      lista('Cómo sale', m.salidas); lista('Lo que no hace', m.evitar); lista('Los avisos de las cuatro estrategias', m.avisos.map(x => `${x.estrategia} en ${x.marco}: ${{ sigo: 'los sigue', miro: 'los mira', ignoro: 'los ignora' }[x.caso]}, ${x.porque}`)); r.push(el('p', 'mesa-tenue', 'Lo cambiaría si: ' + m.meEquivoco), boton('Que lo revise', () => decir('Revisa tu método con todo lo que se ha operado')));
+    }
     // El reloj y el plan de hoy
     const hoy = t => new Date(t).toLocaleTimeString('es-ES', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }), R = { AS: 'Asia', EU: 'Europa', US: 'Wall Street' };
     r.push(el('h3', 'mesa-apartado', 'Su reloj')); const l = el('ul', 'mesa-reloj'); for (const x of s.reloj || []) { const i = el('li', x.abierta ? 'si' : ''); i.append(el('b', '', x.nombre), ' ' + x.texto); l.append(i); } r.push(l);
@@ -84,7 +93,7 @@ export function crearMesa({ raiz, pedir, decir, alCambiar }) {
     if (s.lecciones.length) { r.push(el('h3', 'mesa-apartado', 'Lo que ha aprendido')); for (const l of s.lecciones) r.push(el('p', '', l.texto)); }
     r.push(el('h3', 'mesa-apartado', 'Lo que ha estudiado')); if (!(s.estudios || []).length) r.push(el('p', '', 'Nada todavía. Estudia al acabar el día, los fines de semana y los festivos.'));
     for (const x of s.estudios || []) { const a = el('article', 'mesa-apunte'); a.append(el('p', '', `${{ papel: '✓', no: '✕', pocas: '?', nada: '–' }[x.nota]} ${x.nombre || x.tema} (${x.activo})`), el('p', 'mesa-tenue', x.porque || 'No encontró reglas claras.')); const f = el('p'); for (const q of x.fuentes || []) if (/^https:\/\//.test(q.url)) f.append(Object.assign(el('a', '', q.titulo), { href: q.url, target: '_blank', rel: 'noopener noreferrer' })); if (f.childNodes.length) a.append(f); r.push(a); }
-    r.push(el('h3', 'mesa-apartado', 'Su diario')); const T = { plan: 'Plan', repaso: 'Repaso del día', estudio: 'Estudio', abre: 'Abre', cierra: 'Cierra', mueve: 'Protege', resultado: 'Resultado', espera: 'Espera', fuera: 'Se echa atrás', ajuste: 'Cambio' };
+    r.push(el('h3', 'mesa-apartado', 'Su diario')); const T = { metodo: 'Método', plan: 'Plan', repaso: 'Repaso del día', estudio: 'Estudio', abre: 'Abre', cierra: 'Cierra', mueve: 'Protege', resultado: 'Resultado', espera: 'Espera', fuera: 'Se echa atrás', ajuste: 'Cambio' };
     if (!s.diario.length) r.push(el('p', '', 'Vacío. Escribe cada vez que mira el mercado, de día y de noche.'));
     for (const x of s.diario) { const a = el('article', 'mesa-apunte'); a.append(el('p', 'mesa-tenue', `${T[x.tipo] || ''} · ${hora(x.a, '1H')}`), el('p', '', x.texto)); r.push(a); }
     return r;
