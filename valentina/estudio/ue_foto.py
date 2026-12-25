@@ -47,7 +47,7 @@ def ambiente(fuerza):
 def fondo(donde, hacia):
     a = act.spawn_actor_from_object(unreal.load_asset('/Engine/BasicShapes/Plane'), donde, unreal.Rotator(), True); a.set_actor_scale3d(V(12, 12, 1))
     a.set_actor_rotation(unreal.MathLibrary.make_rot_from_z(hacia - donde), False)
-    m = a.static_mesh_component.create_dynamic_material_instance(0, unreal.load_asset('/Engine/BasicShapes/BasicShapeMaterial')); m.set_vector_parameter_value('Color', unreal.LinearColor(.16, .11, .09, 1))
+    m = a.static_mesh_component.create_dynamic_material_instance(0, unreal.load_asset('/Engine/BasicShapes/BasicShapeMaterial')); m.set_vector_parameter_value('Color', unreal.LinearColor(.30, .24, .21, 1))
 
 
 def camara(mundo, donde, hacia, campo):
@@ -56,7 +56,7 @@ def camara(mundo, donde, hacia, campo):
     c.set_editor_property('texture_target', t); c.set_editor_property('capture_source', unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR); c.set_editor_property('fov_angle', campo)
     c.set_editor_property('capture_every_frame', False); c.set_editor_property('capture_on_movement', False); c.set_editor_property('always_persist_rendering_state', True)
     q = c.get_editor_property('post_process_settings')
-    for k, v in (('auto_exposure_method', unreal.AutoExposureMethod.AEM_HISTOGRAM), ('auto_exposure_bias', -1.), ('bloom_intensity', .15), ('film_slope', .8), ('film_toe', .45), ('auto_exposure_speed_up', 20.), ('auto_exposure_speed_down', 20.), ('motion_blur_amount', 0.), ('vignette_intensity', .25)):
+    for k, v in (('auto_exposure_method', unreal.AutoExposureMethod.AEM_HISTOGRAM), ('auto_exposure_bias', -.45), ('bloom_intensity', .15), ('film_slope', .8), ('film_toe', .45), ('auto_exposure_speed_up', 20.), ('auto_exposure_speed_down', 20.), ('motion_blur_amount', 0.), ('vignette_intensity', .25)):
         q.set_editor_property('override_' + k, True); q.set_editor_property(k, v)
     c.set_editor_property('post_process_settings', q); return c, t
 
@@ -78,7 +78,7 @@ def monta():
     r = [v for v in s.get_face_landmarks(p)]; c = V(*[sum(getattr(v, k) for v in r) / len(r) for k in 'xyz']); o, e = a.get_actor_bounds(False); y = 1 if c.y > 0 else -1
     anota('sitio', {'cara': [round(c.x, 1), round(c.y, 1), round(c.z, 1)], 'centro': [round(o.x), round(o.y), round(o.z)], 'medio tamaño': [round(e.x), round(e.y), round(e.z)], 'mallas': [f'{type(k).__name__} {k.get_name()}' for k in a.get_components_by_class(unreal.PrimitiveComponent)]})
     # Luz de retrato: principal grande y suave casi de frente, relleno generoso al otro lado y un contraluz discreto. Todas de color parecido, para no amarillear la piel
-    luz(V(70, y * 170, c.z + 45), c, 24, 200, 200, 5500); luz(V(-120, y * 150, c.z + 5), c, 15, 240, 240, 5900); luz(V(-80, -y * 130, c.z + 70), c, 12, 60, 120, 5200); ambiente(.55)
+    luz(V(70, y * 170, c.z + 45), c, 34, 180, 180, 5500); luz(V(-120, y * 150, c.z + 5), c, 15, 240, 240, 5900); luz(V(-80, -y * 130, c.z + 70), c, 12, 60, 120, 5200); ambiente(.7)
     fondo(V(0, -y * 260, c.z), c)
     def pos(g, d, z=0.): g = math.radians(g); return V(c.x + d * math.sin(g), c.y + y * d * math.cos(g), c.z + z)
     return {'frente': camara(mundo, pos(0, 170, 2), c - V(0, 0, 6), 16), 'tres_cuartos': camara(mundo, pos(35, 170, 2), c - V(0, 0, 6), 16), 'cerca': camara(mundo, pos(0, 170, 0), c, 9.5)}, mundo

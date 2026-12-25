@@ -1,10 +1,11 @@
 """Pinta la piel de la foto de Valentina en la textura de la cara de MetaHuman. Se ejecuta en la máquina, fuera de Unreal.
 
   python piel.py BASE FOTO.png PUNTOS.task TEXTURA_ACTUAL.png SALIDA.png
+    Si TEXTURA_ACTUAL es una carpeta (la de ue_tonos.py), elige el tono de Epic más parecido a la foto y lo apunta en BASE/tono.json: cara y cuerpo salen iguales
     BASE     carpeta con valentina.v/.i (la cara tal como quedó en Unreal), m0_SKM_Face.v (la de partida) y face.fbx (coordenadas de la textura)
     SALIDA   la textura nueva; al lado deja SALIDA_ver.png, con la cara vista de frente y de lado
 """
-import sys
+import glob, json, os, sys
 import numpy as np
 from PIL import Image
 from scipy import ndimage
@@ -16,6 +17,7 @@ CEJAS = [[70, 63, 105, 66, 107, 55, 65, 52, 53, 46], [300, 293, 334, 296, 336, 2
 OJO = [[33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7], [263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249]]
 LABIO = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146]
 BOCA = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95]
+LUZ = .62                                                  # la luz del estudio aclara la piel: el color de verdad es más oscuro que el de la foto
 TONO = np.array([176, 131, 106]) / 255.                      # piel canela de la foto, sin la luz del restaurante
 
 
@@ -73,9 +75,23 @@ def pinta(tri3, nor3, uv3, foto, w2f, dentro, lado):
     img = np.zeros((lado, lado, 3)); mas = np.zeros((lado, lado)); z = np.argsort(m); img[y[z], x[z]] = col[z]; mas[y[z], x[z]] = m[z]; return img, mas
 
 
-def hace(v, f, ft, fu, foto, actual, busca, dice=print):
+def cuadrada(im):
+    """El buscador de rasgos trabaja con imágenes cuadradas: se rellena con el color del borde."""
+    h, w = im.shape[:2]; l = max(h, w); y, x = (l - h) // 2, (l - w) // 2; return np.pad(im, ((y, l - h - y), (x, l - w - x), (0, 0)), mode='edge')
+
+
+def tono_foto(foto, pf):
+    """Color de la piel en la foto: mejillas y frente, sin brillos ni sombras."""
+    m = poligono(pf[M.OVALO], foto.shape[:2], .85)
+    for q, e in [(CEJAS[0], 1.5), (CEJAS[1], 1.5), (OJO[0], 1.8), (OJO[1], 1.8), (LABIO, 1.3)]: m = m * (1 - poligono(pf[q], foto.shape[:2], e))
+    x = foto[m > .5]; l = x.mean(1); a, b = np.percentile(l, [35, 70]); return srgb(lin(np.median(x[(l > a) & (l < b)], 0)) * LUZ)
+
+
+def hace(v, f, ft, fu, foto, actual, busca, dice=print, tono=None):
     """v, f: la cara (x derecha, y arriba, z a la cámara). ft, fu: triángulos y su sitio en la textura. foto y actual: imágenes de 0 a 1."""
     pm = M.puntos3d(v, f, busca, 'la cara'); pf = busca((foto * 255).round().astype(np.uint8)); L = foto.shape[0]; forma = foto.shape[:2]
+    global TONO
+    if tono is not None: TONO = tono
     piel, dentro = aplana(foto, pf); ok = ~np.isnan(pm[:, 0]); ok[M.OVALO] = False
     # De la cara a la foto: primero tamaño y sitio, y luego una deformación suave que hace coincidir cada rasgo
     e, R, t = M.semejanza(np.c_[pm[ok, :2], np.zeros(ok.sum())], np.c_[pf[ok] * [1, -1], np.zeros(ok.sum())]); lejos = np.array([[x, y] for x in (-14, 0, 14) for y in (-14, 14)]) + pm[ok, :2].mean(0)
@@ -96,5 +112,12 @@ if __name__ == '__main__':
     if (M.normales(v, f) * (v - v.mean(0))).sum() < 0: f = f[:, ::-1]
     nc = M.piezas(f, len(v))[1]; ref = lee('m0_SKM_Face'); fv, ft, fu = uvs(B); fv, d = alinea(fv, ref); print(f'FBX encima de la cara: {d:.4f} cm')
     d, k = cKDTree(ref[:nc]).query(fv); buenos = (d[ft] < .01).all(1); ft, fu = k[ft[buenos]], fu[buenos]; print(f'triángulos de piel: {len(ft)}')
-    r, mas, _ = hace(v, f, ft, fu, abre(foto), abre(actual), M.busca_puntos(modelo))
+    busca = M.busca_puntos(modelo); F = cuadrada(abre(foto)); tono = None
+    if os.path.isdir(actual):
+        pf = busca((F * 255).round().astype(np.uint8)); quiero = tono_foto(F, pf); lista = []
+        centro = np.unique(ft[np.abs(v[ft][..., 0].mean(1)) < 5]); uv = np.zeros((len(v), 2)); uv[ft.ravel()] = fu.reshape(-1, 2); cara = centro[(v[centro, 2] > np.percentile(v[:nc, 2], 80)) & (v[centro, 1] > np.percentile(v[:nc, 1], 45))]
+        for n in sorted(glob.glob(actual + '/*_*.png')):
+            t = abre(n); q = uv[cara]; col = np.median(t[((1 - q[:, 1]) * (t.shape[0] - 1)).astype(int).clip(0, t.shape[0] - 1), (q[:, 0] * (t.shape[1] - 1)).astype(int).clip(0, t.shape[1] - 1)], 0); lista.append((float(np.linalg.norm((lin(col) - lin(quiero)) * [1, 1.3, 1])), n, col))
+        d, actual, tono = min(lista, key=lambda x: x[0]); u, w = os.path.basename(actual)[:-4].split('_'); json.dump({'u': float(u), 'v': float(w), 'foto': (quiero * 255).round().tolist(), 'epic': (tono * 255).round().tolist(), 'distancia': d}, open(B + '/tono.json', 'w')); print('tono de la foto', (quiero * 255).round(), '-> Epic', u, w, (tono * 255).round())
+    r, mas, _ = hace(v, f, ft, fu, F, abre(actual), busca, tono=tono)
     Image.fromarray((r * 255).round().astype(np.uint8)).save(salida); Image.fromarray((mas * 255).astype(np.uint8)).save(salida.replace('.png', '_mascara.png')); print('escrito', salida)

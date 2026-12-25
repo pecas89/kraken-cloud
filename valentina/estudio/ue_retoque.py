@@ -36,13 +36,15 @@ def ojos():
     for lado in ('eye_left', 'eye_right'):
         o = a.get_editor_property(lado); i = o.get_editor_property('iris')
         antes[lado] = {n: str(i.get_editor_property(n)) for n in ('primary_color_u', 'primary_color_v', 'secondary_color_u', 'secondary_color_v', 'global_saturation', 'global_tint')}
-        pon(i, global_tint=C(.30, .17, .10, 1), global_saturation=.8); pon(o, iris=i); pon(a, **{lado: o})      # el tinte multiplica: oscurece el ámbar hasta marrón
+        pon(i, primary_color_u=.9, primary_color_v=.56, secondary_color_u=.98, secondary_color_v=.4, global_tint=C(.42, .25, .15, 1), global_saturation=1.1); pon(o, iris=i); pon(a, **{lado: o})      # el tinte multiplica: oscurece el ámbar hasta marrón
     s.commit_eyes_settings(p, a); return antes
 
 
 def cara():
     a = p.get_editor_property('skin_settings'); k = a.get_editor_property('skin'); antes = {n: k.get_editor_property(n) for n in ('u', 'v', 'roughness', 'face_texture_index', 'body_texture_index')}
-    pon(k, u=.42, v=.62); pon(a, skin=k); s.commit_skin_settings(p, a); return {'antes': antes, 'ahora': {'u': .42, 'v': .62}}
+    try: t = json.load(open(B + '/tono.json'))                       # el que eligió piel.py comparando con su foto
+    except Exception: t = {'u': .42, 'v': .62}
+    pon(k, u=t['u'], v=t['v']); pon(a, skin=k); s.commit_skin_settings(p, a); return {'antes': antes, 'ahora': t}
 
 
 def maquillaje():
@@ -75,8 +77,8 @@ def color_pelo():
     """Los ajustes del pelo no están en el personaje, sino en la colección de la vista previa, y solo después de montarla."""
     s.assemble_for_preview(character=p); col = s.get_preview_collection(p); d = col.default_instance; r = {}
     for ruta in d.get_instance_parameter_item_paths():
-        ps = {str(x.name): x for x in d.get_instance_parameters(item_path=ruta)}; r[str(ruta.export_text())[:90]] = sorted(ps)
-        for n, v in {'Melanin': .88, 'Redness': .28}.items():
+        ps = {str(x.name): x for x in d.get_instance_parameters(item_path=ruta)}; t = str(ruta.export_text()); ceja = 'yebrow' in t; r[t[-160:]] = sorted(ps)
+        for n, v in ({'Melanin': 1., 'Redness': .15, 'Lightness': 0., 'Whiteness': 0.} if ceja else {'Melanin': .84, 'Redness': .3}).items():
             if n in ps: ps[n].set_float(value=v)
     s.on_edit_preview_collection(p); return r
 
