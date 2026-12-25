@@ -113,11 +113,10 @@ Pedro ha rechazado todas las caras rehechas, también la mejor: su foto girada d
 
 Lo que hay ahora es **su foto original sin tocar**: recortada (`retrato/silueta.png.enc`) y puesta delante de un cuarto vacío (`retrato/cuarto-vacio.png.enc`), en `retrato/en-cuarto.png.enc`. Para moverla, LivePortrait en la postura de la foto, sin girarla de frente: ahí conserva 0,97. Falta que Pedro la apruebe. Los `.enc` usan la misma clave que `estudio/foto.png.enc`.
 
-## Qué falta
+## Qué falta (25-12, 7:45)
 
-Pedro tiene que elegir camino (se le ha preguntado el 25-12 a las 4:00):
-
-1. **Cara real para hablar con ella** (Simli o parecido) con su cuarto de fondo.
-2. **Seguir con Unreal**, con una prueba decisiva: entrar con su cuenta de Epic (`epic.sh`, sin probar), piel buena, UE Cine, cejas y luz bien hechas. Si no pasa de 0,5 en `quien.py` o a Pedro no le gusta, parar.
-
-Con cualquiera de los dos: Gemini Live como cabeza (`cabeza.js`, solo probado con un servidor simulado), la casa 3D que ya existe (rama de Anastasia, `deploy/estudio/casa3d`) y el modo noche (voz más suave, luz baja, ropa elegante).
+1. Que Pedro diga si le gusta cómo habla y si se publica. **No publicar sin su sí**: es un servicio nuevo en su Google Cloud y gasta.
+2. Publicar `directo/` (página para hablar con ella; ver su `README.md`) con https, su llave, una clave de Gemini y la memoria en un sitio que no se borre. Lo previsto es Cloud Run en `valentina-holding-p6`.
+3. Probarla con Gemini de verdad. El nombre del modelo (`VALENTINA_MODELO`) y los precios están sin confirmar en la web oficial.
+4. A gusto de Pedro: pelo marrón y ojos verdes (solo el color, a mano, y rehacer los clips), su cuarto de verdad de fondo, modo noche (voz más suave, luz baja, ropa elegante).
+5. Unreal queda para la casa 3D (rama de Anastasia, `deploy/estudio/casa3d`). Para la cara, como mucho una prueba más con su cuenta de Epic.
