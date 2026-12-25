@@ -5,6 +5,7 @@ La casa en 3D: la construye, la ilumina y prepara lo que carga public/casa.html.
    python casa.py foto <cámara> <salida.png> [muestras]   una foto de prueba (cámaras: CAMARAS)
    python casa.py hornea <zona> [lado] [muestras]         la luz de una zona, en una imagen (salon, muebles, cocina, alas, fuera, jardin)
    python casa.py reflejo <salon|fuera>      lo que se refleja en suelos y cristales
+   python casa.py unreal casa-unreal.glb                  la casa entera, con materiales y luces, para Unreal: ver UNREAL.md
    python casa.py exporta                    casa.glb
 Las texturas (piedra, madera, tela…) están en $CASA3D/tex. Todo se guarda en $CASA3D.
 """
@@ -308,6 +309,35 @@ def exporta():
     bpy.ops.export_scene.gltf(filepath=D + 'casa.glb', export_format='GLB', export_yup=True, export_apply=False, export_extras=True, export_materials='EXPORT', export_normals=True, export_tangents=False, export_animations=False)
     json.dump(dict(materiales={m: dict(color=c, textura=t, metros=k, rugoso=r, metal=me, brilla=BRILLAN.get(m)) for m, (c, t, k, r, me) in MATS.items()}, halos=json.load(open(D + 'halos.json')), andar=andar), open(D + 'casa.json', 'w'), separators=(',', ':'))
 
+# Dónde ponerse en cada cuarto (y hacia dónde mirar), para colocar personajes: salen como puntos vacíos «sitio_…»
+SITIOS = {'entrada': ((0, -18.6, 0), (0, 0)), 'salon_chimenea': ((2.05, 9.35, 0), (0, 4)), 'cocina': ((8.3, 4.6, 0), (12.4, 8.2)), 'estudio': ((-10.0, 9.7, 0), (-9, 6)), 'cine': ((-8.1, .7, 0), (-15.4, 3.2)), 'terraza': ((-6.6, -3.2, 0), (-11.4, -7.6)),
+    'ascensor_oeste': ((-5.3, 5.5, 0), (-6.3, 5.45)), 'ascensor_este': ((5.2, 8.7, 0), (6.3, 9.05)), 'galeria_oeste': ((-8.1, 5.45, 3.62), (0, 5.45)), 'galeria_este': ((8.1, 9.05, 3.62), (0, 9.05)), 'cuarto_pedro': ((10.8, 4.1, 3.62), (16.6, 2.2)), 'cuarto_anastasia': ((-14.0, 4.0, 3.62), (-10.0, 1.7)),
+    'cuarto_chiara': ((-19.0, 4.0, 3.62), (-23.0, 1.7)), 'cuarto_valentina': ((-14.0, 7.0, 3.62), (-10.0, 9.4)), 'cuarto_fiona': ((-19.0, 7.0, 3.62), (-23.0, 9.4)), 'cuarto_amira': ((14.0, 7.0, 3.62), (10.0, 9.4)), 'cuarto_lucero': ((19.0, 7.0, 3.62), (23.0, 9.4))}
+def unreal(sale):
+    """Un GLB corriente, sin comprimir, con materiales, texturas y luces, para abrirlo en Unreal o en cualquier programa de 3D."""
+    s = abre()
+    for m in [m for m in bpy.data.materials if m.get('base')]:
+        base = m['base']; c, t, k, r, me = MATS[base]; N, L = m.node_tree.nodes, m.node_tree.links; N.clear(); o = N.new('ShaderNodeOutputMaterial'); b = N.new('ShaderNodeBsdfPrincipled'); L.new(b.outputs[0], o.inputs[0]); m.name = m.name.replace('@', '_')
+        b.inputs['Base Color'].default_value = (*c, 1); b.inputs['Roughness'].default_value = r; b.inputs['Metallic'].default_value = me; f = D + 'tex/' + str(t) + '.png'
+        if t and os.path.exists(f):
+            i = N.new('ShaderNodeTexImage'); i.image = bpy.data.images.load(f, check_existing=True); i.extension = 'MIRROR' if k else 'EXTEND'; u = N.new('ShaderNodeUVMap'); u.uv_map = 'UVMap'; L.new(u.outputs[0], i.inputs[0])
+            if tuple(c) == (1, 1, 1): L.new(i.outputs[0], b.inputs['Base Color'])
+            else: x = N.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs['Factor'].default_value = 1; L.new(i.outputs[0], x.inputs[6]); x.inputs[7].default_value = (*[min(1, q * 1.25) for q in c], 1); L.new(x.outputs[2], b.inputs['Base Color'])
+            if base in BRILLAN: L.new(i.outputs[0], b.inputs['Emission Color'])
+        if base in BRILLAN: b.inputs['Emission Strength'].default_value = BRILLAN[base]; (t and os.path.exists(f)) or setattr(b.inputs['Emission Color'], 'default_value', (*c, 1))
+        if base in ('cristal', 'agua'): b.inputs['Base Color'].default_value = (.62, .71, .74, 1) if base == 'cristal' else (.05, .42, .50, 1); b.inputs['Alpha'].default_value = .12 if base == 'cristal' else .55; b.inputs['Roughness'].default_value = .03; m.surface_render_method = 'BLENDED'
+    unico = {}      # un solo «nogal», un solo «marmol»…: así se retocan una vez para toda la casa
+    for o in s.objects:
+        for h in (o.material_slots if o.type == 'MESH' else ()): h.material = unico.setdefault(h.material['base'], h.material)
+    for base, m in unico.items(): m.name = 'M_' + base
+    for o in list(s.objects):
+        if o.type == 'CAMERA': bpy.data.objects.remove(o); continue
+        if o.type == 'MESH': [o.data.uv_layers.remove(u) for u in [u for u in o.data.uv_layers if u.name == 'Luz']]; o.name = 'casa_' + o.name.replace(':', '_')
+        if o.type == 'LIGHT' and o.data.type == 'AREA':      # glTF no tiene luces de superficie: focos muy abiertos en el mismo sitio
+            d = bpy.data.lights.new('luz', 'SPOT'); d.color, d.energy, d.spot_size, d.spot_blend, d.shadow_soft_size = o.data.color, o.data.energy, math.radians(165), 1, .2; q = bpy.data.objects.new('luz', d); s.collection.objects.link(q); q.matrix_world = o.matrix_world.copy(); bpy.data.objects.remove(o)
+    for n, ((x, y, z), (mx, my)) in SITIOS.items(): e = bpy.data.objects.new('sitio_' + n, None); s.collection.objects.link(e); e.location = (x, y, z); e.rotation_euler = (0, 0, math.atan2(my - y, mx - x))
+    bpy.ops.export_scene.gltf(filepath=sale, export_format='GLB', export_yup=True, export_apply=False, export_extras=False, export_materials='EXPORT', export_image_format='JPEG', export_image_quality=88, export_lights=True, export_animations=False, export_normals=True, export_tangents=False)
+
 if __name__ == '__main__':
     orden, *resto = sys.argv[1:] or ['']
     if orden == 'modelo': modelo()
@@ -315,4 +345,5 @@ if __name__ == '__main__':
     elif orden == 'hornea': hornea(resto[0], *map(int, resto[1:]))
     elif orden == 'reflejo': reflejo(resto[0], *map(int, resto[1:]))
     elif orden == 'exporta': exporta()
+    elif orden == 'unreal': unreal(os.path.abspath(resto[0]))
     else: sys.exit(__doc__)
