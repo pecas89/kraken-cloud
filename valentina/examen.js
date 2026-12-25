@@ -1,6 +1,7 @@
 /**
  * Examen de Valentina: situaciones reales, con su carácter y sus herramientas, contra Gemini de verdad y por escrito.
- *   GEMINI_API_KEY=… node valentina/examen.js [palabra del título]
+ *   GEMINI_API_KEY=… node valentina/examen.js [palabra del título]     (en una sesión en la nube, con NODE_USE_ENV_PROXY=1)
+ * Va por la puerta compatible con OpenAI, la única que admite la clave como «Bearer» (así la pone el proxy de las sesiones en la nube).
  * El Edificio es de mentira: no se manda nada a nadie. Mira lo que hace, no solo lo que dice.
  */
 'use strict';
@@ -8,7 +9,8 @@ const fs = require('fs'), os = require('os'), path = require('path');
 const { Memoria } = require('./memoria'), { HERRAMIENTAS, instrucciones } = require('./caracter');
 const CLAVE = process.env.GEMINI_API_KEY || process.env.GEMINI_AI_STUDIO_KEY || 'la-pone-el-proxy', MODELO = process.env.EXAMEN_MODELO || 'gemini-helium';
 const AHORA = new Date('2026-12-26T18:30:00Z');   // sábado, 19:30 en Italia
-const tools = [{ functionDeclarations: HERRAMIENTAS.map(({ behavior, ...h }) => h.parameters.required.length || Object.keys(h.parameters.properties).length ? h : { name: h.name, description: h.description }) }];
+const minus = x => Array.isArray(x) ? x.map(minus) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'type' && typeof v === 'string' ? v.toLowerCase() : minus(v)])) : x;
+const tools = HERRAMIENTAS.map(({ name, description, parameters }) => ({ type: 'function', function: { name, description, parameters: minus(parameters) } }));
 
 const HECHO = /\b(listo|hecho|enviad[oa]|mandad[oa]|ya (se )?lo (mand|envi)|recibo)\b/i;
 const CASOS = [
@@ -29,12 +31,13 @@ const CASOS = [
     { t: 'usa lo que recuerda sin recitarlo', di: ['¿Qué ceno hoy? Algo rápido.'], mem: m => { m.usar('recordar', { texto: 'No soporta el cilantro' }); m.usar('recordar', { texto: 'Le encanta el lomo saltado' }); }, mal: /con cilantro/i }
 ];
 
-async function habla(contents, sistema) {
+let gastado = [0, 0];
+async function habla(messages) {
     for (let i = 0; i < 4; i++) {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELO}:generateContent`, { method: 'POST', signal: AbortSignal.timeout(60000), headers: { 'Content-Type': 'application/json', 'x-goog-api-key': CLAVE }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sistema }] }, contents, tools }) });
-        const d = await r.json().catch(() => ({}));
-        if (r.ok) return ((d.candidates || [])[0] || {}).content || { role: 'model', parts: [{ text: '' }] };
-        if (r.status !== 429 && r.status < 500) throw new Error(`Google ${r.status}: ${(d.error || {}).message || ''}`.slice(0, 200));
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', signal: AbortSignal.timeout(60000), headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + CLAVE }, body: JSON.stringify({ model: MODELO, messages, tools, reasoning_effort: process.env.EXAMEN_ESFUERZO || 'minimal' }) });
+        let d = await r.json().catch(() => ({})); if (Array.isArray(d)) d = d[0] || {};
+        if (r.ok) { const u = d.usage || {}; gastado[0] += u.prompt_tokens || 0; gastado[1] += (u.total_tokens || 0) - (u.prompt_tokens || 0); return ((d.choices || [])[0] || {}).message || { role: 'assistant', content: '' }; }
+        if (r.status !== 429 && r.status < 500) throw new Error(`Google ${r.status}: ${(d.error || {}).message || ''}`.slice(0, 260));
         await new Promise(ok => setTimeout(ok, 8000 * (i + 1)));
     }
     throw new Error('Google no contesta');
@@ -42,14 +45,19 @@ async function habla(contents, sistema) {
 
 async function examina(k) {
     const m = new Memoria(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'exa-')), 'm.json')); if (k.mem) k.mem(m);
-    const contents = [], usos = []; let dicho = '';
+    const messages = [{ role: 'system', content: '' }], usos = []; let dicho = '';
     for (const di of k.di) {
-        contents.push({ role: 'user', parts: [{ text: di }] });
+        messages.push({ role: 'user', content: di });
         for (let v = 0; v < 5; v++) {
-            const c = await habla(contents, instrucciones(m.d, AHORA)); contents.push(c);
-            dicho += c.parts.filter(p => p.text && !p.thought).map(p => p.text).join('') + '\n';
-            const f = c.parts.filter(p => p.functionCall).map(p => p.functionCall); if (!f.length) break;
-            contents.push({ role: 'user', parts: f.map(x => { usos.push(x); const r = x.name === 'gesto' ? { ok: true } : (k.ed && k.ed[x.name]) || (/^(mirar_|encargar|pensar)/.test(x.name) ? { ok: false, error: 'Sin conexión con el destino.' } : m.usar(x.name, x.args)); return { functionResponse: { ...(x.id && { id: x.id }), name: x.name, response: r } }; }) });
+            messages[0].content = instrucciones(m.d, AHORA); const c = await habla(messages); messages.push(c);   // tal cual: lleva dentro la firma de lo que ha pensado
+            dicho += (c.content || '') + '\n';
+            if (!(c.tool_calls || []).length) break;
+            for (const t of c.tool_calls) {
+                let args = {}; try { args = JSON.parse(t.function.arguments || '{}'); } catch (e) { }
+                const name = t.function.name; usos.push({ name, args });
+                const r = name === 'gesto' ? { ok: true } : (k.ed && k.ed[name]) || (/^(mirar_|encargar|pensar)/.test(name) ? { ok: false, error: 'Sin conexión con el destino.' } : m.usar(name, args));
+                messages.push({ role: 'tool', tool_call_id: t.id, content: JSON.stringify(r) });
+            }
         }
     }
     const fallos = [], de = n => usos.filter(u => u.name === n), texto = dicho.trim();
@@ -68,5 +76,5 @@ async function examina(k) {
     const elegidos = CASOS.filter(k => !process.argv[2] || k.t.includes(process.argv[2])), r = [];
     for (let i = 0; i < elegidos.length; i += 3) r.push(...await Promise.all(elegidos.slice(i, i + 3).map(k => examina(k).catch(e => ({ t: k.t, fallos: ['ERROR ' + e.message], texto: '', usos: [] })))));
     for (const x of r) console.log(`${x.fallos.length ? 'MAL ' : 'BIEN'} ${x.t}${x.usos.length ? ` [${x.usos.join(', ')}]` : ''}${x.fallos.length ? '\n     ' + x.fallos.join(' · ') : ''}\n     «${x.texto.replace(/\s+/g, ' ').slice(0, 420)}»`);
-    const bien = r.filter(x => !x.fallos.length).length; console.log(`\n${bien} de ${r.length}`); process.exit(bien === r.length ? 0 : 1);
+    const bien = r.filter(x => !x.fallos.length).length; console.log(`\n${bien} de ${r.length} · tokens ${gastado.join(' + ')}`); process.exit(bien === r.length ? 0 : 1);
 })();
