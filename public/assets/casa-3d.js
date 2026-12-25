@@ -193,17 +193,18 @@ export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
 
   // --- Pintar
   let nitidez = Math.min(devicePixelRatio || 1, 2), previo = 0, lentos = 0, quieto = false; const mide = () => { if (gl.xr.isPresenting) return; gl.setPixelRatio(nitidez); gl.setSize(innerWidth, innerHeight, false); camara.aspect = innerWidth / innerHeight; camara.fov = camara.aspect < .8 ? 78 : 64; camara.updateProjectionMatrix(); halos.material.uniforms.alto.value = innerHeight * nitidez * 1.1; }; addEventListener('resize', mide); mide();
-  gl.setAnimationLoop(ms => {
-    const t = ms / 1000, dt = Math.min(.1, t - previo || .016); previo = t; if (quieto && !gl.xr.isPresenting) return;
+  function cuadro(ms) {
+    const t = ms / 1000, dt = Math.min(.1, t - previo || .016); previo = t;
     lentos = dt > .034 ? lentos + 1 : Math.max(0, lentos - 2); if (lentos > 40 && nitidez > .8) { nitidez = Math.max(.8, nitidez * .8); lentos = 0; mide(); }      // móvil justo: menos resolución, más fluidez
     andarConTeclas(dt); andar(dt); for (const m of animados) m.uniforms.t.value = t; halos.material.uniforms.t.value = t;
     yo.position.set(pos.x, pos.z + (gl.xr.isPresenting ? 0 : OJOS + (velocidad > .2 ? Math.sin(t * 8.5) * .012 : Math.sin(t * 1.3) * .004)), -pos.y); if (gl.xr.isPresenting) { yo.rotation.set(0, giro, 0); girarConPalanca(); } else { yo.rotation.set(0, 0, 0); camara.position.set(0, 0, 0); camara.rotation.set(altura, giro, 0, 'YXZ'); }
     for (const g of gente) { g.m.rotation.y = Math.atan2(pos.x - g.a[0], -(pos.y - g.a[1])) ; }
     const s = dondeEstoy(); if (s !== sitio && s >= 0) { sitio = s; alAndar({ nombre: CUARTOS[s][5], sitio: CUARTOS[s][6] }); }
     gl.render(escena, camara);
-  });
+  }
+  gl.setAnimationLoop(ms => { if (!quieto || gl.xr.isPresenting) cuadro(ms); });
   alAvanzar(1);
-  return { viajar, ponerPersona, gafas: hayGafas ? gafas : null, get sitio() { return sitio < 0 ? '' : CUARTOS[sitio][5]; }, get andando() { return ruta.length > 0; }, pausa(si) { quieto = si; }, _: { pos, gl, escena, mira: (g, h) => { giro = g; altura = h; }, fija: (x, y, z, g, h) => { pos.set(x, y, z); planta = z > 2 ? 1 : 0; ruta = []; alFinal = null; giro = g; altura = h; } } };
+  return { viajar, ponerPersona, gafas: hayGafas ? gafas : null, get sitio() { return sitio < 0 ? '' : CUARTOS[sitio][5]; }, get andando() { return ruta.length > 0; }, pausa(si) { quieto = si; }, _: { pos, gl, escena, cuadro, mira: (g, h) => { giro = g; altura = h; }, fija: (x, y, z, g, h) => { pos.set(x, y, z); planta = z > 2 ? 1 : 0; ruta = []; alFinal = null; giro = g; altura = h; } } };
 }
 
 // Las pantallas del estudio: velas de mentira, solo para ambientar
