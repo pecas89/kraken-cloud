@@ -1,7 +1,7 @@
 # La página de Valentina para Cloud Run. Se construye desde valentina/, con directo/medios ya descifrado.
 FROM node:22-slim
 WORKDIR /app
-COPY cabeza.js caracter.js memoria.js ./
+COPY cabeza.js caracter.js memoria.js edificio.js pensar.js reflexion.js ./
 COPY directo/package.json directo/package-lock.json directo/
 RUN cd directo && npm ci --omit=dev --no-audit --no-fund
 COPY directo/servidor.js directo/

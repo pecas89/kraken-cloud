@@ -10,13 +10,16 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { Cabeza } = require('../cabeza');
+const { Memoria } = require('../memoria');
 
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.jpg': 'image/jpeg', '.webm': 'video/webm', '.webmanifest': 'application/manifest+json' };
 const WEB = path.join(__dirname, 'web'), CALLADOS = 45000, MAXIMO = 55 * 60000;
 const igual = (a, b) => { const h = x => crypto.createHash('sha256').update(String(x)).digest(); return crypto.timingSafeEqual(h(a), h(b)); };
 
-function crear({ llave = process.env.VALENTINA_LLAVE, nueva = () => new Cabeza(), medios = process.env.VALENTINA_MEDIOS || path.join(__dirname, 'medios') } = {}) {
+function crear({ llave = process.env.VALENTINA_LLAVE, nueva, medios = process.env.VALENTINA_MEDIOS || path.join(__dirname, 'medios') } = {}) {
     if (!llave || llave.length < 6) throw new Error('Falta VALENTINA_LLAVE, de seis caracteres o más.');
+    // Una sola memoria para todas las llamadas: al volver a llamar enseguida, la anterior puede estar aún repasándose
+    if (!nueva) { const memoria = new Memoria(); nueva = () => new Cabeza({ memoria }); }
     let actual = null, fallos = 0, castigo = 0;
 
     const servidor = http.createServer((q, r) => {
@@ -51,6 +54,7 @@ function crear({ llave = process.env.VALENTINA_LLAVE, nueva = () => new Cabeza()
             cabeza.on('oye', texto => { clearTimeout(callados); di({ tipo: 'oye', texto }); });
             cabeza.on('fin', () => { di({ tipo: 'fin' }); cuenta(); });
             cabeza.on('aviso', texto => { console.warn('Valentina:', texto); di({ tipo: 'aviso', texto }); });
+            cabeza.on('repasada', r => console.log('Valentina ha repasado la conversación:', JSON.stringify(r)));
             cabeza.on('cerrada', motivo => { if (cabeza === esta) { cabeza = null; fuera(motivo === 'colgada' ? '' : 'Se ha cortado. Vuelve a llamarme.'); } });
             try { await cabeza.conectar(); di({ tipo: 'dentro' }); }
             catch (e) { console.error('Valentina no puede conectarse:', e.message); cabeza = null; fuera(/tope de gasto/.test(e.message) ? 'Por hoy ya hemos hablado bastante: se ha llegado al tope de gasto.' : 'No he podido conectarme. Prueba en un rato.'); }

@@ -6,16 +6,21 @@ Segundo personaje de Pedro, separado de Anastasia: otro carácter, otra voz y ot
 
 ## Qué hay
 
-- `caracter.js` — quién es, cómo habla y qué puede hacer mientras habla (gestos, recuerdos, pendientes). El repositorio es público: aquí no va nada personal de Pedro.
-- `memoria.js` — su memoria, en `functions/valentina_memoria.json` (fuera de git). Guarda lo que ella anota y un resumen por conversación, no las conversaciones.
-- `cabeza.js` — conversación en directo con Gemini Live. No depende del cuerpo: recibe el micrófono y emite voz, gestos y «cállate». Se reconecta sola y para al llegar al tope de gasto.
+**Su cerebro** (sin red ni claves se prueba entero: `node --test valentina/*.test.js valentina/directo/*.test.js`)
+
+- `caracter.js` — quién es: esposa virtual y directora general de El Edificio. Cómo habla, sus reglas (la verdad por delante) y sus herramientas. `enLaMesa` le prepara lo que vence, lo que se pasó y lo que lleva parado. El repositorio es público: aquí no va nada personal de Pedro.
+- `cabeza.js` — la conversación en directo con Gemini Live. No depende del cuerpo: recibe el micrófono y emite voz, gestos y «cállate». Lo que tarda (mirar pisos, pensar) no la deja callada. Se reconecta sola y para al llegar al tope de gasto.
+- `memoria.js` — recuerdos, proyectos, pendientes, hilos por los que preguntar, encargos con recibo y diario, en `functions/valentina_memoria.json` (fuera de git). No guarda conversaciones, claves ni números privados.
+- `reflexion.js` — al colgar repasa la charla una vez, ordena la memoria y la charla se tira.
+- `pensar.js` — un modelo de texto más listo que la voz, para decisiones serias y para la reflexión.
+- `edificio.js` — la Mesa de Partes y el Reloj Nocturno, que ya existen en `valentina-holding-p6`. Regla Cero Mentiras: sin recibo no hay encargo. Entra con la llave de Valentina (`x-reina-key`).
+- `examen.js` — situaciones reales contra Gemini de verdad, por escrito. El Edificio ahí es de mentira.
+- `directo/` — la página para hablar con ella.
 
 - `maquina/crear.sh` — crea la máquina con la L4 (cuesta dinero; pide `si-gastar`). Se apaga sola a las 4 horas o a los 30 minutos sin uso (`maquina/vigila.sh`). `maquina/instalar.sh` pone el controlador de NVIDIA y Docker.
 - `estudio/` — su cara. Orden: `ue_base.py` (en Unreal: crea el personaje y saca la cara base), `moldea.py` (la lleva a los rasgos de Valentina), `ue_cara.py` (en Unreal: se la pone y la guarda), `ensena.py` (imagen para comparar) `ue_aspecto.py` (en Unreal: melena, cejas, ropa y piel) y `ue_foto.py` (en Unreal, con tarjeta gráfica: fotos en color). `cabeza.npz.enc` es su cabeza en 3D, cifrada; la clave no está aquí.
 
-Variables: `GEMINI_API_KEY`, `VALENTINA_MODELO` (`gemini-4-live`), `VALENTINA_VOZ` (`Aoede`), `VALENTINA_TOPE_DIA_USD` (1,5), `VALENTINA_PRECIO_IN` y `VALENTINA_PRECIO_OUT` ($ por millón de tokens).
-
-Pruebas, sin red: `node --test valentina/cabeza.test.js`.
+Variables: `GEMINI_API_KEY`, `VALENTINA_REINA_KEY` (su llave de la Mesa de Partes; sin ella dice que no está conectada), `VALENTINA_MODELO` (`gemini-live-1`), `VALENTINA_MODELO_PENSAR` (`gemini-helium`), `VALENTINA_VOZ` (`Aoede`), `VALENTINA_TOPE_DIA_USD` (1,5), `VALENTINA_ARCHIVO`.
 
 ## Cómo está (noche del 24-12-2026)
 

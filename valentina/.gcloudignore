@@ -4,6 +4,9 @@
 !cabeza.js
 !caracter.js
 !memoria.js
+!edificio.js
+!pensar.js
+!reflexion.js
 !directo/
 !directo/package.json
 !directo/package-lock.json
