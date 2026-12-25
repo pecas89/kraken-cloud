@@ -36,6 +36,14 @@ def luz(donde, hacia, fuerza, ancho, alto, grados):
     c.set_source_width(ancho); c.set_source_height(alto); c.set_attenuation_radius(1200); c.set_use_temperature(True); c.set_temperature(grados); return a
 
 
+def ambiente(fuerza):
+    """Luz de relleno por todas partes: sin ella las sombras salen negras."""
+    a = act.spawn_actor_from_class(unreal.SkyLight, V(0, 0, 300), unreal.Rotator(), True); c = a.get_component_by_class(unreal.SkyLightComponent); c.set_mobility(unreal.ComponentMobility.MOVABLE)
+    for q in ('/Engine/MapTemplates/Sky/DaylightAmbientCubemap', '/Engine/EngineResources/GrayLightTextureCube'):
+        if unreal.EditorAssetLibrary.does_asset_exist(q): c.set_editor_property('source_type', unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP); c.set_editor_property('cubemap', unreal.load_asset(q)); break
+    c.set_intensity(fuerza); c.set_light_color(unreal.LinearColor(1, .95, .9, 1)); anota('ambiente', str(c.get_editor_property('cubemap')))
+
+
 def fondo(donde, hacia):
     a = act.spawn_actor_from_object(unreal.load_asset('/Engine/BasicShapes/Plane'), donde, unreal.Rotator(), True); a.set_actor_scale3d(V(12, 12, 1))
     a.set_actor_rotation(unreal.MathLibrary.make_rot_from_z(hacia - donde), False)
@@ -48,7 +56,7 @@ def camara(mundo, donde, hacia, campo):
     c.set_editor_property('texture_target', t); c.set_editor_property('capture_source', unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR); c.set_editor_property('fov_angle', campo)
     c.set_editor_property('capture_every_frame', False); c.set_editor_property('capture_on_movement', False); c.set_editor_property('always_persist_rendering_state', True)
     q = c.get_editor_property('post_process_settings')
-    for k, v in (('auto_exposure_method', unreal.AutoExposureMethod.AEM_HISTOGRAM), ('auto_exposure_bias', -.35), ('auto_exposure_speed_up', 20.), ('auto_exposure_speed_down', 20.), ('motion_blur_amount', 0.), ('vignette_intensity', .25)):
+    for k, v in (('auto_exposure_method', unreal.AutoExposureMethod.AEM_HISTOGRAM), ('auto_exposure_bias', -1.), ('bloom_intensity', .15), ('film_slope', .8), ('film_toe', .45), ('auto_exposure_speed_up', 20.), ('auto_exposure_speed_down', 20.), ('motion_blur_amount', 0.), ('vignette_intensity', .25)):
         q.set_editor_property('override_' + k, True); q.set_editor_property(k, v)
     c.set_editor_property('post_process_settings', q); return c, t
 
@@ -69,7 +77,8 @@ def monta():
     prueba('guardar', lambda: unreal.EditorAssetLibrary.save_asset(RUTA, only_if_is_dirty=False))
     r = [v for v in s.get_face_landmarks(p)]; c = V(*[sum(getattr(v, k) for v in r) / len(r) for k in 'xyz']); o, e = a.get_actor_bounds(False); y = 1 if c.y > 0 else -1
     anota('sitio', {'cara': [round(c.x, 1), round(c.y, 1), round(c.z, 1)], 'centro': [round(o.x), round(o.y), round(o.z)], 'medio tamaño': [round(e.x), round(e.y), round(e.z)], 'mallas': [f'{type(k).__name__} {k.get_name()}' for k in a.get_components_by_class(unreal.PrimitiveComponent)]})
-    luz(V(90, y * 150, c.z + 60), c, 34, 120, 150, 5400); luz(V(-130, y * 130, c.z + 5), c, 20, 180, 180, 5800); luz(V(-90, -y * 120, c.z + 70), c, 45, 40, 120, 4600)      # principal, relleno y contraluz
+    # Luz de retrato: principal grande y suave casi de frente, relleno generoso al otro lado y un contraluz discreto. Todas de color parecido, para no amarillear la piel
+    luz(V(70, y * 170, c.z + 45), c, 24, 200, 200, 5500); luz(V(-120, y * 150, c.z + 5), c, 15, 240, 240, 5900); luz(V(-80, -y * 130, c.z + 70), c, 12, 60, 120, 5200); ambiente(.55)
     fondo(V(0, -y * 260, c.z), c)
     def pos(g, d, z=0.): g = math.radians(g); return V(c.x + d * math.sin(g), c.y + y * d * math.cos(g), c.z + z)
     return {'frente': camara(mundo, pos(0, 170, 2), c - V(0, 0, 6), 16), 'tres_cuartos': camara(mundo, pos(35, 170, 2), c - V(0, 0, 6), 16), 'cerca': camara(mundo, pos(0, 170, 0), c, 9.5)}, mundo
