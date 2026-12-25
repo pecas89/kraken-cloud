@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Hace a Anastasia y mete la casa en Unreal. Se ejecuta DENTRO de la máquina valentina-3d, ya encendida y con tarjeta. No enciende ni apaga nada.
-#   bash anastasia/metahuman/todo.sh persona   de la mujer de Epic a Anastasia en color (sin iniciar sesión en Epic)
+#   bash anastasia/metahuman/todo.sh persona   de la mujer de Epic a Anastasia. Es el BORRADOR del editor: no sirve para juzgar cómo queda
+#   bash anastasia/metahuman/todo.sh prueba    la que decide: piel buena y huesos de Epic, calidad de cine, retrato y medida del parecido. Pedro tiene que haber entrado en Epic
 #   bash anastasia/metahuman/todo.sh casa      la casa en un nivel, con Anastasia dentro si ya está hecha
-#   bash anastasia/metahuman/todo.sh nube      huesos de la cara y texturas buenas: Pedro tiene que haber iniciado sesión en Epic
+#   bash anastasia/metahuman/todo.sh ligera    si la prueba convence, la versión para moverse por la casa
 # Se puede repetir: lo que ya está hecho no se rehace. Para rehacer un paso, borrar su .json en /opt/valentina/anastasia.
 set -uo pipefail
-QUE=${1:-}; [[ $QUE =~ ^(persona|casa|nube)$ ]] || { sed -n '2,6p' "$0"; exit 2; }
+QUE=${1:-}; [[ $QUE =~ ^(persona|prueba|casa|ligera)$ ]] || { sed -n '2,7p' "$0"; exit 2; }
 AQUI=$(cd "$(dirname "$0")" && pwd); P=${PROYECTO:-/opt/valentina}; T=$P/anastasia; PY=${PY:-/opt/anastasia-py}; IMG=${IMG:-ghcr.io/epicgames/unreal-engine:dev-slim-5.8.4}
 UE=/home/ue4/UnrealEngine/Engine/Binaries/Linux/UnrealEditor-Cmd; ICD=/proyecto/icd_egl.json
 
@@ -18,6 +19,9 @@ nvidia-smi >/dev/null 2>&1 || { echo 'La máquina no tiene tarjeta gráfica ahor
 sudo mkdir -p "$T"; sudo chown "$(id -u)" "$T"; chmod 777 "$T"; cp "$AQUI"/{ue_anastasia.py,ue_casa.py,cara.py,ficha.json,frente.jpg,trescuartos.jpg,melena.jpg} "$T"/
 # Vulkan: el archivo que trae la imagen lleva una versión de cuatro números y Unreal lo descarta (lo descubrió el otro chat)
 [[ -f $P/icd_egl.json ]] || echo '{"file_format_version":"1.0.1","ICD":{"library_path":"libEGL_nvidia.so.0","api_version":"1.4.300"}}' | sudo tee "$P/icd_egl.json" >/dev/null
+
+# Si las fotos han cambiado, la cara se vuelve a calcular entera
+SUMA=$(cat "$AQUI"/{frente,trescuartos,melena}.jpg | sha256sum | cut -c1-16); if [[ $(cat "$T/fotos.suma" 2>/dev/null) != "$SUMA" ]]; then rm -f "$T"/{elegida.txt,cara.v,cara_piezas.json,cara.json,carta.json,colores.json,aspecto.json,nube.json,cine.json,retrato.json,monta.json}; echo "$SUMA" > "$T/fotos.suma"; fi
 
 bien() { python3 -c "import json,sys; sys.exit(0 if json.load(open('$T/$1.json')).get('fin') is True else 1)" 2>/dev/null; }
 fallos() { python3 - "$T/$1.json" <<'X'
@@ -47,7 +51,7 @@ paso() { # paso <nombre> <minutos> [intentos]
   for _ in $(seq "${3:-1}"); do echo "$1" > "$T/paso.txt"; unreal ue_anastasia.py "$1" "$2" && return 0; done; return 1
 }
 python_cara() { # el programa que mide caras, fuera de Unreal
-  if [[ ! -x $PY/bin/python ]]; then sudo apt-get update -qq; sudo apt-get install -y -qq python3-venv libegl1 libgles2 >/dev/null; sudo mkdir -p "$PY"; sudo chown "$(id -u)" "$PY"; python3 -m venv "$PY" && "$PY/bin/pip" install -q mediapipe scipy pillow numpy; fi
+  if [[ ! -x $PY/bin/python ]]; then sudo apt-get update -qq; sudo apt-get install -y -qq python3-venv libegl1 libgles2 >/dev/null; sudo mkdir -p "$PY"; sudo chown "$(id -u)" "$PY"; python3 -m venv "$PY" && "$PY/bin/pip" install -q mediapipe scipy pillow numpy onnxruntime; fi
   [[ -s $PY/puntos.task ]] || curl -sSfL -o "$PY/puntos.task" https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task
   "$PY/bin/python" "$T/cara.py" "$@" 2>&1 | grep -v '^[WIE][0-9]\{4\}\|^INFO'; return "${PIPESTATUS[0]}"
 }
@@ -82,7 +86,14 @@ elif [[ $QUE == casa ]]; then
   cp "$AQUI/../../deploy/estudio/casa3d/casa-unreal.glb" "$T/"; "$PY/bin/python" -c "from PIL import Image; Image.open('$AQUI/../../public/assets/casa3d/ciudad.webp').convert('RGB').save('$T/ciudad.png')" 2>/dev/null || { python_cara >/dev/null; "$PY/bin/python" -c "from PIL import Image; Image.open('$AQUI/../../public/assets/casa3d/ciudad.webp').convert('RGB').save('$T/ciudad.png')"; }
   unreal ue_casa.py casa 45 || para casa
   echo "Lista. Mirar: $T/casa/*.png"
-else
+elif [[ $QUE == prueba ]]; then
+  bien aspecto || { echo 'Antes va «persona».' >&2; exit 5; }
   [[ -d $P/epic_sesion ]] || { echo 'Antes, Pedro tiene que entrar en Epic: valentina/maquina/epic.sh (rama del otro chat).' >&2; exit 5; }
-  paso nube 40 || para nube; paso monta 40 || para monta; echo 'Montada.'
+  paso nube 40 || para nube; paso cine 40 || para cine; paso retrato 25 || para retrato
+  A=$PY/arcface.onnx; [[ -s $A ]] || curl -sSfL -o "$A" https://huggingface.co/public-data/insightface/resolve/main/models/buffalo_l/w600k_r50.onnx
+  echo '4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43  '"$A" | sha256sum -c --quiet || para retrato
+  "$PY/bin/pip" install -q onnxruntime; python_cara parecido "$PY/puntos.task" "$A" "$T/melena.jpg" "$T"/retrato/cine_{cerca,frente,trescuartos}.png | tee "$T/parecido.txt"
+  echo "Mirar: $T/retrato/cine_*.png. Por debajo de 0,5 no es ella: enseñárselo a Pedro igualmente, con el número, y no gastar más sin su permiso."
+else
+  paso monta 40 || para monta; echo 'Montada.'
 fi

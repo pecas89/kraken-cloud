@@ -6,8 +6,10 @@
      BASE     prefijo del .v y .i que saca ue_anastasia.py (X derecha, Y hacia la cámara, Z arriba, en cm)
      SALIDA   escribe SALIDA.v, SALIDA_piezas.json (dónde empieza cada una) y SALIDA.png (antes y después)
   python cara.py colores CARPETA FRENTE.png PELO.png PUNTOS.task        mide las fotos de prueba (piel_*, ojos_*, pelo_*) y apunta en colores.json los tonos que más se le acercan
+  python cara.py parecido PUNTOS.task ARCFACE.onnx ELLA.jpg FOTO...       ¿es la misma cara? De 0 a 1. Sus propias fotos giradas dan de 0,70 a 0,89; otra persona, cerca de 0
+     ARCFACE.onnx es w600k_r50.onnx de insightface (buffalo_l), solo para uso no comercial: no va en el repositorio. La idea y el modelo son del chat de Valentina (quien.py)
 
-Tres diferencias con el primer intento de Valentina: la base ya es una mujer; las fotos son con el pelo recogido y luz plana, así que nada se confunde con la piel;
+Tres diferencias con el primer intento de Valentina: la base ya es una mujer; las fotos son la suya girada (gira.py), no otra inventada;
 y la cara solo sigue los rasgos (ojos, cejas, nariz, boca, mandíbula), sin pegarse a una cabeza 3D con bultos, que es de donde salían las arrugas.
 """
 import glob, json, os, sys
@@ -200,6 +202,15 @@ def colores(carpeta, frente, melena, busca, dice=print):
     return r
 
 
+def huella(red, busca, im):
+    """Una cara en 512 números, después de ponerla derecha por ojos, nariz y boca."""
+    im = im.convert('RGB'); k = max(1, 700 / max(im.size)); im = im.resize((round(im.width * k), round(im.height * k)), Image.BICUBIC); p = busca(np.asarray(im))
+    if p is None: return None
+    p = p[:, :2]; a = np.array([p[[33, 133, 159, 145]].mean(0), p[[362, 263, 386, 374]].mean(0), p[1], p[61], p[291]]); b = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]])
+    M = np.zeros((10, 4)); M[::2] = np.c_[a[:, 0], -a[:, 1], np.ones(5), np.zeros(5)]; M[1::2] = np.c_[a[:, 1], a[:, 0], np.zeros(5), np.ones(5)]; c, s, x, y = np.linalg.lstsq(M, b.ravel(), rcond=None)[0]; T = np.linalg.inv(np.array([[c, -s, x], [s, c, y], [0, 0, 1]]))
+    q = np.asarray(im.transform((448, 448), Image.AFFINE, tuple((T @ np.diag([.25, .25, 1]))[:2].ravel()), Image.BICUBIC).resize((112, 112), Image.BOX), np.float32); e = red.run(None, {red.get_inputs()[0].name: ((q - 127.5) / 127.5).transpose(2, 0, 1)[None]})[0][0]; return e / np.linalg.norm(e)
+
+
 if __name__ == '__main__':
     if len(sys.argv) < 5: sys.exit(__doc__)
     if sys.argv[1] == 'elige':
@@ -221,6 +232,10 @@ if __name__ == '__main__':
         try: v0, f, (signo, f0) = carga(base, busca)
         except ValueError as e: sys.exit(str(e))
         F = abre(frente); v1, info = moldea(v0, f, busca(F), busca(abre(lado)), busca); (v1 * signo)[:, [0, 2, 1]].astype(np.float32).tofile(salida + '.v'); json.dump(piezas(f0, len(v0)), open(salida + '_piezas.json', 'w')); compara(v0, v1, f, salida + '.png', F); print(json.dumps(info, ensure_ascii=False)); print('escrito', salida)
+    elif sys.argv[1] == 'parecido':
+        import onnxruntime
+        red = onnxruntime.InferenceSession(sys.argv[3], providers=['CPUExecutionProvider']); busca = buscador(sys.argv[2]); ella = huella(red, busca, Image.open(sys.argv[4]))
+        for n in sys.argv[5:]: e = huella(red, busca, Image.open(n)); print(f'{n}  ' + ('sin cara a la vista' if e is None else f'{float(e @ ella):.2f}'))
     elif sys.argv[1] == 'colores':
         carpeta, frente, melena, modelo = sys.argv[2:6]; r = colores(carpeta, frente, melena, buscador(modelo)); f = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ficha.json')))['colores']; f.update(r); json.dump(f, open(os.path.join(os.path.dirname(os.path.abspath(carpeta.rstrip('/'))), 'colores.json'), 'w')); print(f)
     else: sys.exit(__doc__)

@@ -7,7 +7,9 @@
      carta     fotos con varios tonos de piel, ojos y pelo, para acertar el color midiendo (con tarjeta)
      aspecto   pelo largo y rubio, cejas, pestañas, ojos azules, piel clara, maquillaje suave y ropa; y fotos (con tarjeta)
      nube      texturas buenas y huesos de la cara: los hace Epic y PIDE QUE PEDRO INICIE SESIÓN
-     monta     el personaje final, listo para la casa
+     cine      el personaje ensamblado en calidad de cine, que es donde se ve de verdad: hasta aquí todo es el borrador del editor, con texturas pequeñas
+     retrato   fotos del ensamblado con luz de retrato: las que se enseñan y se miden
+     monta     la versión ligera, para moverse por la casa
    Nombres sacados de la guía oficial (MetaHuman Creator Python Scripting, UE 5.8). Cada paso apunta lo que hace en <paso>.json antes de hacerlo: si Unreal se cae, ahí se ve dónde.
    Los archivos de Epic (.v, .i, .uasset) no salen de la máquina: lo prohíbe su licencia."""
 import array, json, math, os, time, traceback
@@ -73,15 +75,25 @@ class Estudio:
     """Un nivel vacío con luz plana de los dos lados, para que el color que se mide sea el suyo y no el de la luz."""
     def __init__(self):
         n = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem); n.load_level('/Game/Anastasia/Estudio') if E.does_asset_exist('/Game/Anastasia/Estudio') else n.new_level('/Game/Anastasia/Estudio'); self.mundo = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world(); self.vistas = {}
-        for a in act.get_all_level_actors(): act.destroy_actor(a) if isinstance(a, (unreal.RectLight, unreal.SceneCapture2D, unreal.StaticMeshActor)) else None
-    def prepara(self, p, vistas=('cerca',), ancho=720, alto=900):
+        for a in act.get_all_level_actors(): act.destroy_actor(a) if isinstance(a, (unreal.RectLight, unreal.SceneCapture2D, unreal.StaticMeshActor, unreal.SkyLight)) else None
+    def prepara(self, p, vistas=('cerca',), ancho=720, alto=900, retrato=False):
         r = list(s.get_face_landmarks(p)); c = V(*[sum(getattr(v, k) for v in r) / len(r) for k in 'xyz']); y = 1 if c.y > 0 else -1
         def pos(g, d, z=0.): g = math.radians(g); return V(c.x + d * math.sin(g), c.y + y * d * math.cos(g), c.z + z)
-        for g in (42, -42): luz(pos(g, 170, 35), c, FICHA['luz'], 170, 190, 5600)
-        luz(pos(0, 150, -70), c, FICHA['luz'] * .35, 160, 80, 5600); a = act.spawn_actor_from_object(unreal.load_asset('/Engine/BasicShapes/Plane'), pos(180, 220), unreal.Rotator(), True); a.set_actor_scale3d(V(14, 14, 1)); a.set_actor_rotation(unreal.MathLibrary.make_rot_from_z(c - pos(180, 220)), False)
+        if retrato:      # principal grande casi de frente, relleno generoso, contraluz discreto y algo de luz por todas partes (la receta es del otro chat)
+            for lado, d, z, f, w, h, k in ((22, 185, 45, 24, 200, 200, 5500), (-39, 190, 5, 15, 240, 240, 5900), (-148, 155, 70, 12, 60, 120, 5200)): luz(pos(lado, d, z), c, f, w, h, k)
+            q = act.spawn_actor_from_class(unreal.SkyLight, V(0, 0, 300), unreal.Rotator(), True).get_component_by_class(unreal.SkyLightComponent); q.set_mobility(unreal.ComponentMobility.MOVABLE); m = '/Engine/EngineResources/GrayLightTextureCube'
+            if E.does_asset_exist(m): pon(q, source_type=unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP, cubemap=unreal.load_asset(m))
+            q.set_intensity(.55)
+        else:
+            for g in (42, -42): luz(pos(g, 170, 35), c, FICHA['luz'], 170, 190, 5600)
+            luz(pos(0, 150, -70), c, FICHA['luz'] * .35, 160, 80, 5600)
+        a = act.spawn_actor_from_object(unreal.load_asset('/Engine/BasicShapes/Plane'), pos(180, 220), unreal.Rotator(), True); a.set_actor_scale3d(V(14, 14, 1)); a.set_actor_rotation(unreal.MathLibrary.make_rot_from_z(c - pos(180, 220)), False)
         a.static_mesh_component.create_dynamic_material_instance(0, unreal.load_asset('/Engine/BasicShapes/BasicShapeMaterial')).set_vector_parameter_value('Color', C(.42, .42, .43, 1))
         medio = V(c.x, c.y, c.z * .53); todas = {'cerca': (pos(0, 170), c, 11.5), 'frente': (pos(0, 170, 2), c - V(0, 0, 6), 17), 'trescuartos': (pos(40, 170, 2), c - V(0, 0, 4), 15), 'perfil': (pos(90, 170), c, 14), 'cuerpo': (V(c.x, c.y + y * 420, c.z * .6), medio, 26)}
-        self.vistas = {n: camara(self.mundo, *todas[n], ancho, alto) for n in vistas}; self.expone(json.load(open(B + '/exposicion.json')) if os.path.exists(B + '/exposicion.json') else FICHA['exposicion']); return {'cara': [round(c.x, 1), round(c.y, 1), round(c.z, 1)]}
+        self.vistas = {n: camara(self.mundo, *todas[n], ancho, alto) for n in vistas}; self.expone(json.load(open(B + '/exposicion.json')) if os.path.exists(B + '/exposicion.json') else FICHA['exposicion'])
+        if retrato:
+            for v, _ in self.vistas.values(): q = v.get_editor_property('post_process_settings'); pon(q, auto_exposure_method=unreal.AutoExposureMethod.AEM_HISTOGRAM, auto_exposure_bias=-1., override_auto_exposure_speed_up=True, auto_exposure_speed_up=20., override_auto_exposure_speed_down=True, auto_exposure_speed_down=20.); v.set_editor_property('post_process_settings', q)
+        return {'cara': [round(c.x, 1), round(c.y, 1), round(c.z, 1)]}
     def calibra(self, p):
         """Como un fotógrafo: pone una tarjeta gris al lado de su cara y ajusta la exposición hasta que sale con el gris que toca. Así los colores se pueden medir."""
         c, t = self.vistas['cerca']; o = c.get_owner().get_actor_location(); r = list(s.get_face_landmarks(p)); m = V(*[sum(getattr(v, k) for v in r) / len(r) for k in 'xyz']); a = act.spawn_actor_from_object(unreal.load_asset('/Engine/BasicShapes/Plane'), V(m.x + 13, m.y, m.z), unreal.Rotator(), True)
@@ -237,11 +249,20 @@ def paso_nube():
     t = unreal.MetaHumanCharacterTextureRequestParams(); pon(t, blocking=True, report_progress=False); prueba('texturas buenas', lambda: s.request_texture_sources(p, t)); prueba('guardar', guarda); anota('se puede montar', bool(s.can_build_meta_human(p, True))); s.remove_object_to_edit(p); anota('fin', True)
 
 
-def paso_monta():
+def paso_cine(): ensambla('CINEMATIC', 'Anastasia_Cine')
+def paso_monta(): ensambla('OPTIMIZED', 'Anastasia')
+
+
+def ensambla(tipo, nombre):
     p = abre()
     if not s.can_build_meta_human(p, True): raise RuntimeError('todavía no se puede montar: le faltan los huesos o las texturas del paso «nube»')
-    m = unreal.MetaHumanCharacterEditorBuildParameters(); pon(m, pipeline_type=unreal.MetaHumanDefaultPipelineType.OPTIMIZED, pipeline_quality=unreal.MetaHumanQualityLevel.HIGH, name_override='Anastasia'); s.build_meta_human(p, m)
-    r = unreal.AssetRegistryHelpers.get_asset_registry(); anota('montada', [str(a.package_name) for a in r.get_assets_by_path('/Game', True) or [] if str(a.asset_class_path.asset_name) == 'Blueprint' and 'Anastasia' in str(a.package_name)]); s.remove_object_to_edit(p); anota('fin', True)
+    m = unreal.MetaHumanCharacterEditorBuildParameters(); pon(m, pipeline_type=getattr(unreal.MetaHumanDefaultPipelineType, tipo), pipeline_quality=unreal.MetaHumanQualityLevel.HIGH, name_override=nombre); s.build_meta_human(p, m)
+    r = unreal.AssetRegistryHelpers.get_asset_registry(); r.search_all_assets(True); b = [str(a.package_name) for a in r.get_assets_by_path('/Game', True) or [] if str(a.asset_class_path.asset_name) == 'Blueprint' and str(a.package_name).split('/')[-1].endswith(nombre)]; anota('montada', b); s.remove_object_to_edit(p); anota('fin', bool(b))
+
+
+def paso_retrato():
+    b = json.load(open(B + '/cine.json'))['montada'][0]; p = abre(); est = Estudio(); act.spawn_actor_from_object(unreal.load_asset(b), V(0, 0, 0), unreal.Rotator(), True); anota('estudio', est.prepara(p, ('cerca', 'frente', 'trescuartos', 'perfil', 'cuerpo'), 1080, 1350, True)); s.remove_object_to_edit(p)
+    despacio([(lambda: None, lambda: est.foto('primera', 'retrato')), (lambda: None, lambda: est.foto('cine', 'retrato'))], 90)
 
 
 try: anota('paso', PASO); globals()['paso_' + PASO]()
