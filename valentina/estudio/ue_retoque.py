@@ -58,19 +58,31 @@ def pestanas():
     pon(e, type=getattr(unreal.MetaHumanCharacterEyelashesType, t), melanin=.95, enable_grooms=True); pon(a, eyelashes=e); s.commit_head_model_settings(p, a); return {'hay': ts, 'puesta': t}
 
 
+CUERPO = {'Height': 168, 'Chest': 89, 'Bust Span': 19, 'Underbust': 75, 'Waist': 66, 'Hip': 96, 'High Hip': 85, 'Neck Base': 35.5, 'Neck': 32, 'Thigh': 55, 'Knee': 35, 'Calf': 35, 'Front Interscye Length': 32,
+          'Bicep': 26, 'Elbow': 23, 'Wrist': 15, 'Across Shoulder': 31.5, 'Forearm': 23, 'Hand Circumference': 17.5}      # en cm: una mujer de 1,68, delgada
+
+
 def cuerpo():
     cs = s.get_body_constraints(p); r = {}
     for c in cs:
-        n = str(c.name); lo, hi = c.min_measurement, c.max_measurement; r[n] = [round(lo, 1), round(c.target_measurement, 1), round(hi, 1)]
-        k = n.lower().replace(' ', '').replace('_', '').replace('/', '')
-        q = {'masculinefeminine': 1., 'feminine': 1., 'muscularity': .3, 'fat': .3}.get(k)      # de 0 a 1 entre su mínimo y su máximo
-        if q is not None: c.is_active = True; c.target_measurement = lo + (hi - lo) * q; r[n].append('ahora %.2f' % c.target_measurement)
+        n = str(c.name)
+        if n in CUERPO: r[n] = [round(c.target_measurement, 1), CUERPO[n]]; c.is_active = True; c.target_measurement = min(max(CUERPO[n], c.min_measurement), c.max_measurement)
     s.set_body_constraints(p, cs); s.commit_body_state(p); return r
+
+
+def color_pelo():
+    """Los ajustes del pelo no están en el personaje, sino en la colección de la vista previa, y solo después de montarla."""
+    s.assemble_for_preview(character=p); col = s.get_preview_collection(p); d = col.default_instance; r = {}
+    for ruta in d.get_instance_parameter_item_paths():
+        ps = {str(x.name): x for x in d.get_instance_parameters(item_path=ruta)}; r[str(ruta.export_text())[:90]] = sorted(ps)
+        for n, v in {'Melanin': .88, 'Redness': .28}.items():
+            if n in ps: ps[n].set_float(value=v)
+    s.on_edit_preview_collection(p); return r
 
 
 prueba('cejas', cejas)
 if s.try_add_object_to_edit(p):
-    for n, f in (('piel', cara), ('ojos', ojos), ('maquillaje', maquillaje), ('pestañas', pestanas), ('cuerpo', cuerpo)): prueba(n, f)
+    for n, f in (('piel', cara), ('ojos', ojos), ('maquillaje', maquillaje), ('pestañas', pestanas), ('cuerpo', cuerpo), ('color del pelo', color_pelo)): prueba(n, f)
     prueba('guardar', lambda: unreal.EditorAssetLibrary.save_asset(RUTA, only_if_is_dirty=False))
     s.remove_object_to_edit(p)
 else: anota('error', 'no se puede editar el personaje')
