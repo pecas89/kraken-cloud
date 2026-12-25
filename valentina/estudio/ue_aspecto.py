@@ -3,7 +3,8 @@
 import json, traceback
 import unreal
 
-B, RUTA, G = '/proyecto/base', '/Game/Valentina/Valentina', '/MetaHumanCharacter/Optional/'
+B, G = '/proyecto/base', '/MetaHumanCharacter/Optional/'
+RUTA = open(B + '/ruta.txt').read().strip() if __import__('os').path.exists(B + '/ruta.txt') else '/Game/Valentina/Valentina'
 PRENDAS = {'Hair': 'Grooms/Bindings/Hair/WI_Hair_L_Straight', 'Eyebrows': 'Grooms/Bindings/Eyebrows/WI_Eyebrows_M_Natural', 'Outfits': 'Clothing/WI_DefaultGarment'}
 AJUSTES = {'Hair': {'Melanin': .82, 'Redness': .3}, 'Eyebrows': {'Melanin': .85, 'Redness': .25}, 'Outfits': {}}
 info = {}

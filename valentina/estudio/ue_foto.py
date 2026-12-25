@@ -3,7 +3,8 @@
 import json, math, time, traceback
 import unreal
 
-B, RUTA, NIVEL = '/proyecto/base', '/Game/Valentina/Valentina', '/Game/Valentina/Estudio'
+B, NIVEL = '/proyecto/base', '/Game/Valentina/Estudio'
+RUTA = open(B + '/ruta.txt').read().strip() if __import__('os').path.exists(B + '/ruta.txt') else '/Game/Valentina/Valentina'
 ANCHO, ALTO = 1080, 1350
 MOMENTOS = [25, 120]                                       # segundos desde que la escena está lista
 PELO = {'Hair': {'Melanin': .82, 'Redness': .3}, 'Eyebrows': {'Melanin': .85, 'Redness': .25}}

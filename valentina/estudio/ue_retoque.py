@@ -3,7 +3,8 @@
 import json, traceback
 import unreal
 
-B, RUTA, G = '/proyecto/base', '/Game/Valentina/Valentina', '/MetaHumanCharacter/Optional/Grooms/Bindings/'
+B, G = '/proyecto/base', '/MetaHumanCharacter/Optional/Grooms/Bindings/'
+RUTA = open(B + '/ruta.txt').read().strip() if __import__('os').path.exists(B + '/ruta.txt') else '/Game/Valentina/Valentina'
 info = {}
 s = unreal.get_editor_subsystem(unreal.MetaHumanCharacterEditorSubsystem)
 p = unreal.load_asset(RUTA); C = unreal.LinearColor

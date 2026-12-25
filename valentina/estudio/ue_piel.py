@@ -2,7 +2,8 @@
 import json, traceback
 import unreal
 
-B, RUTA, T = '/proyecto/base', '/Game/Valentina/Valentina', 'T_Valentina_Cara'
+B, T = '/proyecto/base', 'T_Valentina_Cara'
+RUTA = open(B + '/ruta.txt').read().strip() if __import__('os').path.exists(B + '/ruta.txt') else '/Game/Valentina/Valentina'
 info = {}; s = unreal.get_editor_subsystem(unreal.MetaHumanCharacterEditorSubsystem)
 
 
