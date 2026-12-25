@@ -60,6 +60,17 @@ Anastasia es la aplicación independiente de Pedro para operar y auditar estrate
 - Variables opcionales: `CASA_TOPE_DIA_USD` (1,5), `CASA_TOPE_MES_USD` (20), `CASA_MODELOS`, `CASA_MODELOS_VOZ`, `CASA_MODELOS_FOTO`, `CASA_PRECIO_IN`, `CASA_PRECIO_OUT`.
 - Pruebas: `node --test anastasia/*.test.js`.
 
+## Su cabeza de trader (la mesa)
+
+Pedro nombra una empresa y ella abre el gráfico, lo mira en cinco marcos de tiempo, busca sus noticias y sabe lo que cobra el bróker. Sale en pantalla, durante la llamada, con el campo `mesa` de su respuesta. **Nada de esto envía órdenes.**
+
+- `mercado.js` — velas de Pepperstone en 5m, 15m, 1H, 4H y 1D, tendencia, RSI, soportes y resistencias, costes y horarios reales de cada activo, saldo de Pepperstone y Alpaca, y vigilancia cada 5 minutos de hasta 8 gráficos (sin IA: no gasta). Encuentra también empresas de Pepperstone que no están en el laboratorio.
+- `estrategias.js` — una estrategia son reglas en datos, nunca código. Simula con costes y en contra: si una vela toca el stop y el objetivo, cuenta el stop. La historia se parte en 60 % para hacerla, 20 % para elegirla y 20 % de examen, que solo se mira al final. Para aprobar tiene que ganar en el examen y superar al 90 % de entradas al azar con las mismas salidas; el listón sube con cada intento. En mercados inventados sin nada que ganar aprueba 1 de cada 20; con una ventaja escondida la encuentra entre un cuarto y la mitad de las veces.
+- `estrategias_obrero.js` — hace esas cuentas en otro hilo, para no frenar al motor.
+- `mesa.js` — lo une todo: noticias (Google, valen 45 minutos), crear estrategias con Gemini, buscar entre las clásicas, papel y lo que ve ella en cada turno. Las que aprueban van a **papel**: se siguen midiendo con velas nuevas. Pasarlas al laboratorio es otro paso, todavía sin hacer.
+- `public/assets/anastasia-mesa.js` — el gráfico en la llamada.
+- Pruebas: `anastasia/mercado.test.js`.
+
 ## Anastasia en MetaHuman
 
 `anastasia/metahuman/` la hace en Unreal a partir de una mujer de Epic y mete la casa en un nivel. Se ejecuta en la máquina con tarjeta gráfica: empezar por `LEEME.md`. En Unreal de verdad todavía no se ha probado.

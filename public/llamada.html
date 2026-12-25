@@ -93,6 +93,28 @@
   .grande { display:flex; align-items:center; justify-content:center; gap:12px; min-height:60px; margin-top:22px; border:0; border-radius:18px; background:var(--llamar); font-weight:600; font-size:18px; color:#fff; }
   .grande:active,.mando:active i { transform:scale(.97); }
 
+  /* La mesa: el gráfico manda y ella te mira desde un recuadro */
+  .mesa { position:relative; z-index:6; margin:10px 12px 0; padding:12px; border:1px solid var(--borde); border-radius:18px; background:#1b1511; display:flex; flex-direction:column; gap:10px; min-height:0; }
+  .mesa-cabeza { display:flex; justify-content:space-between; gap:10px; } .mesa-titulo { min-width:0; }
+  .mesa h2 { margin:0; font:500 19px/1.2 Fraunces,Georgia,serif; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .mesa p { margin:0; }
+  .mesa-precio { color:var(--ceniza); font-size:15px; } .mesa-precio b { color:var(--marfil); font-weight:600; font-variant-numeric:tabular-nums; } .mesa-precio .mas { color:#5fd0a8; } .mesa-precio .menos { color:#ff9c8b; }
+  .mesa-x { flex:none; min-height:44px; margin:-6px -6px 0 0; padding:0 8px; border:0; background:none; color:var(--miel); font-weight:500; font-size:15px; }
+  .mesa-marcos, .mesa-partes { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; } .mesa .boton { min-height:44px; padding:0 2px; font-size:13.5px; line-height:1.15; border-radius:11px; }
+  .mesa-marcos small { display:block; font-weight:400; font-size:11.5px; color:var(--ceniza); } .mesa-marcos [aria-pressed=true] small { color:#5b4a3c; }
+  .mesa-cuerpo { height:292px; display:flex; flex-direction:column; gap:6px; min-height:0; } .mesa-cuerpo > canvas { flex:1; min-height:0; width:100%; border-radius:8px; touch-action:pan-y; cursor:crosshair; }
+  .mesa-dato { font-size:12.5px; line-height:1.35; min-height:2.7em; color:var(--ceniza); font-variant-numeric:tabular-nums; } .mesa-dato b { color:var(--marfil); }
+  .mesa-leyenda { display:flex; flex-wrap:wrap; gap:2px 12px; font-size:12px; color:var(--ceniza); } .mesa-leyenda i { display:inline-block; width:12px; height:2px; margin-right:5px; vertical-align:middle; }
+  .mesa-aviso { margin:auto; color:var(--ceniza); } .mesa-texto { overflow-y:auto; display:flex; flex-direction:column; gap:10px; font-size:15px; } .mesa-texto a { color:var(--miel); display:inline-block; padding:6px 14px 6px 0; } .mesa-texto > .boton, .mesa-texto .fila .boton { padding:0 14px; align-self:flex-start; }
+  .mesa-tenue { color:var(--ceniza); font-size:13.5px; } .mesa-estrategia { border-top:1px solid var(--borde); padding-top:10px; display:flex; flex-direction:column; gap:5px; } .mesa-estrategia h3 { margin:0; font-size:15px; font-weight:600; } .mesa-nota { font-size:14.5px; } .mesa-curva { width:100%; height:72px; display:block; }
+  .movil[data-mesa] .retrato { inset:auto; top:calc(env(safe-area-inset-top) + 12px); left:50%; margin-left:-36px; width:72px; height:72px; border-radius:50%; border:2px solid var(--miel); z-index:7; } .movil[data-mesa] .retrato::after { display:none; }
+  .movil[data-mesa] .retrato :is(img,canvas,video) { inset:auto; left:-52px; top:-66px; width:176px; height:304px; transform:none; } .movil[data-mesa] #cine { transform-origin:0 0; }
+  .movil[data-mesa] .mesa { margin-top:34px; } .movil[data-mesa] :is(h1,#hilo,.ideas) { display:none; } .movil[data-mesa] .dialogo { margin-top:6px; height:auto; flex:1; min-height:46px; max-height:120px; } .movil[data-mesa] .suyo { font-size:18px; } .movil[data-mesa] .abajo { flex:1; min-height:0; justify-content:flex-end; } .movil[data-mesa] .mandos { margin-top:10px; } .movil[data-mesa] .mando i { width:48px; height:48px; } .movil[data-mesa] .tuya { display:none; }
+  @media (max-height:740px) { .mesa-cuerpo { height:228px; } .mesa-leyenda span:last-child { display:none; } }
+  @media (min-width:900px) {
+    .movil[data-mesa] { max-width:1240px; display:grid; grid-template-columns:minmax(0,1fr) 400px; grid-template-rows:auto minmax(0,1fr); } .movil[data-mesa] .retrato { inset:0 0 0 auto; margin:0; width:400px; height:100%; border:0; border-radius:0; z-index:0; } .movil[data-mesa] .retrato::after { display:block; }
+    .movil[data-mesa] .retrato :is(img,canvas,video) { inset:0; left:0; top:0; width:100%; height:100%; } .movil[data-mesa] .arriba { grid-column:2; grid-row:1; } .movil[data-mesa] .mesa { grid-column:1; grid-row:1 / 3; margin:20px 0 20px 20px; } .movil[data-mesa] .mesa-cuerpo { flex:1; height:auto; } .movil[data-mesa] .abajo { grid-column:2; grid-row:2; } .movil[data-mesa] .dialogo { flex:none; max-height:230px; }
+  }
+
   dialog { width:min(100%,480px); max-width:none; max-height:86dvh; margin:auto auto 0; border:0; border-radius:22px 22px 0 0; padding:22px 22px calc(env(safe-area-inset-bottom) + 22px); background:var(--cuero); color:var(--marfil); }
   dialog::backdrop { background:#0a0807b3; }
   dialog h2 { margin:0 0 6px; font:500 24px/1.2 Fraunces,Georgia,serif; }
@@ -128,6 +150,7 @@
     <a class="plano" id="a-casa" href="/casa">Entrar en la casa</a>
     <button class="plano" id="b-memoria" type="button">Memoria, ropa y voz</button>
   </div>
+  <section class="mesa" id="mesa" aria-label="Análisis de mercado" hidden></section>
   <div class="abajo">
     <h1>Anastasia</h1>
     <p class="estado" id="estado" role="status">&nbsp;</p>
@@ -403,6 +426,28 @@ function apuntes(d) {
     $('dialogo').append(p);
   }
   if (d.orden) pedirConfirmacion(d.orden);
+  if (d.mesa) mesaLista.then(m => { if (llamada) m.abrir(d.mesa); }).catch(() => avisar('No se ha podido abrir el gráfico.'));
+  if (d.espera) { linea('nota', 'Se ha puesto con la estrategia. Podéis seguir hablando: te avisa al acabar.'); esperarTarea(llamada); }
+}
+// El gráfico se carga la primera vez que hace falta
+const mesaLista = import('/assets/anastasia-mesa.js').then(m => m.crearMesa({
+  raiz: $('mesa'), pedir,
+  decir: t => { if (llamada && !llamada.ocupada && !oido.hablando) { linea('tuyo', t); turno({ tipo: 'texto', texto: t }); } },
+  alCambiar: si => { if (si) $('movil').dataset.mesa = ''; else delete $('movil').dataset.mesa; }
+}));
+mesaLista.catch(() => { });
+// Lo que tarda se hace en el servidor mientras habláis; cuando está, ella lo cuenta en el primer hueco
+async function esperarTarea(yo) {
+  if (!yo || yo.esperando) return;
+  yo.esperando = true;
+  for (let i = 0; i < 60 && llamada === yo; i++) {
+    await pausa(6000);
+    const t = await pedir('/anastasia/casa/tareas').catch(() => null);
+    if (llamada !== yo) return;
+    if (t && t.listas) { while (llamada === yo && (yo.ocupada || oido.hablando)) await pausa(700); if (llamada !== yo) return; yo.sigue = true; await turno({ tipo: 'sigue', rotulo: 'Ya lo tiene…' }); if (!t.enMarcha) break; }
+    else if (t && !t.enMarcha) break;
+  }
+  yo.esperando = false;
 }
 let caducaOrden = 0;
 function quitarOrden() { clearTimeout(caducaOrden); $('orden').hidden = true; }
@@ -697,7 +742,7 @@ function colgar() {
   const yo = llamada;
   if (!yo) return;
   llamada = null;
-  yo.corta.abort(); callar(); soltarMicro(); quitarVideo(yo);
+  yo.corta.abort(); callar(); soltarMicro(); quitarVideo(yo); mesaLista.then(m => m.cerrar()).catch(() => { });
   if (yo.finTono) yo.finTono();
   oido.activo = oido.vigila = false; vaciarOido(); quitarOrden(); apagarCamara();
   if (bloqueoPantalla) { bloqueoPantalla.release().catch(() => { }); bloqueoPantalla = null; }
@@ -732,7 +777,7 @@ $('teclado').onclick = () => {
   if (soloTexto) $('texto').focus();
   if (llamada && !llamada.ocupada) escuchar();
 };
-$('ideas').replaceChildren(...['¿Cómo vamos hoy?', '¿Qué sabes hacer?', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
+$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Analiza Nvidia conmigo', 'Mira el oro', '¿Qué sabes hacer?', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
   const b = document.createElement('button');
   b.className = 'boton'; b.type = 'button'; b.textContent = t;
   b.onclick = () => { if (llamada && !llamada.ocupada && !oido.hablando) { linea('tuyo', t); turno({ tipo: 'texto', texto: t }); } };
@@ -968,6 +1013,7 @@ function pintarLlamadas(l, aviso) {
     ? [boton('Activar en este móvil', async () => [await pedir('/anastasia/casa/accion', { accion: 'movil', endpoint: await activarMovil(l.clave) }), 'Activado. Pulsa «Probar» para oírlo sonar.'])]
     : [boton('Algo importante en el laboratorio', manda({ accion: 'llamadas', cual: 'laboratorio', si: !l.laboratorio }), l.laboratorio),
       boton('Porque le apetece, una vez al día', manda({ accion: 'llamadas', cual: 'carino', si: !l.carino }), l.carino),
+      boton('Algo en un gráfico que vigila', manda({ accion: 'llamadas', cual: 'mercado', si: !l.mercado }), !!l.mercado),
       boton('Probar', manda({ accion: 'probarLlamada' }, 'Te está llamando: mira tus notificaciones.')),
       boton('Que no me llame', manda({ accion: 'sinMoviles' }, 'Ya no te llamará.'))]));
   pintarLista('avisos', l.avisos, 'No tienes avisos pendientes.', 'quitarAviso');

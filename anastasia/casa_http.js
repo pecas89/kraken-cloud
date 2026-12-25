@@ -10,6 +10,8 @@
  *   GET  /anastasia/casa/voz?id=&n= WAV de un trozo de una respuesta (con &vivo=1, PCM según llega)
  *   GET  /anastasia/casa/ropa?id=&hd=1 su retrato para los vídeos de pago (Simli; con &cine=1, Veo)
  *   GET  /anastasia/casa/clip?id=&n= uno de los vídeos de Veo
+ *   GET  /anastasia/casa/mesa       ?activo&marco -> gráfico, niveles, noticias, bróker y estrategias de la empresa que analizan
+ *   GET  /anastasia/casa/tareas     ¿ha terminado algo que hacía mientras hablabais?
  *   POST /anastasia/casa/video      -> { sesion } pase para el vídeo en directo (null: usar la foto animada)
  *   POST /anastasia/casa/accion     { accion, ... }
  * Todo salvo la página y la entrada exige x-kraken-token (clave de mando o sesión de Google).
@@ -30,6 +32,7 @@ const ESTATICOS = {
     '/assets/anastasia-viva.js': ['assets/anastasia-viva.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-cine.js': ['assets/anastasia-cine.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-cara.js': ['assets/anastasia-cara.js', 'text/javascript; charset=utf-8'],
+    '/assets/anastasia-mesa.js': ['assets/anastasia-mesa.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-voz.js': ['assets/anastasia-voz.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-gestos.json': ['assets/anastasia-gestos.json', 'application/json; charset=utf-8'],
     '/assets/anastasia-cuerpo.js': ['assets/anastasia-cuerpo.js', 'text/javascript; charset=utf-8'],
@@ -111,6 +114,8 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
             return res.end();
         }
         if (op === 'POST /anastasia/casa/orden') return json(200, { ok: true, ...await casa.orden(await leerJson(req)) });
+        if (op === 'GET /anastasia/casa/mesa') return json(200, { ok: true, ...await casa.pantalla(url.searchParams.get('activo') || '', url.searchParams.get('marco') || '') });
+        if (op === 'GET /anastasia/casa/tareas') return json(200, { ok: true, ...await casa.tareas() });
         if (op === 'POST /anastasia/casa/video') return json(200, { ok: true, sesion: await casa.video() });
         if (op === 'POST /anastasia/casa/accion') return json(200, { ok: true, ...await casa.accion(await leerJson(req)) });
         if (op === 'GET /anastasia/casa/ropa') {

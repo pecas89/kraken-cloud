@@ -1,0 +1,96 @@
+/**
+ * LA MESA en pantalla: el gráfico de la empresa que analizáis, con sus marcos de tiempo, noticias, bróker y estrategias.
+ * crearMesa({ raiz, pedir, decir, alCambiar }) -> { abrir({ activo, marco }), refrescar(), cerrar(), abierta }
+ * Los textos que llegan de fuera (noticias, nombres) se ponen siempre como texto, nunca como HTML.
+ */
+const MARCOS = ['5m', '15m', '1H', '4H', '1D'], PARTES = [['grafico', 'Gráfico'], ['noticias', 'Noticias'], ['broker', 'Bróker'], ['estrategias', 'Estrategias']];
+const C = { sube: '#2fae83', baja: '#e2604c', m20: '#c98500', m50: '#3987e5', m200: '#cfc3b4', fondo: '#1b1511', red: '#f4ebe014', tinta: '#f4ebe0', tenue: '#b8a898', examen: '#f4ebe00d' };
+const el = (t, clase, texto) => { const x = document.createElement(t); if (clase) x.className = clase; if (texto != null) x.textContent = texto; return x; };
+const num = (x, d = 2) => x == null ? '–' : x.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+const hora = (t, marco) => new Date(t).toLocaleString('es-ES', { timeZone: 'Europe/Rome', ...(marco === '1D' ? { day: 'numeric', month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) });
+
+export function crearMesa({ raiz, pedir, decir, alCambiar }) {
+  let datos = null, parte = 'grafico', pide = 0, fuera = 0, dedo = null, mira = -1, reloj = 0;
+  const cabeza = el('div', 'mesa-cabeza'), titulo = el('div', 'mesa-titulo'), nombre = el('h2'), precio = el('p', 'mesa-precio'), cierra = el('button', 'mesa-x', 'Cerrar');
+  const marcos = el('div', 'mesa-marcos'), cuerpo = el('div', 'mesa-cuerpo'), partes = el('div', 'mesa-partes'), lienzo = el('canvas'), dato = el('p', 'mesa-dato'), leyenda = el('p', 'mesa-leyenda'), aviso = el('p', 'mesa-aviso');
+  cierra.type = 'button'; aviso.setAttribute('role', 'status'); lienzo.tabIndex = 0; lienzo.setAttribute('role', 'img');
+  for (const [t, c] of [['Media 20', C.m20], ['Media 50', C.m50], ['Media 200', C.m200]]) { const s = el('span', '', t), r = el('i'); r.style.background = c; s.prepend(r); leyenda.append(s); }
+  leyenda.append(el('span', '', 'Vela hueca: sube · rellena: baja'));
+  titulo.append(nombre, precio); cabeza.append(titulo, cierra); raiz.replaceChildren(cabeza, marcos, cuerpo, partes); marcos.setAttribute('role', 'group'); marcos.setAttribute('aria-label', 'Marco de tiempo'); partes.setAttribute('role', 'group'); partes.setAttribute('aria-label', 'Qué ver');
+  const boton = (t, alPulsar, si) => { const b = el('button', 'boton', t); b.type = 'button'; if (si != null) b.setAttribute('aria-pressed', si); b.onclick = alPulsar; return b; };
+
+  // --- El dibujo
+  function dibujar() {
+    const d = datos, x = lienzo.getContext('2d'), dpr = devicePixelRatio || 1, W = lienzo.clientWidth, H = lienzo.clientHeight; if (!d || !W || parte !== 'grafico') return;
+    lienzo.width = Math.round(W * dpr); lienzo.height = Math.round(H * dpr); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = C.fondo; x.fillRect(0, 0, W, H); x.font = '500 11px Inter,system-ui,sans-serif'; x.textBaseline = 'middle';
+    const dig = d.digitos, ancho = Math.max(44, Math.ceil(x.measureText(num(d.precio * 1.1, dig)).width) + 12), an = W - ancho, conRsi = H > 300, abajo = 18, hr = conRsi ? 46 : 0, hp = H - abajo - hr - (conRsi ? 10 : 0), n = Math.min(d.velas.length, Math.max(30, Math.floor(an / 5.2)));
+    fuera = Math.max(0, Math.min(d.velas.length - n, fuera)); const i0 = d.velas.length - n - Math.round(fuera), v = d.velas.slice(i0, i0 + n), paso = an / n;
+    let lo = Math.min(...v.map(q => q[3])), hi = Math.max(...v.map(q => q[2])); const aire = (hi - lo) * .08 || 1;
+    for (const o of d.operaciones) for (const p of [o.entrada, o.stop, o.objetivo]) if (p && p > lo - (hi - lo) * .6 && p < hi + (hi - lo) * .6) { lo = Math.min(lo, p); hi = Math.max(hi, p); }
+    lo -= aire; hi += aire; const Y = p => 6 + (hi - p) / (hi - lo) * (hp - 12), X = i => (i + .5) * paso;
+    x.textAlign = 'left'; const bruto = (hi - lo) / 5, pot = 10 ** Math.floor(Math.log10(bruto)), cada = [1, 2, 2.5, 5, 10].map(m => m * pot).find(m => m >= bruto);
+    for (let p = Math.ceil(lo / cada) * cada; p < hi; p += cada) { x.strokeStyle = C.red; x.beginPath(); x.moveTo(0, Y(p)); x.lineTo(an, Y(p)); x.stroke(); x.fillStyle = C.tenue; x.fillText(num(p, dig), an + 6, Y(p)); }
+    x.textAlign = 'center'; let ult = -99; for (let i = 0; i < n; i++) { const a = new Date(v[i][0]), b = i ? new Date(v[i - 1][0]) : a, corte = d.marco === '1D' ? a.getMonth() !== b.getMonth() : d.marco === '4H' ? a.getDate() !== b.getDate() && a.getDay() === 1 : a.getDate() !== b.getDate(); if (corte && X(i) - ult > 52 && X(i) < an - 16) { ult = X(i); x.fillStyle = C.tenue; x.fillText(a.toLocaleDateString('es-ES', d.marco === '1D' ? { month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' }), X(i), H - 8); } }
+    const rotulos = [], raya = (p, color, texto, guion = [5, 4]) => { if (p <= lo || p >= hi) return; x.setLineDash(guion); x.strokeStyle = color; x.lineWidth = 1; x.beginPath(); x.moveTo(0, Y(p)); x.lineTo(an, Y(p)); x.stroke(); x.setLineDash([]); if (texto && !rotulos.some(y => Math.abs(y - Y(p)) < 15)) { rotulos.push(Y(p)); x.textAlign = 'left'; const w = x.measureText(texto).width + 8; x.fillStyle = C.fondo + 'e0'; x.fillRect(4, Y(p) - 14, w, 13); x.fillStyle = C.tinta; x.fillText(texto, 8, Y(p) - 7.5); } };
+    if (d.precio > lo && d.precio < hi) rotulos.push(Y(d.precio) + 7);
+    d.resistencias.forEach(q => raya(q.precio, '#f4ebe05c', 'Resistencia')); d.soportes.forEach(q => raya(q.precio, '#f4ebe05c', 'Soporte'));
+    d.operaciones.forEach(o => { raya(o.entrada, C.tinta, `Vuestra ${o.lado}`, []); if (o.stop) raya(o.stop, C.baja, 'Stop'); if (o.objetivo) raya(o.objetivo, C.sube, 'Objetivo'); });
+    const g = Math.max(1, Math.min(9, paso * .68));
+    v.forEach((q, i) => { const [, o, h, l, c] = q, s = c >= o, px = Math.round(X(i)) + .5; x.strokeStyle = x.fillStyle = s ? C.sube : C.baja; x.lineWidth = 1; x.beginPath(); x.moveTo(px, Y(h)); x.lineTo(px, Y(Math.max(o, c))); x.moveTo(px, Y(Math.min(o, c))); x.lineTo(px, Y(l)); x.stroke(); const a = Y(Math.max(o, c)), b = Math.max(1, Y(Math.min(o, c)) - a); if (s && g >= 3) x.strokeRect(px - g / 2 + .5, a + .5, g - 1, Math.max(.5, b - 1)); else x.fillRect(px - g / 2, a, g, b); });
+    const curva = (s, color, w) => { x.strokeStyle = color; x.lineWidth = w; x.lineJoin = 'round'; x.beginPath(); let va = false; s.slice(i0, i0 + n).forEach((p, i) => { if (p == null) { va = false; return; } const y = Math.max(-20, Math.min(hp + 20, Y(p))); va ? x.lineTo(X(i), y) : x.moveTo(X(i), y); va = true; }); x.save(); x.stroke(); x.restore(); };
+    x.save(); x.beginPath(); x.rect(0, 0, an, hp); x.clip(); curva(d.ema200, C.m200, 2); curva(d.ema50, C.m50, 2); curva(d.ema20, C.m20, 2); x.restore();
+    if (d.precio > lo && d.precio < hi) { x.setLineDash([2, 3]); x.strokeStyle = C.tinta; x.lineWidth = 1; x.beginPath(); x.moveTo(0, Y(d.precio)); x.lineTo(an, Y(d.precio)); x.stroke(); x.setLineDash([]); x.fillStyle = C.tinta; x.beginPath(); x.roundRect(an + 1, Y(d.precio) - 9, ancho - 2, 18, 4); x.fill(); x.fillStyle = '#15110e'; x.textAlign = 'left'; x.fillText(num(d.precio, dig), an + 6, Y(d.precio) + .5); }
+    if (conRsi) { const t = hp + 10, R = p => t + (100 - p) / 100 * hr; x.strokeStyle = C.red; for (const p of [30, 70]) { x.beginPath(); x.moveTo(0, R(p)); x.lineTo(an, R(p)); x.stroke(); x.fillStyle = C.tenue; x.textAlign = 'left'; x.fillText('RSI ' + p, an + 6, R(p)); } x.strokeStyle = C.tenue; x.lineWidth = 1.5; x.beginPath(); let va = false; d.rsi.slice(i0, i0 + n).forEach((p, i) => { if (p == null) return; va ? x.lineTo(X(i), R(p)) : x.moveTo(X(i), R(p)); va = true; }); x.stroke(); }
+    const k = mira >= 0 ? Math.max(0, Math.min(n - 1, mira)) : n - 1, q = v[k];
+    if (mira >= 0) { x.strokeStyle = '#f4ebe080'; x.lineWidth = 1; x.beginPath(); x.moveTo(Math.round(X(k)) + .5, 0); x.lineTo(Math.round(X(k)) + .5, H - abajo); x.stroke(); }
+    const m = s => s[i0 + k]; dato.replaceChildren(el('b', '', num(q[4], dig)), ` ${hora(q[0], d.marco)} · abre ${num(q[1], dig)} · máx. ${num(q[2], dig)} · mín. ${num(q[3], dig)} · RSI ${num(m(d.rsi), 0)}`);
+    lienzo.setAttribute('aria-label', `Gráfico de ${d.nombre} en velas de ${d.marco}. Precio ${num(d.precio, dig)}. ${MARCOS.filter(t => d.marcos[t]).map(t => `${t}: ${d.marcos[t].tendencia}`).join(', ')}.`); lienzo.dataset.n = n; lienzo.dataset.paso = paso;
+  }
+  lienzo.onpointerdown = e => { dedo = { x: e.clientX, fuera, movido: false }; lienzo.setPointerCapture(e.pointerId); apunta(e); };
+  const apunta = e => { mira = Math.floor((e.clientX - lienzo.getBoundingClientRect().left) / (+lienzo.dataset.paso || 6)); dibujar(); };
+  lienzo.onpointermove = e => { if (dedo && Math.abs(e.clientX - dedo.x) > 6) dedo.movido = true; if (dedo && dedo.movido) { mira = -1; fuera = dedo.fuera + (e.clientX - dedo.x) / (+lienzo.dataset.paso || 6); dibujar(); } else apunta(e); };
+  lienzo.onpointerup = lienzo.onpointercancel = () => { dedo = null; }; lienzo.onpointerleave = () => { mira = -1; dibujar(); };
+  lienzo.onkeydown = e => { const n = +lienzo.dataset.n || 0, s = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!s) return; e.preventDefault(); mira = Math.max(0, Math.min(n - 1, (mira < 0 ? n - 1 : mira) + s)); dibujar(); };
+
+  // --- Lo demás, en palabras
+  function curvita(e) {      // cómo habría ido, en R; la parte clara es el examen
+    const c = el('canvas', 'mesa-curva'); c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Resultado acumulado: ${num(e.curva.length ? e.curva[e.curva.length - 1][1] : 0, 1)} R`);
+    requestAnimationFrame(() => {
+      const W = c.clientWidth, H = c.clientHeight, dpr = devicePixelRatio || 1, x = c.getContext('2d'), p = e.curva; if (!W || p.length < 2) return; c.width = W * dpr; c.height = H * dpr; x.scale(dpr, dpr); x.font = '500 11px Inter,system-ui,sans-serif';
+      const fin = `${p[p.length - 1][1] > 0 ? '+' : ''}${num(p[p.length - 1][1], 1)} R`; x.font = '500 11px Inter,system-ui,sans-serif'; const mg = Math.ceil(x.measureText(fin).width) + 10; const t0 = p[0][0], t1 = p[p.length - 1][0], lo = Math.min(0, ...p.map(q => q[1])), hi = Math.max(0, ...p.map(q => q[1])), X = t => (t - t0) / (t1 - t0 || 1) * (W - mg), Y = r => 8 + (hi - r) / (hi - lo || 1) * (H - 16), xe = X(e.examenDesde);
+      x.fillStyle = C.examen; x.fillRect(xe, 0, W - mg - xe, H); x.fillStyle = C.tenue; if (W - mg - xe > 48) x.fillText('Examen', xe + 5, 12); x.strokeStyle = '#f4ebe033'; x.beginPath(); x.moveTo(0, Y(0)); x.lineTo(W - mg, Y(0)); x.stroke();
+      x.strokeStyle = C.m50; x.lineWidth = 2; x.lineJoin = 'round'; x.beginPath(); p.forEach((q, i) => i ? x.lineTo(X(q[0]), Y(q[1])) : x.moveTo(X(q[0]), Y(q[1]))); x.stroke(); x.fillStyle = C.tinta; x.textBaseline = 'middle'; x.fillText(fin, W - mg + 5, Math.max(8, Math.min(H - 8, Y(p[p.length - 1][1]))));
+    }); return c;
+  }
+  function pintar() {
+    const d = datos; if (!d) return;
+    nombre.textContent = d.nombre; precio.replaceChildren(el('b', '', num(d.precio, d.digitos)), d.cambioDia == null ? '' : el('span', d.cambioDia >= 0 ? 'mas' : 'menos', ` ${d.cambioDia >= 0 ? '▲' : '▼'} ${num(Math.abs(d.cambioDia))} %`), d.abierto ? '' : ' · mercado cerrado');
+    marcos.replaceChildren(...MARCOS.map(t => { const m = d.marcos[t], b = boton(t, () => { fuera = 0; mira = -1; abrir({ activo: d.activo, marco: t }); }, d.marco === t); const s = el('small', '', m ? { alcista: '▲ sube', bajista: '▼ baja' }[m.tendencia] || '– lateral' : 'sin datos'); b.append(s); return b; }));
+    partes.replaceChildren(...PARTES.map(([k, t]) => boton(t, () => { parte = k; pintar(); }, parte === k)));
+    if (parte === 'grafico') { cuerpo.replaceChildren(dato, lienzo, leyenda); requestAnimationFrame(dibujar); return; }
+    const caja = el('div', 'mesa-texto');
+    if (parte === 'noticias') {
+      const n = d.noticias; if (n && n.texto) { caja.append(el('p', 'mesa-tenue', `Buscadas el ${hora(n.a, '1H')}`), ...n.texto.split(/\n+/).map(t => el('p', '', t.replace(/\*\*/g, '')))); const f = el('p'); for (const q of n.fuentes || []) if (/^https:\/\//.test(q.url)) f.append(Object.assign(el('a', '', q.titulo), { href: q.url, target: '_blank', rel: 'noopener noreferrer' })); caja.append(f); }
+      else caja.append(el('p', '', 'Todavía no ha buscado noticias de esta empresa.')); caja.append(boton(n && n.texto ? 'Que busque las últimas' : 'Que las busque', () => decir(`Búscame las últimas noticias de ${d.nombre}`)));
+    } else if (parte === 'broker') caja.append(el('p', '', d.broker || 'Pepperstone no ha contestado ahora. Prueba en un momento.'), boton('¿Cómo están nuestras cuentas?', () => decir('¿Cómo están nuestras cuentas en los brókers?')));
+    else {
+      if (!d.estrategias.length) caja.append(el('p', '', 'Aquí aún no habéis probado ninguna.'));
+      for (const e of d.estrategias) {
+        const a = el('article', 'mesa-estrategia'), nota = { papel: '✓ En papel', no: '✕ Suspende', pocas: '? No se sabe' }[e.nota]; a.append(el('h3', '', e.nombre), el('p', 'mesa-nota ' + e.nota, `${nota}: ${e.porque}.`), el('p', 'mesa-tenue', e.texto), curvita(e), el('p', 'mesa-tenue', `En el examen: ${e.examen.n} operaciones, ${num(e.examen.media, 2)} R de media, acierta el ${e.examen.acierto} %.${e.papel ? ` En papel lleva ${e.papel.n}${e.papel.n ? `, ${num(e.papel.total, 1)} R` : ''}. Hacen falta unas 30.` : ''}`)); caja.append(a);
+      }
+      const f = el('div', 'fila'); f.append(boton('Inventa una', () => decir(`Invéntate una estrategia para ${d.nombre} y pruébala`)), boton('Prueba las clásicas', () => decir(`Prueba las estrategias clásicas en ${d.nombre}`))); caja.append(f);
+    }
+    cuerpo.replaceChildren(caja);
+  }
+
+  async function abrir({ activo, marco, ver } = {}) {
+    const yo = ++pide; raiz.hidden = false; if (ver) parte = ver; alCambiar(true); if (!datos || datos.activo !== activo) { datos = null; fuera = 0; mira = -1; nombre.textContent = activo || ''; precio.textContent = ''; marcos.replaceChildren(); partes.replaceChildren(); aviso.textContent = 'Abriendo el gráfico…'; cuerpo.replaceChildren(aviso); }
+    clearInterval(reloj); reloj = setInterval(() => { if (!document.hidden && !dedo && parte === 'grafico') refrescar(); }, 60000);
+    try { const d = await pedir(`/anastasia/casa/mesa?activo=${encodeURIComponent(activo || '')}&marco=${encodeURIComponent(marco || '')}`); if (yo !== pide || raiz.hidden) return; datos = d; pintar(); }
+    catch (e) { if (yo !== pide || raiz.hidden) return; aviso.textContent = e.message; if (!datos) cuerpo.replaceChildren(aviso, boton('Probar otra vez', () => abrir({ activo, marco }))); }
+  }
+  const refrescar = () => datos && !raiz.hidden ? abrir({ activo: datos.activo, marco: datos.marco }) : null;
+  function cerrar() { pide++; clearInterval(reloj); raiz.hidden = true; alCambiar(false); }
+  cierra.onclick = cerrar; new ResizeObserver(() => dibujar()).observe(cuerpo);
+  return { abrir, refrescar, cerrar, get abierta() { return !raiz.hidden; } };
+}

@@ -258,6 +258,51 @@ async function velasPorId(symbolId, tf, dias = 10) {
     });
 }
 
+// --- Solo lectura, para que Anastasia mire gráficos (mercado.js). El motor no usa nada de esto ---------------------------
+// Las últimas n velas, de atrás hacia delante. Si cTrader recorta un tramo largo, se queda con lo más reciente: por eso se sigue desde la primera que llegó.
+const TRAMO_DIAS = { '1m': 3, '5m': 14, '15m': 45, '1H': 120, '4H': 360, '1D': 360 };
+async function historia(symbolId, tf, n = 400, paginas = 12) {
+    const period = TB_PERIOD[tf], tramo = (TRAMO_DIAS[tf] || 30) * 864e5, todas = new Map();
+    if (!period) return { error: 'marco no válido: ' + tf };
+    for (let p = 0, hasta = Date.now(), vacios = 0; p < paginas && todas.size < n && vacios < 2; p++) {
+        const r = await encolarHistorico(() => pedir(2137, { symbolId: +symbolId, period, fromTimestamp: Math.floor(hasta - tramo), toTimestamp: Math.floor(hasta) }, 25000));
+        if (r.error) { if (todas.size) break; return r; }
+        const b = r.payload.trendbar || [];
+        for (const x of b) { const lo = +x.low, t = (x.utcTimestampInMinutes || 0) * 60000; todas.set(t, { t, o: (lo + (+x.deltaOpen || 0)) / 1e5, h: (lo + (+x.deltaHigh || 0)) / 1e5, l: lo / 1e5, c: (lo + (+x.deltaClose || 0)) / 1e5, v: +x.volume || 0 }); }
+        vacios = b.length ? 0 : vacios + 1;
+        hasta = b.length ? Math.min(...b.map(x => (x.utcTimestampInMinutes || 0) * 60000)) - 1 : hasta - tramo;
+    }
+    return { bars: [...todas.values()].sort((a, b) => a.t - b.t).slice(-n) };
+}
+
+// Precio de compra y de venta de este momento. Con el mercado cerrado puede no llegar nada.
+async function diferencial(symbolId, plazoMs = 4000) {
+    let bid = 0, ask = 0, avisa;
+    const llega = new Promise(ok => { avisa = ok; });
+    const oye = m => {
+        if (m.payloadType !== 2131 || !m.payload || +m.payload.symbolId !== +symbolId) return;
+        bid = +m.payload.bid || bid; ask = +m.payload.ask || ask;
+        if (bid && ask) avisa();
+    };
+    escuchasOrden.add(oye);
+    try {
+        const r = await pedir(2127, { symbolId: [+symbolId] }, plazoMs);
+        if (r.error && !/ALREADY/i.test(r.error)) return null;
+        await Promise.race([llega, new Promise(ok => setTimeout(ok, plazoMs))]);
+        return bid && ask ? { venta: bid / 1e5, compra: ask / 1e5 } : null;
+    } finally { escuchasOrden.delete(oye); pedir(2129, { symbolId: [+symbolId] }, plazoMs).catch(() => { }); }
+}
+
+// Todo lo que ofrece Pepperstone, para analizar empresas que no están en el laboratorio
+let simbolos = null;
+async function listaSimbolos() {
+    if (simbolos && Date.now() - simbolos.a < 864e5) return simbolos.lista;
+    const r = await pedir(2114, { includeArchivedSymbols: false }, 25000);
+    if (r.error || !Array.isArray(r.payload.symbol)) return simbolos ? simbolos.lista : [];
+    simbolos = { a: Date.now(), lista: r.payload.symbol.filter(x => x.enabled !== false).map(x => ({ id: +x.symbolId, nombre: String(x.symbolName || ''), desc: String(x.description || '') })) };
+    return simbolos.lista;
+}
+
 // Carga y cachea especificaciones exactas (digits, minVolume, maxVolume, schedule) desde cTrader (2116)
 async function cargarEspecificaciones(symbolIds = []) {
     const faltan = [...new Set(symbolIds.map(Number).filter(id => id > 0 && !specCache.has(id)))];
@@ -274,6 +319,7 @@ async function cargarEspecificaciones(symbolIds = []) {
                 maxVolume: +s.maxVolume || 0,
                 slDistance: +s.slDistance || 0,
                 tpDistance: +s.tpDistance || 0,
+                costes: { comisionTipo: s.commissionType, comision: s.preciseTradingCommissionRate, swapCompra: s.swapLong, swapVenta: s.swapShort, swapTipo: s.swapCalculationType, swapTriple: s.swapRollover3Days },   // tal como los da cTrader: los explica mercado.js
                 scheduleTimeZone: s.scheduleTimeZone || null,
                 schedule: Array.isArray(s.schedule) ? s.schedule : []
             });
@@ -313,6 +359,7 @@ function obtenerSpec(sym) {
         stepVolume: sp.stepVolume,
         maxVolume: sp.maxVolume || 0,
         lotSize: sp.lotSize,
+        costes: sp.costes,
         divisa: sym.divisa || 'USD',
         apalancamiento: +sym.apalancamiento || 5
     };
@@ -779,6 +826,9 @@ module.exports = {
     cerradasPorBroker,
     barrerHuerfanas,
     velasPorId,
+    historia,
+    diferencial,
+    listaSimbolos,
     cargarEspecificaciones,
     obtenerSpec,
     calcularVolumenRiesgo,

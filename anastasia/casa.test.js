@@ -487,3 +487,18 @@ test('llama ella: a su hora, sin contar el motivo en el aviso, y lo explica al c
         assert.equal(casa._test.estado().motivos.filter(m => /apetecía/.test(m.texto)).length, 1, 'una vez al día como mucho');
     } finally { globalThis.fetch = real; }
 });
+
+test('trabaja como trader: abre el gráfico, y lo que tarda lo hace mientras habláis', async t => {
+    const m = casa._test.mesa; let suelta, pide = [];
+    const nada = { que: 'nada', activo: '', marco: '', idea: '' };
+    t.mock.method(m, 'hacer', p => { pide.push(p.que); return p.que === 'crear_estrategia' ? new Promise(ok => { suelta = ok; }) : p.que === 'noticias' ? Promise.reject(Object.assign(new Error('No hay ninguna empresa sobre la mesa.'), { codigo: 404 })) : Promise.resolve({ nota: '(Has abierto el gráfico: NVDA 187,32.)', ver: { activo: 'NVDA', marco: '1H' }, fuentes: [{ titulo: 'r', url: 'https://r.com' }] }); });
+    responder = dice({ texto: 'Espera, abro Nvidia.', mesa: { ...nada, que: 'analizar', activo: 'nvidia' } }); let r = await casa.turno({ tipo: 'texto', texto: 'Analiza Nvidia' }); assert.equal(r.sigue, true); assert.ok(!r.mesa);
+    assert.match(pedido.cuerpo.systemInstruction.parts[0].text, /LA MESA: vacía/);
+    responder = dice({ texto: 'La veo fuerte.', mesa: { ...nada, que: 'grafico' } }); r = await casa.turno({ tipo: 'sigue' }); assert.deepEqual(r.mesa, { activo: 'NVDA', marco: '1H' }); assert.equal(r.fuentes.length, 1); assert.deepEqual(pide, ['analizar'], 'lo que lee de internet no le hace mover nada');
+    responder = dice({ texto: 'Miro.', mesa: { ...nada, que: 'noticias' } }); await casa.turno({ tipo: 'texto', texto: 'noticias' }); responder = dice({ texto: 'No tenemos ninguna.' }); await casa.turno({ tipo: 'sigue' }); assert.match(JSON.stringify(pedido.cuerpo.contents), /No hay ninguna empresa sobre la mesa/);
+    responder = dice({ texto: 'Me pongo.', mesa: { ...nada, que: 'crear_estrategia', idea: 'x' } }); r = await casa.turno({ tipo: 'texto', texto: 'inventa una' }); assert.equal(r.espera, true); assert.ok(!r.sigue); assert.deepEqual(await casa.tareas(), { listas: 0, enMarcha: 1 });
+    responder = dice({}); await casa.turno({ tipo: 'texto', texto: 'mientras, ¿qué cenamos?' }); suelta({ nota: '(Suspende.)', ver: { activo: 'NVDA', marco: '1H' } }); await new Promise(ok => setImmediate(ok)); assert.deepEqual(await casa.tareas(), { listas: 1, enMarcha: 0 });
+    r = await casa.turno({ tipo: 'sigue' }); assert.match(JSON.stringify(pedido.cuerpo.contents), /Suspende/); assert.ok(r.mesa); assert.deepEqual(await casa.tareas(), { listas: 0, enMarcha: 0 });
+    // Si cuelgas antes de que acabe, te lo cuenta en la próxima llamada
+    responder = dice({ mesa: { ...nada, que: 'crear_estrategia' } }); await casa.turno({ tipo: 'texto', texto: 'otra' }); await casa.accion({ accion: 'colgar', segundos: 9 }); suelta({ nota: '(Aprueba.)' }); await new Promise(ok => setImmediate(ok)); responder = dice({}); await casa.turno({ tipo: 'saludo' }); assert.match(JSON.stringify(pedido.cuerpo.contents), /ya la tienes: \(Aprueba/);
+});

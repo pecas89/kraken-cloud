@@ -1040,6 +1040,7 @@ module.exports = {
     pausarTodo,
     cerrarAMano,
     novedades,
+    paraMirar: () => ({ activosExtra: estado.activosExtra || {}, activosPausados: estado.activosPausados || [] }),   // solo lectura, para mercado.js
     guardarMensajeChat,
     get CASILLAS() { return construirCasillas(estado); },
     _test: { revisarCasilla, gestionar, conciliar, cerrar, deduplicarCerradas, ciclo, estado: () => estado }
