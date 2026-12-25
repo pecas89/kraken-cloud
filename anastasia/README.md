@@ -62,7 +62,7 @@ Anastasia es la aplicación independiente de Pedro para operar y auditar estrate
 
 ## Su cabeza de trader (la mesa)
 
-Pedro nombra una empresa y ella abre el gráfico, lo mira en cinco marcos de tiempo, busca sus noticias y sabe lo que cobra el bróker. Sale en pantalla, durante la llamada, con el campo `mesa` de su respuesta. **Nada de esto envía órdenes.**
+Pedro nombra una empresa y ella abre el gráfico, lo mira en cinco marcos de tiempo, busca sus noticias y sabe lo que cobra el bróker. Sale en pantalla, durante la llamada, con el campo `mesa` de su respuesta. Mirar no envía órdenes; operar es el apartado siguiente.
 
 - `mercado.js` — velas de Pepperstone en 5m, 15m, 1H, 4H y 1D, tendencia, RSI, soportes y resistencias, costes y horarios reales de cada activo, saldo de Pepperstone y Alpaca, y vigilancia cada 5 minutos de hasta 8 gráficos (sin IA: no gasta). Encuentra también empresas de Pepperstone que no están en el laboratorio.
 - `estrategias.js` — una estrategia son reglas en datos, nunca código. Simula con costes y en contra: si una vela toca el stop y el objetivo, cuenta el stop. La historia se parte en 60 % para hacerla, 20 % para elegirla y 20 % de examen, que solo se mira al final. Para aprobar tiene que ganar en el examen y superar al 90 % de entradas al azar con las mismas salidas; el listón sube con cada intento. En mercados inventados sin nada que ganar aprueba 1 de cada 20; con una ventaja escondida la encuentra entre un cuarto y la mitad de las veces.
@@ -70,6 +70,20 @@ Pedro nombra una empresa y ella abre el gráfico, lo mira en cinco marcos de tie
 - `mesa.js` — lo une todo: noticias (Google, valen 45 minutos), crear estrategias con Gemini, buscar entre las clásicas, papel y lo que ve ella en cada turno. Las que aprueban van a **papel**: se siguen midiendo con velas nuevas. Pasarlas al laboratorio es otro paso, todavía sin hacer.
 - `public/assets/anastasia-mesa.js` — el gráfico en la llamada.
 - Pruebas: `anastasia/mercado.test.js`.
+
+## Anastasia opera (solo en la demo)
+
+Mira el mercado cada media hora, de 8 a 22, o antes si un gráfico que vigila da un susto, y decide ella sola. Lo normal es que espere.
+
+1. **Criba** (`operadora.js`, sin IA): lee los mercados abiertos y se queda con los que tienen algo: tendencia clara, retroceso, un nivel cerca o una estrategia suya en papel que da señal.
+2. **Decide**: Gemini ve esos gráficos, lo que tiene abierto, sus cuentas y sus lecciones. Puede abrir una, cerrar o proteger las suyas, o esperar.
+3. **Se lleva la contraria**: antes de abrir busca noticias, mira los costes y escribe el mejor argumento para no hacerlo.
+4. **Límites** (`limites.js`, cuentas y no IA): el motor los comprueba justo antes de enviar, con el precio de ese momento. Siempre con stop; si Pepperstone no lo acepta, cierra al instante. Unos 10 € por operación (15 como mucho), tres abiertas, dos en la misma dirección por mercado, cinco al día, unos 40 € en juego al día y parar tras tres pérdidas seguidas. El stop solo se mueve para proteger. Solo funciona con el servidor de demo.
+5. **Diario y repaso**: apunta cada decisión y, al cerrarse, qué hizo bien o mal. Los resultados salen de Pepperstone, no de lo que diga ella. Con menos de 30 cerradas no hay conclusión, y después se da el margen de error.
+
+Sus operaciones llevan la etiqueta `ana` y van aparte de las cuatro estrategias, para no ensuciar esa prueba. Sí cuentan en el freno diario del laboratorio. Si Pedro dice qué comprar, ella pone stop y objetivo y a él le sale un botón; esas no cuentan en la nota de ella.
+
+Se apaga diciéndoselo («no operes sola»), en «Memoria, ropa y voz», en su diario, con la pausa del laboratorio o con `OPERADORA_OFF=1`. Gasto propio: `OPERADORA_TOPE_DIA_USD` (0,35) y `OPERADORA_TOPE_MES_USD` (8), dentro de los topes de las llamadas. Pruebas: `anastasia/operadora.test.js`.
 
 ## Anastasia en MetaHuman
 

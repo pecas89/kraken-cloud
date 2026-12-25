@@ -16,6 +16,8 @@ require.cache[require.resolve('./motor')] = {
         novedades: () => novedades,
         pausarTodo: p => { hechos.push(['todo', p]); return { ok: true }; },
         alternarPausaActivo: (c, p) => { hechos.push([c, p]); return { ok: true }; },
+        puedeElla: () => null, abrirElla: async o => { hechos.push(['abre', o.activo, o.lado, o.pedro]); return { ok: true, casilla: 'ana_1H_NVDA_C', activo: o.activo, lado: o.lado, entrada: 100, stop: o.stop, objetivo: o.objetivo, gana: 2, riesgoEur: 10 }; },
+        deElla: () => ({ demo: true, hoy: { aperturas: 0, eur: 0, racha: 0, enRiesgo: 0 }, impide: null, abiertas: [], cerradas: [] }),
         cerrarAMano: async c => { hechos.push(['cerrar', c]); return { ok: false, error: 'Pepperstone no ha aceptado el cierre. Sigue abierta.' }; },
         resumen: () => ({ activos: [{ clave: 'NVDA', desc: 'Nvidia' }], abiertas: [{ casilla: 'p6_5m_P6X', est: 'p6', tf: '5m', s: 'XAUUSD', dir: -1, flotanteR: 0.4 }] }),
         resumenConCuenta: async () => ({
@@ -501,4 +503,15 @@ test('trabaja como trader: abre el gráfico, y lo que tarda lo hace mientras hab
     r = await casa.turno({ tipo: 'sigue' }); assert.match(JSON.stringify(pedido.cuerpo.contents), /Suspende/); assert.ok(r.mesa); assert.deepEqual(await casa.tareas(), { listas: 0, enMarcha: 0 });
     // Si cuelgas antes de que acabe, te lo cuenta en la próxima llamada
     responder = dice({ mesa: { ...nada, que: 'crear_estrategia' } }); await casa.turno({ tipo: 'texto', texto: 'otra' }); await casa.accion({ accion: 'colgar', segundos: 9 }); suelta({ nota: '(Aprueba.)' }); await new Promise(ok => setImmediate(ok)); responder = dice({}); await casa.turno({ tipo: 'saludo' }); assert.match(JSON.stringify(pedido.cuerpo.contents), /ya la tienes: \(Aprueba/);
+});
+
+test('opera ella: «decide tú» lo hace sola; si mandas tú, sale el botón al contarlo; y «no operes» es al momento', async t => {
+    const o = casa._test.operadora, nada = { que: 'nada', activo: '', marco: '', idea: '' }; let pide = [], hizo = 0;
+    t.mock.method(o, 'pedida', async p => { pide.push([p.que, p.activo]); return p.que === 'operar' ? { nota: '(Has mirado: esperas.)', ver: { activo: 'NVDA', marco: '1H' } } : { nota: '(Lista.)', prepara: { texto: 'Comprar NVDA en la demo', hacer: async () => { hizo++; return { ok: true }; } } }; });
+    responder = dice({ texto: 'Voy.', mesa: { ...nada, que: 'operar' } }); let r = await casa.turno({ tipo: 'texto', texto: 'decide tú' }); assert.equal(r.espera, true); assert.match(pedido.cuerpo.systemInstruction.parts[0].text, /TU OPERATIVA EN LA DEMO: operas tú sola/);
+    await new Promise(ok => setImmediate(ok)); responder = dice({ texto: 'Espero.', mesa: { ...nada, que: 'preparar_operacion', activo: 'TSLA' } }); r = await casa.turno({ tipo: 'sigue' }); assert.ok(!r.orden); assert.equal(r.mesa.activo, 'NVDA'); assert.equal(pide.length, 1, 'lo que lee no le hace operar');
+    responder = dice({ texto: 'Te la preparo.', mesa: { ...nada, que: 'preparar_operacion', activo: 'nvidia', idea: 'compra' } }); r = await casa.turno({ tipo: 'texto', texto: 'compra Nvidia' }); assert.ok(!r.orden); await new Promise(ok => setImmediate(ok));
+    responder = dice({ texto: 'La tienes.' }); r = await casa.turno({ tipo: 'sigue' }); assert.equal(r.orden.texto, 'Comprar NVDA en la demo'); assert.equal(hizo, 0); assert.match((await casa.orden({ id: r.orden.id, si: true })).texto, /^Hecho/); assert.equal(hizo, 1); await assert.rejects(casa.orden({ id: r.orden.id, si: true }), /caducado/);
+    responder = dice({ texto: 'Paro.', orden: { tipo: 'no_operar_sola', objetivo: '' } }); r = await casa.turno({ tipo: 'texto', texto: 'no operes más' }); assert.ok(!r.orden); assert.match(r.cambio, /no abre nada/); assert.equal((await casa.ficha()).trading.activa, false);
+    responder = dice({ texto: 'Vale.', orden: { tipo: 'operar_sola', objetivo: '' } }); r = await casa.turno({ tipo: 'texto', texto: 'opera' }); assert.ok(r.orden); await casa.orden({ id: r.orden.id, si: true }); assert.equal((await casa.ficha()).trading.activa, true); assert.equal((await casa.accion({ accion: 'operarSola', si: false })).trading.activa, false);
 });

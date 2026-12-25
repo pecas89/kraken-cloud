@@ -144,7 +144,7 @@ Pocas condiciones (de 1 a 3) y números redondos: cuantas más reglas, más fác
     /** Lo que se pinta en la pantalla de Pedro. */
     async function pantalla(activo, marco) {
         const sym = await empresa(activo), m = poner(sym, marco), [g, l, k] = await Promise.all([mercado.grafico(sym, m.marco), mercado.analizar(sym), mercado.condiciones(sym).catch(() => null)]), n = (E().cuaderno[sym.clave] || {}).noticias || null;
-        let ops = []; try { ops = (require('./motor').resumen().abiertas || []).filter(p => p.s === sym.clave).map(p => ({ lado: p.dir < 0 ? 'venta' : 'compra', entrada: p.entrada, stop: p.sl, objetivo: p.tp, R: p.flotanteR })); } catch (e) { }
+        let ops = []; try { ops = (require('./motor').resumen().abiertas || []).filter(p => p.s === sym.clave).map(p => ({ suya: p.est === 'ana', lado: p.dir < 0 ? 'venta' : 'compra', entrada: p.entrada, stop: p.sl, objetivo: p.tp, R: p.flotanteR })); } catch (e) { }
         return {
             activo: sym.clave, nombre: sym.desc || sym.nombre, digitos: l.digitos, precio: l.precio, cambioDia: l.cambioDia == null ? null : l.cambioDia, abierto: l.abierto, marco: m.marco, vigilada: E().vigila.includes(sym.clave), ...g, soportes: l.soportes, resistencias: l.resistencias,
             marcos: Object.fromEntries(Object.entries(l.marcos).map(([t, x]) => [t, { tendencia: x.tendencia.split(',')[0], rsi: Math.round(x.rsi) }])), noticias: n, broker: k && mercado.contarCondiciones(k), operaciones: ops,

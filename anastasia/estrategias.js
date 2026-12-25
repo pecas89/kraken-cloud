@@ -106,6 +106,11 @@ function simular(velas, regla, k, desde = 0, hasta = Infinity, comun = {}) {
     }
     return r;
 }
+/** ¿Da señal en la última vela cerrada? Devuelve el lado, o null. */
+function senalAhora(velas, regla) {
+    for (const l of regla.lado === 'ambos' ? ['compra', 'venta'] : [regla.lado]) if (senales(preparar(l === 'compra' ? velas : alReves(velas)), regla.entrada)[velas.length - 1]) return l;
+    return null;
+}
 function cuentas(ops) {
     let gana = 0, pierde = 0, n = 0, ac = 0, alto = 0, cae = 0;
     for (const { R } of ops) { n++; ac += R; if (R > 0) gana += R; else pierde -= R; alto = Math.max(alto, ac); cae = Math.max(cae, alto - ac); }
@@ -194,4 +199,4 @@ function aparte(trabajo, plazoMs = 90000) {
     return p;
 }
 
-module.exports = { COSAS, SIGNOS, MARCOS, LADOS, HISTORIA, costes, repasar, enPalabras, simular, cuentas, examinar, buscar, aparte, _test: { dictamen, firmeza, contraElAzar, tramos, alReves, CLASICAS } };
+module.exports = { COSAS, SIGNOS, MARCOS, LADOS, HISTORIA, costes, repasar, enPalabras, simular, senalAhora, cuentas, examinar, buscar, aparte, _test: { dictamen, firmeza, contraElAzar, tramos, alReves, CLASICAS } };

@@ -3,7 +3,7 @@
  * crearMesa({ raiz, pedir, decir, alCambiar }) -> { abrir({ activo, marco }), refrescar(), cerrar(), abierta }
  * Los textos que llegan de fuera (noticias, nombres) se ponen siempre como texto, nunca como HTML.
  */
-const MARCOS = ['5m', '15m', '1H', '4H', '1D'], PARTES = [['grafico', 'Gráfico'], ['noticias', 'Noticias'], ['broker', 'Bróker'], ['estrategias', 'Estrategias']];
+const MARCOS = ['5m', '15m', '1H', '4H', '1D'], PARTES = [['grafico', 'Gráfico'], ['noticias', 'Noticias'], ['broker', 'Bróker'], ['estrategias', 'Estrategias'], ['diario', 'Diario']];
 const C = { sube: '#2fae83', baja: '#e2604c', m20: '#c98500', m50: '#3987e5', m200: '#cfc3b4', fondo: '#1b1511', red: '#f4ebe014', tinta: '#f4ebe0', tenue: '#b8a898', examen: '#f4ebe00d' };
 const el = (t, clase, texto) => { const x = document.createElement(t); if (clase) x.className = clase; if (texto != null) x.textContent = texto; return x; };
 const num = (x, d = 2) => x == null ? '–' : x.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -34,7 +34,7 @@ export function crearMesa({ raiz, pedir, decir, alCambiar }) {
     const rotulos = [], raya = (p, color, texto, guion = [5, 4]) => { if (p <= lo || p >= hi) return; x.setLineDash(guion); x.strokeStyle = color; x.lineWidth = 1; x.beginPath(); x.moveTo(0, Y(p)); x.lineTo(an, Y(p)); x.stroke(); x.setLineDash([]); if (texto && !rotulos.some(y => Math.abs(y - Y(p)) < 15)) { rotulos.push(Y(p)); x.textAlign = 'left'; const w = x.measureText(texto).width + 8; x.fillStyle = C.fondo + 'e0'; x.fillRect(4, Y(p) - 14, w, 13); x.fillStyle = C.tinta; x.fillText(texto, 8, Y(p) - 7.5); } };
     if (d.precio > lo && d.precio < hi) rotulos.push(Y(d.precio) + 7);
     d.resistencias.forEach(q => raya(q.precio, '#f4ebe05c', 'Resistencia')); d.soportes.forEach(q => raya(q.precio, '#f4ebe05c', 'Soporte'));
-    d.operaciones.forEach(o => { raya(o.entrada, C.tinta, `Vuestra ${o.lado}`, []); if (o.stop) raya(o.stop, C.baja, 'Stop'); if (o.objetivo) raya(o.objetivo, C.sube, 'Objetivo'); });
+    d.operaciones.forEach(o => { raya(o.entrada, C.tinta, o.suya ? `${o.lado === 'compra' ? 'Compra' : 'Venta'} de Anastasia` : `${o.lado === 'compra' ? 'Compra' : 'Venta'} del laboratorio`, []); if (o.stop) raya(o.stop, C.baja, 'Stop'); if (o.objetivo) raya(o.objetivo, C.sube, 'Objetivo'); });
     const g = Math.max(1, Math.min(9, paso * .68));
     v.forEach((q, i) => { const [, o, h, l, c] = q, s = c >= o, px = Math.round(X(i)) + .5; x.strokeStyle = x.fillStyle = s ? C.sube : C.baja; x.lineWidth = 1; x.beginPath(); x.moveTo(px, Y(h)); x.lineTo(px, Y(Math.max(o, c))); x.moveTo(px, Y(Math.min(o, c))); x.lineTo(px, Y(l)); x.stroke(); const a = Y(Math.max(o, c)), b = Math.max(1, Y(Math.min(o, c)) - a); if (s && g >= 3) x.strokeRect(px - g / 2 + .5, a + .5, g - 1, Math.max(.5, b - 1)); else x.fillRect(px - g / 2, a, g, b); });
     const curva = (s, color, w) => { x.strokeStyle = color; x.lineWidth = w; x.lineJoin = 'round'; x.beginPath(); let va = false; s.slice(i0, i0 + n).forEach((p, i) => { if (p == null) { va = false; return; } const y = Math.max(-20, Math.min(hp + 20, Y(p))); va ? x.lineTo(X(i), y) : x.moveTo(X(i), y); va = true; }); x.save(); x.stroke(); x.restore(); };
@@ -62,6 +62,19 @@ export function crearMesa({ raiz, pedir, decir, alCambiar }) {
       x.strokeStyle = C.m50; x.lineWidth = 2; x.lineJoin = 'round'; x.beginPath(); p.forEach((q, i) => i ? x.lineTo(X(q[0]), Y(q[1])) : x.moveTo(X(q[0]), Y(q[1]))); x.stroke(); x.fillStyle = C.tinta; x.textBaseline = 'middle'; x.fillText(fin, W - mg + 5, Math.max(8, Math.min(H - 8, Y(p[p.length - 1][1]))));
     }); return c;
   }
+  // Lo que opera ella: interruptor, cuentas de Pepperstone, lo abierto y por qué, y su diario
+  const signo = (x, k = 2) => x == null ? '–' : (x > 0 ? '+' : '') + num(x, k);
+  function suDiario(s) {
+    if (!s) return [el('p', '', 'Ahora no se puede leer su diario.')];
+    const n = s.nota, r = [], b = boton(s.activa ? 'Opera sola en la demo: sí' : 'Opera sola en la demo: no', async () => { b.disabled = true; try { await pedir('/anastasia/casa/accion', { accion: 'operarSola', si: !s.activa }); await refrescar(); } catch (e) { b.disabled = false; b.textContent = e.message; } }, s.activa);
+    r.push(b, el('p', 'mesa-cifra', `${signo(n.total, 1)} R`), el('p', '', n.n ? `${n.n} cerradas, ${n.ganadas} ganadas, ${signo(n.eur)} €. Por operación, ${signo(n.media)} R de media, con ${num(n.error)} de margen de error.` : 'Todavía no ha cerrado ninguna operación.'), el('p', 'mesa-tenue', n.texto), el('p', 'mesa-tenue', `Hoy: ${s.hoy.aperturas} de ${s.limites.dia} aperturas, ${signo(s.hoy.eur)} €, y ${num(s.hoy.enRiesgo, 0)} € en riesgo de ${s.limites.perderDiaEur} como mucho.${s.impide ? ` Ahora no puede abrir: ${s.impide}.` : ''}`));
+    for (const o of s.abiertas) { const a = el('article', 'mesa-estrategia'); a.append(el('h3', '', `${o.lado === 'compra' ? 'Compra' : 'Venta'} de ${o.activo} abierta${o.de === 'pedro' ? ', la pediste tú' : ''}: ${signo(o.R)} R`), el('p', 'mesa-dato', `Entrada ${num(o.entrada, 2)} · stop ${num(o.stop, 2)} · objetivo ${num(o.objetivo, 2)} · arriesga ${num(o.eur, 0)} €`), el('p', '', o.plan && o.plan.razon || o.razon || '')); if (o.plan && o.plan.invalida) a.append(el('p', 'mesa-tenue', 'Se equivoca si: ' + o.plan.invalida)); a.append(boton('Ver el gráfico', () => { parte = 'grafico'; fuera = 0; abrir({ activo: o.activo, marco: '1H' }); })); r.push(a); }
+    if (s.lecciones.length) { r.push(el('h3', 'mesa-apartado', 'Lo que ha aprendido')); for (const l of s.lecciones) r.push(el('p', '', l.texto)); }
+    r.push(el('h3', 'mesa-apartado', 'Su diario')); const T = { abre: 'Abre', cierra: 'Cierra', mueve: 'Protege', resultado: 'Resultado', espera: 'Espera', fuera: 'Se echa atrás', ajuste: 'Cambio' };
+    if (!s.diario.length) r.push(el('p', '', 'Vacío. Escribe cada vez que mira el mercado, de 8 a 22.'));
+    for (const x of s.diario) { const a = el('article', 'mesa-apunte'); a.append(el('p', 'mesa-tenue', `${T[x.tipo] || ''} · ${hora(x.a, '1H')}`), el('p', '', x.texto)); r.push(a); }
+    return r;
+  }
   function pintar() {
     const d = datos; if (!d) return;
     nombre.textContent = d.nombre; precio.replaceChildren(el('b', '', num(d.precio, d.digitos)), d.cambioDia == null ? '' : el('span', d.cambioDia >= 0 ? 'mas' : 'menos', ` ${d.cambioDia >= 0 ? '▲' : '▼'} ${num(Math.abs(d.cambioDia))} %`), d.abierto ? '' : ' · mercado cerrado');
@@ -73,6 +86,7 @@ export function crearMesa({ raiz, pedir, decir, alCambiar }) {
       const n = d.noticias; if (n && n.texto) { caja.append(el('p', 'mesa-tenue', `Buscadas el ${hora(n.a, '1H')}`), ...n.texto.split(/\n+/).map(t => el('p', '', t.replace(/\*\*/g, '')))); const f = el('p'); for (const q of n.fuentes || []) if (/^https:\/\//.test(q.url)) f.append(Object.assign(el('a', '', q.titulo), { href: q.url, target: '_blank', rel: 'noopener noreferrer' })); caja.append(f); }
       else caja.append(el('p', '', 'Todavía no ha buscado noticias de esta empresa.')); caja.append(boton(n && n.texto ? 'Que busque las últimas' : 'Que las busque', () => decir(`Búscame las últimas noticias de ${d.nombre}`)));
     } else if (parte === 'broker') caja.append(el('p', '', d.broker || 'Pepperstone no ha contestado ahora. Prueba en un momento.'), boton('¿Cómo están nuestras cuentas?', () => decir('¿Cómo están nuestras cuentas en los brókers?')));
+    else if (parte === 'diario') caja.append(...suDiario(d.suyo));
     else {
       if (!d.estrategias.length) caja.append(el('p', '', 'Aquí aún no habéis probado ninguna.'));
       for (const e of d.estrategias) {

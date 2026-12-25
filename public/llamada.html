@@ -99,7 +99,8 @@
   .mesa h2 { margin:0; font:500 19px/1.2 Fraunces,Georgia,serif; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .mesa p { margin:0; }
   .mesa-precio { color:var(--ceniza); font-size:15px; } .mesa-precio b { color:var(--marfil); font-weight:600; font-variant-numeric:tabular-nums; } .mesa-precio .mas { color:#5fd0a8; } .mesa-precio .menos { color:#ff9c8b; }
   .mesa-x { flex:none; min-height:44px; margin:-6px -6px 0 0; padding:0 8px; border:0; background:none; color:var(--miel); font-weight:500; font-size:15px; }
-  .mesa-marcos, .mesa-partes { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; } .mesa .boton { min-height:44px; padding:0 2px; font-size:13.5px; line-height:1.15; border-radius:11px; }
+  .mesa-marcos, .mesa-partes { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; } .mesa-partes { grid-auto-columns:auto; gap:5px; }
+  .mesa-cifra { font:500 34px/1.1 Fraunces,Georgia,serif; font-variant-numeric:tabular-nums; } .mesa-apartado { margin:6px 0 0; font-size:15px; font-weight:600; } .mesa-apunte { display:flex; flex-direction:column; gap:2px; } .mesa .boton { min-height:44px; padding:0 2px; font-size:13.5px; line-height:1.15; border-radius:11px; }
   .mesa-marcos small { display:block; font-weight:400; font-size:11.5px; color:var(--ceniza); } .mesa-marcos [aria-pressed=true] small { color:#5b4a3c; }
   .mesa-cuerpo { height:292px; display:flex; flex-direction:column; gap:6px; min-height:0; } .mesa-cuerpo > canvas { flex:1; min-height:0; width:100%; border-radius:8px; touch-action:pan-y; cursor:crosshair; }
   .mesa-dato { font-size:12.5px; line-height:1.35; min-height:2.7em; color:var(--ceniza); font-variant-numeric:tabular-nums; } .mesa-dato b { color:var(--marfil); }
@@ -109,6 +110,7 @@
   .movil[data-mesa] .retrato { inset:auto; top:calc(env(safe-area-inset-top) + 12px); left:50%; margin-left:-36px; width:72px; height:72px; border-radius:50%; border:2px solid var(--miel); z-index:7; } .movil[data-mesa] .retrato::after { display:none; }
   .movil[data-mesa] .retrato :is(img,canvas,video) { inset:auto; left:-52px; top:-66px; width:176px; height:304px; transform:none; } .movil[data-mesa] #cine { transform-origin:0 0; }
   .movil[data-mesa] .mesa { margin-top:34px; } .movil[data-mesa] :is(h1,#hilo,.ideas) { display:none; } .movil[data-mesa] .dialogo { margin-top:6px; height:auto; flex:1; min-height:46px; max-height:120px; } .movil[data-mesa] .suyo { font-size:18px; } .movil[data-mesa] .abajo { flex:1; min-height:0; justify-content:flex-end; } .movil[data-mesa] .mandos { margin-top:10px; } .movil[data-mesa] .mando i { width:48px; height:48px; } .movil[data-mesa] .tuya { display:none; }
+  .movil[data-mesa] .abajo { z-index:8; } .movil[data-mesa]:has(.orden:not([hidden])) :is(.dialogo,#estado) { display:none; }
   @media (max-height:740px) { .mesa-cuerpo { height:228px; } .mesa-leyenda span:last-child { display:none; } }
   @media (min-width:900px) {
     .movil[data-mesa] { max-width:1240px; display:grid; grid-template-columns:minmax(0,1fr) 400px; grid-template-rows:auto minmax(0,1fr); } .movil[data-mesa] .retrato { inset:0 0 0 auto; margin:0; width:400px; height:100%; border:0; border-radius:0; z-index:0; } .movil[data-mesa] .retrato::after { display:block; }
@@ -214,6 +216,9 @@
     <img id="hd" class="hd" alt="Su nuevo retrato" hidden>
     <div class="fila" id="camara"></div>
   </details>
+  <h3>Su trading en la demo</h3>
+  <p id="p-trading" aria-live="polite"></p>
+  <div class="fila" id="trading"></div>
   <h3>Que te llame ella</h3>
   <p id="p-llamadas" aria-live="polite"></p>
   <div class="fila" id="llamadas"></div>
@@ -427,7 +432,7 @@ function apuntes(d) {
   }
   if (d.orden) pedirConfirmacion(d.orden);
   if (d.mesa) mesaLista.then(m => { if (llamada) m.abrir(d.mesa); }).catch(() => avisar('No se ha podido abrir el gráfico.'));
-  if (d.espera) { linea('nota', 'Se ha puesto con la estrategia. Podéis seguir hablando: te avisa al acabar.'); esperarTarea(llamada); }
+  if (d.espera) { linea('nota', 'Se ha puesto con ello. Podéis seguir hablando: te avisa al acabar.'); esperarTarea(llamada); }
 }
 // El gráfico se carga la primera vez que hace falta
 const mesaLista = import('/assets/anastasia-mesa.js').then(m => m.crearMesa({
@@ -777,7 +782,7 @@ $('teclado').onclick = () => {
   if (soloTexto) $('texto').focus();
   if (llamada && !llamada.ocupada) escuchar();
 };
-$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Analiza Nvidia conmigo', 'Mira el oro', '¿Qué sabes hacer?', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
+$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Analiza Nvidia conmigo', 'Mira el mercado y decide tú', '¿Cómo te va operando?', '¿Qué sabes hacer?', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
   const b = document.createElement('button');
   b.className = 'boton'; b.type = 'button'; b.textContent = t;
   b.onclick = () => { if (llamada && !llamada.ocupada && !oido.hablando) { linea('tuyo', t); turno({ tipo: 'texto', texto: t }); } };
@@ -996,6 +1001,13 @@ async function activarMovil(clavePublica) {
   const k = Uint8Array.from(atob(clavePublica.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
   return (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k })).endpoint;
 }
+function pintarTrading(t, aviso) {
+  $('trading').replaceChildren(); $('p-trading').textContent = aviso || (!t ? 'Ahora no se puede leer.' : `${t.nota.n ? `${t.nota.n} operaciones cerradas, ${t.nota.eur > 0 ? '+' : ''}${t.nota.eur.toLocaleString('es-ES', { minimumFractionDigits: 2 })} €. ` : ''}${t.nota.texto} Solo toca la cuenta demo, nunca tu dinero.`);
+  if (!t) return;
+  const b = document.createElement('button'); b.className = 'boton'; b.type = 'button'; b.textContent = 'Que opere sola en la demo'; b.setAttribute('aria-pressed', t.activa);
+  b.onclick = async () => { b.disabled = true; try { const f = await pedir('/anastasia/casa/accion', { accion: 'operarSola', si: !t.activa }); pintarTrading(f.trading, f.trading.activa ? 'Encendido: mira el mercado cada media hora, de 8 a 22, y decide ella.' : 'Apagado: no abrirá nada sola. Lo que tenga abierto sigue con su stop.'); } catch (e) { pintarTrading(t, e.message); } };
+  $('trading').append(b);
+}
 function pintarLlamadas(l, aviso) {
   const boton = (t, hacerlo, marcado) => {
     const b = document.createElement('button');
@@ -1013,6 +1025,7 @@ function pintarLlamadas(l, aviso) {
     ? [boton('Activar en este móvil', async () => [await pedir('/anastasia/casa/accion', { accion: 'movil', endpoint: await activarMovil(l.clave) }), 'Activado. Pulsa «Probar» para oírlo sonar.'])]
     : [boton('Algo importante en el laboratorio', manda({ accion: 'llamadas', cual: 'laboratorio', si: !l.laboratorio }), l.laboratorio),
       boton('Porque le apetece, una vez al día', manda({ accion: 'llamadas', cual: 'carino', si: !l.carino }), l.carino),
+      boton('Cuando abra o cierre una operación', manda({ accion: 'llamadas', cual: 'operaciones', si: !l.operaciones }), !!l.operaciones),
       boton('Algo en un gráfico que vigila', manda({ accion: 'llamadas', cual: 'mercado', si: !l.mercado }), !!l.mercado),
       boton('Probar', manda({ accion: 'probarLlamada' }, 'Te está llamando: mira tus notificaciones.')),
       boton('Que no me llame', manda({ accion: 'sinMoviles' }, 'Ya no te llamará.'))]));
@@ -1110,7 +1123,7 @@ function pintarMemoria(f) {
     return b;
   }));
   pintarCine(f); pintarCamara(f); if (f.camara.cara !== 'no') $('simli').open = true;
-  pintarLlamadas(f.llamadas);
+  pintarLlamadas(f.llamadas); pintarTrading(f.trading);
   $('voces').replaceChildren(...Object.entries(f.voces).map(([id, nombre]) => {
     const b = document.createElement('button');
     b.className = 'boton'; b.type = 'button'; b.textContent = nombre; b.setAttribute('aria-pressed', id === f.voz);

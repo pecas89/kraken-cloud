@@ -839,5 +839,6 @@ module.exports = {
     estadoCuenta,
     SIMBOLOS: catalogo.BASE_ACTIVOS,
     ON,
-    MAX
+    MAX,
+    esDemo: () => /^wss:\/\/demo\./.test(WS_URL)      // las cuentas reales están en otro servidor: aquí no se llega a ellas
 };

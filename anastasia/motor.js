@@ -24,6 +24,7 @@ const { hermanas, trendX4 } = require('../functions/strategy_signals_v2');
 const store = require('../functions/firestore_store');
 const pepCentinela = require('../functions/pepperstone_centinela');
 const catalogo = require('./catalogo');
+const limites = require('./limites');
 const turnos = require('./turnos');
 const vertex = require('./vertex');
 const broker = require('./pepperstone');
@@ -710,7 +711,7 @@ function pausarTodo(pausar) {
 
 // Cierre pedido por Pedro. Espera a que termine la revisión en curso para no cerrar dos veces la misma posición, y solo
 // la da por cerrada si Pepperstone lo confirma.
-async function cerrarAMano(casilla) {
+async function cerrarAMano(casilla, motivo = 'cerrada a mano por Pedro') {
     for (let i = 0; corriendo && i < 100; i++) await new Promise(r => setTimeout(r, 200));
     if (corriendo) return { ok: false, error: 'El laboratorio está ocupado. Prueba otra vez en un momento.' };
     const pos = estado.abiertas.find(p => p.casilla === casilla);
@@ -720,14 +721,87 @@ async function cerrarAMano(casilla) {
         let hecho;
         try { hecho = await broker.cerrar(pos, nota); }
         catch (e) {
-            nota(`cierre a mano de ${casilla} sin respuesta: ${e.message}`);
+            nota(`cierre de ${casilla} sin respuesta: ${e.message}`);
             return { ok: false, error: 'Pepperstone no ha contestado y no sé si se ha cerrado. Míralo en el panel en un minuto.' };
         }
         if (!hecho) return { ok: false, error: 'Pepperstone no ha aceptado el cierre. Sigue abierta.' };
-        await cerrar(pos, null, 'cerrada a mano por Pedro', null, true);
+        await cerrar(pos, null, motivo, null, true);
         guardar(true);
         return { ok: true };
     } finally { corriendo = false; }
+}
+
+// --- Las operaciones que decide Anastasia (operadora.js) --------------------------------------------------------------
+// Van a la misma demo, con su etiqueta «ana» y aparte en las cuentas, para no ensuciar la prueba de las cuatro estrategias.
+const ocupar = async () => { for (let i = 0; corriendo && i < 200; i++) await new Promise(r => setTimeout(r, 200)); return corriendo ? false : (corriendo = true); };      // espera su turno y se lo queda, sin hueco entre medias
+const cuentaElla = () => limites.cuentaDelDia(estado.abiertas, estado.cerradas.slice(0, 300));
+function puedeElla(pedro = false) {
+    if (!broker.esDemo()) return 'esta cuenta no es la demo';
+    if (estado.pausaGeneral) return 'Pedro tiene el laboratorio en pausa';
+    if (estadoFrenoDiario().activo) return 'ha saltado el freno diario del laboratorio';
+    return limites.puede(cuentaElla(), { pedro });
+}
+/** p: { activo, lado, stop, objetivo, atr15, atr4h, razon, plan, pedro, ensayo }. Con «ensayo» solo dice si se podría. Vuelve a mirar el precio y todos los límites justo antes de enviar. */
+async function abrirElla(p) {
+    const no = error => ({ ok: false, error }), sym = catalogo.mapaActivos(estado)[p.activo];
+    if (!sym) return no(`${p.activo} no está en el laboratorio`);
+    if (!await ocupar()) return no('el laboratorio está ocupado');
+    try {
+        const motivo = puedeElla(p.pedro); if (motivo) return no(motivo);
+        if (sym.pausado) return no(`${p.activo} está en pausa`);
+        if (!catalogo.enVentanaEntrada(sym, Date.now(), relojUS)) return no(`el mercado de ${p.activo} está cerrado o a punto de cerrar`);
+        const d = await broker.diferencial(sym.id).catch(() => null), dir = p.lado === 'compra' ? 1 : p.lado === 'venta' ? -1 : 0;
+        const v = limites.revisar({ activo: p.activo, turno: sym.turno, dir, stop: p.stop, objetivo: p.objetivo, pedro: p.pedro }, { ...(d || {}), atr15: p.atr15, atr4h: p.atr4h }, cuentaElla());
+        if (!v.ok) return no(v.error);
+        const pos = {
+            est: 'ana', de: p.pedro ? 'pedro' : 'ella', casilla: `ana_1H_${p.activo}_${dir > 0 ? 'C' : 'V'}`, s: p.activo, tf: '1H', lado: dir > 0 ? 'C' : 'V', dir, salida: 'ANA', turno: sym.turno,
+            abierta: new Date().toISOString(), entrada: v.entrada, atr: p.atr15, riesgo: v.riesgo, sl: +p.stop, tp: +p.objetivo, mejor: v.entrada, armada: false, velas: 0, ultVela: null,
+            score: null, nivelFamilias: '-', motivoP9: String(p.razon || '').slice(0, 160), plan: p.plan || null
+        };
+        await broker.cargarEspecificaciones([sym.id]).catch(() => { });
+        const t = broker.calcularVolumenRiesgo(sym, pos);
+        if (!t.ok) return no(`no hay garantía libre bastante: ${t.motivo}`);
+        if (t.riesgoEstimadoEur > limites.LIMITES.riesgoEur) return no(`con el tamaño mínimo ya arriesga ${t.riesgoEstimadoEur} €, y el tope es de ${limites.LIMITES.riesgoEur} €`);
+        if (p.ensayo) return { ok: true, ensayo: true, gana: v.gana, riesgoEur: t.riesgoEstimadoEur, entrada: v.entrada };
+        let dicho = ''; const oir = x => { dicho = x; nota(x); };
+        estado.abiertas.push(pos);
+        let hecho = false; try { hecho = await broker.abrir(pos, estado, oir, sym); } catch (e) { dicho = e.message; }
+        if (!hecho) { estado.abiertas = estado.abiertas.filter(x => x !== pos); return no(`Pepperstone no la ha abierto${dicho ? `: ${dicho}` : ''}`); }
+        pos.slInicial = pos.sl;
+        // Sin stop puesto en el servidor no se queda abierta
+        if (pos.real.slServidor == null) await broker.actualizarSLTP(pos, sym, nota).catch(() => { });
+        if (pos.real.slServidor == null) {
+            await cerrar(pos, null, 'sin stop en el servidor: cerrada al momento', null); guardar(true);
+            return no('Pepperstone no ha aceptado el stop, así que la he cerrado al momento');
+        }
+        huboCambioCiclo = true; guardar(true);
+        return { ok: true, casilla: pos.casilla, activo: pos.s, lado: p.lado, entrada: pos.entrada, stop: pos.sl, objetivo: pos.tp, gana: v.gana, riesgoEur: pos.real.riesgoEstimadoEur };
+    } finally { corriendo = false; }
+}
+/** Mover el stop de una suya, siempre hacia el lado que protege. Nunca se aleja. */
+async function ajustarElla(casilla, stop) {
+    const no = error => ({ ok: false, error });
+    if (!await ocupar()) return no('el laboratorio está ocupado');
+    try {
+        const pos = estado.abiertas.find(p => p.casilla === casilla && limites.suya(p)); if (!pos) return no('esa operación ya no está abierta');
+        const sym = catalogo.mapaActivos(estado)[pos.s], d = await broker.diferencial(sym.id).catch(() => null), px = d && (pos.dir > 0 ? d.venta : d.compra), antes = pos.sl, colchon = .3 * (pos.atr || pos.riesgo);
+        if (!(+stop > 0) || (stop - pos.sl) * pos.dir <= 0) return no('el stop solo se mueve para proteger, nunca para dar más aire');
+        if (!px) return no('Pepperstone no da el precio de ahora');
+        if ((px - stop) * pos.dir < colchon) return no('ese stop está pegado al precio: para eso, ciérrala');
+        pos.sl = +stop;
+        if (!await broker.actualizarSLTP(pos, sym, nota).catch(() => false)) { pos.sl = antes; return no('Pepperstone no ha aceptado el cambio de stop'); }
+        nota(`anastasia mueve el stop de ${casilla} a ${pos.sl}`); huboCambioCiclo = true; guardar(true);
+        return { ok: true, stop: pos.sl };
+    } finally { corriendo = false; }
+}
+/** Todo lo suyo, para ella y para la pantalla. Las que ordena Pedro van marcadas y no cuentan en su nota. */
+function deElla() {
+    const c = cuentaElla(), px = s => estado.precios && estado.precios[s] && estado.precios[s].precio, R = x => x == null ? null : +x.toFixed(2);
+    return {
+        demo: broker.esDemo(), hoy: { aperturas: c.aperturas, eur: c.eur, racha: c.racha, enRiesgo: c.enRiesgo }, impide: puedeElla(),
+        abiertas: c.abiertas.map(p => ({ casilla: p.casilla, activo: p.s, de: p.de, lado: p.dir < 0 ? 'venta' : 'compra', entrada: p.entrada, stop: p.sl, objetivo: p.tp, precio: px(p.s) || null, R: px(p.s) && p.riesgo > 0 ? R((px(p.s) - p.entrada) * p.dir / p.riesgo) : null, eur: p.real && p.real.riesgoEstimadoEur, abierta: p.abierta, razon: p.motivoP9, plan: p.plan })),
+        cerradas: estado.cerradas.filter(x => limites.suya(x) && x.confirmada && !x.sinDato).slice(0, 400).map(x => ({ id: String(x.dealId), activo: x.s, de: x.de, lado: x.dir < 0 ? 'venta' : 'compra', R: x.R, eur: x.euros, motivo: x.motivo, abierta: x.abierta, cerrada: x.cerradaBroker || x.cerrada, entrada: x.entrada, salida: x.salidaPrecio, plan: x.plan, razon: x.motivoP9 }))
+    };
 }
 
 // Lo mínimo para saber si ha pasado algo importante, sin calcular el resumen entero
@@ -875,7 +949,7 @@ function resumen() {
     });
 
     const cerradasEquipo = cerradasLimpias.filter(x => idsActivas.has(x.casilla));
-    const cerradasRetiradas = cerradasLimpias.filter(x => !idsActivas.has(x.casilla));
+    const cerradasRetiradas = cerradasLimpias.filter(x => !idsActivas.has(x.casilla) && !limites.suya(x));
     const conf = cerradasEquipo.filter(x => x.confirmada && !x.sinDato);
     const R = conf.reduce((a, x) => a + (x.R || 0), 0);
     const eur = conf.reduce((a, x) => a + (x.euros || 0), 0);
@@ -1039,6 +1113,10 @@ module.exports = {
     alternarPausaActivo,
     pausarTodo,
     cerrarAMano,
+    abrirElla,
+    ajustarElla,
+    puedeElla,
+    deElla,
     novedades,
     paraMirar: () => ({ activosExtra: estado.activosExtra || {}, activosPausados: estado.activosPausados || [] }),   // solo lectura, para mercado.js
     guardarMensajeChat,
