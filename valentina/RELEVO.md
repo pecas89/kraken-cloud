@@ -1,6 +1,6 @@
 # Relevo: cómo seguir con Valentina
 
-Puesto al día a las 3:50 (Italia) del 25-12-2026 para quien continúe, sea otra IA o una persona. El personaje y el plan general están en `valentina/README.md`; aquí va el estado exacto y lo que se aprendió a golpes.
+Puesto al día a las 4:00 (Italia) del 25-12-2026 para quien continúe, sea otra IA o una persona. El personaje y el plan general están en `valentina/README.md`; aquí va el estado exacto y lo que se aprendió a golpes.
 
 ## Límites que puso Pedro
 
@@ -12,19 +12,44 @@ Puesto al día a las 3:50 (Italia) del 25-12-2026 para quien continúe, sea otra
 - Valentina es sensual pero no explícita, y siempre sale vestida.
 - Pedro no es técnico: español sencillo, pocos pasos y el precio antes de gastar.
 
-## Cómo está ahora mismo (3:50 en Italia, 25-12-2026)
+## Cómo está ahora mismo (4:00 en Italia, 25-12-2026)
 
 - **Máquina:** `valentina-3d`, zona `us-central1-b`, `n1-standard-8` con una **T4 en Spot** (unos 0,20 $/h). Google puede quitarla cuando quiera; el disco se conserva. Se apaga tras 30 minutos sin uso, a las 3 horas o a la 1:00. La usan por turnos Valentina y Anastasia: **nunca dos Unreal a la vez**.
 - **Copias del disco:** `valentina-3d-unreal`, `-cara`, `-cara2`, `-cara3`.
 - **Las fotos en color ya funcionan** (`ue_foto.py`, con el arreglo de Vulkan de abajo).
-- **Personajes en el disco:** `/Game/Valentina/Valentina` (base neutra con la piel pintada de la foto; 0,74 de parecido, el mejor hasta ahora, pero con cuerpo y acabado flojos) y `/Game/Valentina/Valentina_Sunita` (cuerpo de mujer; la cara no se parece, descartada).
+- **Personajes en el disco:** `/Game/Valentina/Valentina` (base neutra con la piel pintada de la foto; no se parece, ver abajo) y `/Game/Valentina/Valentina_Sunita` (cuerpo de mujer; la cara no se parece, descartada).
 - **Cómo la quiere Pedro:** la cara de su foto original, claramente mujer, venezolana con la piel dorada, pelo marrón y ojos verdes. Mucha más calidad que las primeras fotos.
 
 ## La cara: usar solo su foto original
 
 Las fotos de carné hechas con una IA de imágenes a partir del texto y la foto **no eran ella** (0,54 de parecido; Pedro lo notó). Lo que sí la conserva es **girar su propia foto** con LivePortrait hasta dejarla de frente y seria: 0,75 de frente y 0,90 de medio lado. `quien.py` mide el parecido; por debajo de 0,70, no enseñarla ni gastar máquina.
 
-`hazla.sh` hace la versión completa a partir de `frente.png`, `tres.png` y `mate.png`. **Sin probar en Unreal, y los `.enc` del repositorio son todavía los de las fotos malas: no lanzarlo hasta cambiarlos.**
+**Los `.enc` del repositorio son todavía los de las fotos malas.** `hazla.sh` está sin probar en Unreal y trabaja sobre todo la forma, que no es el problema: leer lo siguiente antes de lanzarlo.
+
+## Por qué las de Unreal salen feas (revisado el 25-12, 4:00)
+
+Medidas con `quien.py`, **todas las caras de Unreal dan entre 0,00 y 0,13: como una desconocida.** (Un 0,74 apuntado antes aquí era un error: medía la foto que iba pegada al lado.) El medidor sirve con caras 3D: la misma mujer de Unreal contra sí misma da de 0,5 a 0,77.
+
+Prueba en dos dimensiones, cambiando trozos entre su foto y la imagen de Unreal:
+
+| Imagen | Parecido |
+|---|---|
+| Unreal tal cual | 0,02 a 0,13 |
+| Unreal, colocando los rasgos donde los tiene ella | 0,01 a 0,13 |
+| Pelo, fondo y proporciones de Unreal, con el aspecto de la cara de ella | 0,54 a 0,75 |
+
+O sea: colocar mejor los rasgos no arregla nada; falla el aspecto (piel, cejas, ojos, relieve y luz). Y según las guías de Epic:
+
+- El editor enseña un **borrador** con texturas de 512 y 1K. Las buenas (2K a 8K) hay que descargarlas, y el personaje hay que **ensamblarlo en UE Cine**. Todo eso pide **cuenta de Epic**. Nunca lo hemos hecho: solo hemos fotografiado el borrador.
+- El parecido se consigue con «From Custom Mesh», a partir de una cabeza 3D **con textura**, no empujando puntos.
+- Epic recomienda 16 núcleos, 32 GB y una RTX 3070 o mejor. Aquí hay 8 hilos y una T4.
+- La animación en tiempo real a partir de audio figura solo para Windows y macOS. En Linux, para que hable en directo, haría falta otra pieza.
+
+## Otras formas de tener su cara real hablando
+
+- **Simli, Trinity-2:** con una foto hace un personaje de cintura para arriba, con manos, cámara que se mueve y fondo propio. Se conecta a Gemini Live. 10 $ al mes con 1.000 minutos y un personaje; tarda unas 4 horas en crearlo. La rama de Anastasia ya trae la conexión (`anastasia/video.js`). Sin probar con Valentina. No admite contenido sugerente.
+- **Gemini Live Avatar** (Google, septiembre de 2026): lo mismo, pero los personajes propios solo para empresas autorizadas.
+- Las IA de imágenes que «editan» su foto la cambian aunque solo se pida otro color de pelo (de 0,79 a 0,65). Los colores, a mano.
 
 ## Vulkan: resuelto
 
@@ -82,11 +107,11 @@ sudo docker run --rm --gpus all -e NVIDIA_DRIVER_CAPABILITIES=all -e VK_ICD_FILE
 - Las opciones «limpia» y «valentina» de `ue_cara.py` dan la misma cara.
 - `cabeza.npz.enc` está cifrado, pero no hace falta la clave: ya está descifrado en `/opt/valentina/estudio/cabeza.npz`.
 
-## Qué falta, en orden
+## Qué falta
 
-1. Que Pedro diga que las fotos nuevas son ella; cambiar los `.enc` y pasar `hazla.sh` con dos mujeres de Epic (Ada y Sunita). Quedarse con la que más se parezca según `quien.py`.
-2. Melena larga y ropa elegante: Epic no trae ninguna de las dos de serie en esta imagen.
-3. Huesos y músculos de la cara (`request_auto_rigging`) y texturas buenas (`request_texture_sources`). Los hace un servicio de Epic y **Pedro tiene que iniciar sesión** una vez en el navegador (`epic.sh`, sin probar).
-4. Su cuarto, dentro de la casa 3D que ya existe (rama de Anastasia, `deploy/estudio/casa3d`), con luz de directo.
-5. Conectar la cabeza: `cabeza.js` ya habla con Gemini Live, pero solo se ha probado con un servidor simulado. Falta el puente con Unreal (voz a los labios, gestos) y llevar el vídeo al móvil con Pixel Streaming.
-6. Modo noche: voz más suave y cariñosa, luz baja y ropa elegante.
+Pedro tiene que elegir camino (se le ha preguntado el 25-12 a las 4:00):
+
+1. **Cara real para hablar con ella** (Simli o parecido) con su cuarto de fondo.
+2. **Seguir con Unreal**, con una prueba decisiva: entrar con su cuenta de Epic (`epic.sh`, sin probar), piel buena, UE Cine, cejas y luz bien hechas. Si no pasa de 0,5 en `quien.py` o a Pedro no le gusta, parar.
+
+Con cualquiera de los dos: Gemini Live como cabeza (`cabeza.js`, solo probado con un servidor simulado), la casa 3D que ya existe (rama de Anastasia, `deploy/estudio/casa3d`) y el modo noche (voz más suave, luz baja, ropa elegante).
