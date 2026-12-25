@@ -59,3 +59,12 @@ Anastasia es la aplicación independiente de Pedro para operar y auditar estrate
 - `public/llamada.html` — pantalla de la llamada. Necesita `microphone=(self)` en `firebase.json`.
 - Variables opcionales: `CASA_TOPE_DIA_USD` (1,5), `CASA_TOPE_MES_USD` (20), `CASA_MODELOS`, `CASA_MODELOS_VOZ`, `CASA_MODELOS_FOTO`, `CASA_PRECIO_IN`, `CASA_PRECIO_OUT`.
 - Pruebas: `node --test anastasia/*.test.js`.
+
+## La casa en 3D (`/casa`)
+
+Una casa para pasear por dentro desde el móvil, el PC o unas gafas: salón, cocina, estudio, cine, terraza con piscina y, arriba, siete dormitorios, baños, vestidor y galería. Se arrastra para mirar, se toca el suelo para caminar y los botones llevan a cada sitio. Al llegar junto a Anastasia aparece «Hablar con ella», que abre la llamada. No usa ningún servicio de pago.
+
+- `public/casa.html` es la página y `public/assets/casa-3d.js` el paseo: `SITIOS` (los botones) y `CUARTOS` (el nombre de donde estás). Quién está en la casa y dónde se pone en `GENTE`, dentro de `casa.html`.
+- `deploy/estudio/casa3d/` la construye con Blender (`pip install bpy oidn tbb pillow`): `casa.py` la planta baja y el jardín, `arriba.py` los dormitorios (los colores de cada una están en `ESTILO`), `piezas.py` los muebles y `prepara.py` lo pasa a la web. Con `CASA3D` apuntando a una carpeta de trabajo con las texturas en `tex/`: `casa.py modelo`, `casa.py hornea <zona> 2048 48` para cada zona, `casa.py reflejo salon` y `fuera`, `casa.py exporta` y `prepara.py`.
+- La luz va ya calculada en una imagen por zona (`luz_*.webp`), por eso va fluida en el móvil. Si cambias algo de la casa, hay que volver a calcular su zona y subir `V` en `casa-3d.js`.
+- `anastasia/casa3d.test.js` comprueba que están todos los archivos y que se llega andando a cada cuarto.

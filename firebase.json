@@ -12,6 +12,10 @@
       {
         "source": "/llamada",
         "destination": "/llamada.html"
+      },
+      {
+        "source": "/casa",
+        "destination": "/casa.html"
       }
     ],
     "ignore": [

@@ -76,11 +76,12 @@ def tubo(mat, puntos, r, seg=8):
     return _pon('tubo', bm, mat, 60)
 def aro(mat, cx, cy, cz, R, r, seg=56): return tubo(mat, [(cx + R * math.cos(2 * math.pi * i / seg), cy + R * math.sin(2 * math.pi * i / seg), cz) for i in range(seg + 1)], r, 8)
 
-def lienzo(mat, p0, u, v, nombre='lienzo', dos=False):
-    """Un rectángulo con la imagen entera: esquina p0 y lados u, v."""
+def lienzo(mat, p0, u, v, nombre='lienzo', trozo=(0, 0, 1, 1)):
+    """Un rectángulo con la imagen, entera o un trozo (u0, v0, u1, v1): esquina p0 y lados u, v."""
+    a, b, c, d = trozo
     bm = bmesh.new(); p0, u, v = Vector(p0), Vector(u), Vector(v); vs = [bm.verts.new(q) for q in (p0, p0 + u, p0 + u + v, p0 + v)]
     f = bm.faces.new(vs); capa = bm.loops.layers.uv.new('UVMap')
-    for l, uv in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))): l[capa].uv = uv
+    for l, uv in zip(f.loops, ((a, b), (c, b), (c, d), (a, d))): l[capa].uv = uv
     return _pon(nombre, bm, mat, uv=False)
 
 def cortina(mat, x0, x1, y, z0, z1, onda=.055, vueltas=None, eje='x'):

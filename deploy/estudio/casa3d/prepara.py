@@ -30,5 +30,5 @@ for t in usadas:
 for r in ('salon', 'fuera'):
     if os.path.exists(D + f'reflejo_{r}.hdr'): shutil.copy(D + f'reflejo_{r}.hdr', DESTINO)
 json.dump(datos, open(DESTINO + 'casa.json', 'w'), separators=(',', ':'))
-subprocess.run([*os.environ.get('GLTFPACK', 'gltfpack').split(), '-i', D + 'casa.glb', '-o', DESTINO + 'casa.glb', '-cc', '-kn', '-km', '-ke', '-vtf', '-vpf'], check=True)
+subprocess.run([*os.environ.get('GLTFPACK', 'gltfpack').split(), '-i', D + 'casa.glb', '-o', DESTINO + 'casa.glb', '-cc', '-kn', '-km', '-ke', '-kv', '-vtf', '-vpf'], check=True)
 print('Total', sum(os.path.getsize(f) for f in glob.glob(DESTINO + '*')) // 1024, 'KB')

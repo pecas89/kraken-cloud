@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#15110e">
 <title>La casa</title>
+<link rel="icon" href="/assets/anastasia-icono-192.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Inter:wght@400;500;600&display=swap">
 <style>
@@ -48,9 +49,10 @@ try {
   const hora = +new Date().toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hourCycle: 'h23' }), noche = hora >= 20 || hora < 6;
   // Quién está y dónde. Las demás entran cuando tengan su cara y su voz.
   const GENTE = [{ id: 'anastasia', nombre: 'Anastasia', imagen: '/assets/casa3d/anastasia.webp', enlace: '/llamada', ...(noche ? { a: [2.05, 9.35], sitio: 'salon', frase: 'Anastasia te espera junto a la chimenea.' } : { a: [-10.0, 9.7], sitio: 'estudio', frase: 'Anastasia está trabajando en el estudio.' }) }];
+  let tocado = false; addEventListener('pointerup', () => { tocado = true; }, { once: true }); addEventListener('keydown', () => { tocado = true; }, { once: true });
   const casa = await abrirCasa({
     lienzo: $('casa'), alAvanzar: x => { $('barra').style.width = Math.round(x * 100) + '%'; }, alLlegar: ({ persona }) => mostrarElla(GENTE.find(g => g.id === persona.id)),
-    alAndar: s => { const p = SITIOS[s]; $('donde').textContent = p ? p.de || p.nombre : ''; for (const b of $('sitios').querySelectorAll('button')) { const si = b.dataset.sitio === s; b.setAttribute('aria-current', si); if (si) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); } mostrarElla(GENTE.find(g => g.sitio === s) || null); }
+    alAndar: ({ nombre, sitio: s }) => { if (tocado) $('donde').textContent = nombre; for (const b of $('sitios').querySelectorAll('button')) { const si = b.dataset.sitio === s; b.setAttribute('aria-current', si); if (si) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); } mostrarElla(GENTE.find(g => g.sitio === s) || null); }
   });
   for (const g of GENTE) casa.ponerPersona(g);
   const grupo = (t, ids) => { const e = document.createElement('span'); e.textContent = t; $('sitios').append(e, ...ids.map(id => { const b = document.createElement('button'); b.className = 'boton'; b.type = 'button'; b.dataset.sitio = id; b.textContent = SITIOS[id].nombre; b.onclick = () => casa.viajar(id); return b; })); };

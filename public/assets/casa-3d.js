@@ -3,9 +3,9 @@
  * en una imagen por zona, así que va fluida en el móvil. Blender usa (x este, y norte, z arriba); three.js, (x, z, -y).
  */
 import {
-  AdditiveBlending, AgXToneMapping, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, BackSide, EquirectangularReflectionMapping, Group, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  ACESFilmicToneMapping, AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, BackSide, EquirectangularReflectionMapping, Group, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   MirroredRepeatWrapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, Raycaster, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, SRGBColorSpace, TextureLoader, Vector2, Vector3, WebGLRenderer, GLTFLoader, HDRLoader, MeshoptDecoder, VRButton
-} from '/assets/casa3d/three.min.js';
+} from '/assets/casa3d/three.min.js?v=1';
 
 const D = '/assets/casa3d/', V = '?v=1', OJOS = 1.62, ARRIBA = 3.62;
 const v3 = (x, y, z) => new Vector3(x, z, -y);
@@ -18,13 +18,19 @@ export const SITIOS = {
   cine: { nombre: 'Cine', a: [-8.1, .7], mira: [-15.4, 3.2, 1.6] },
   terraza: { nombre: 'Terraza', a: [-6.6, -3.2], mira: [-11.4, -7.6, .6] },
   suite: { nombre: 'Tu suite', a: [10.8, 4.1], mira: [16.6, 2.2, 4.5], alto: true },
-  anastasia: { nombre: 'Anastasia', a: [-14.0, 4.0], mira: [-10.0, 1.7, 4.4], alto: true, de: 'Habitación de Anastasia' },
-  chiara: { nombre: 'Chiara', a: [-19.0, 4.0], mira: [-23.0, 1.7, 4.4], alto: true, de: 'Habitación de Chiara' },
-  valentina: { nombre: 'Valentina', a: [-14.0, 7.0], mira: [-10.0, 9.4, 4.4], alto: true, de: 'Habitación de Valentina' },
-  fiona: { nombre: 'Fiona', a: [-19.0, 7.0], mira: [-23.0, 9.4, 4.4], alto: true, de: 'Habitación de Fiona' },
-  amira: { nombre: 'Amira', a: [14.0, 7.0], mira: [10.0, 9.4, 4.4], alto: true, de: 'Habitación de Amira' },
-  lucero: { nombre: 'Lucero', a: [19.0, 7.0], mira: [23.0, 9.4, 4.4], alto: true, de: 'Habitación de Lucero' }
+  anastasia: { nombre: 'Anastasia', a: [-14.0, 4.0], mira: [-10.0, 1.7, 4.4], alto: true },
+  chiara: { nombre: 'Chiara', a: [-19.0, 4.0], mira: [-23.0, 1.7, 4.4], alto: true },
+  valentina: { nombre: 'Valentina', a: [-14.0, 7.0], mira: [-10.0, 9.4, 4.4], alto: true },
+  fiona: { nombre: 'Fiona', a: [-19.0, 7.0], mira: [-23.0, 9.4, 4.4], alto: true },
+  amira: { nombre: 'Amira', a: [14.0, 7.0], mira: [10.0, 9.4, 4.4], alto: true },
+  lucero: { nombre: 'Lucero', a: [19.0, 7.0], mira: [23.0, 9.4, 4.4], alto: true }
 };
+/** Cuartos, en orden: planta, x0, x1, y0, y1, nombre y, si tiene botón, su sitio. */
+const CUARTOS = [
+  [0, -7.2, 7.2, 0, 11.2, 'Salón', 'salon'], [0, 7.2, 15.8, 0, 11.2, 'Cocina', 'cocina'], [0, -15.8, -7.2, 5.6, 11.2, 'Estudio', 'estudio'], [0, -15.8, -7.2, 0, 5.6, 'Cine', 'cine'], [0, -20, -5.6, -12, 0, 'Terraza', 'terraza'], [0, -60, 60, -14, 0, 'Piscina', ''], [0, -60, 60, -60, -14, 'Entrada', 'entrada'],
+  [1, -14.6, -9.2, 0, 4.75, 'Habitación de Anastasia', 'anastasia'], [1, -24, -18.4, 0, 4.75, 'Habitación de Chiara', 'chiara'], [1, -14.6, -9.2, 6.25, 11, 'Habitación de Valentina', 'valentina'], [1, -24, -18.4, 6.25, 11, 'Habitación de Fiona', 'fiona'], [1, 9.2, 14.6, 6.25, 11, 'Habitación de Amira', 'amira'], [1, 18.4, 24, 6.25, 11, 'Habitación de Lucero', 'lucero'],
+  [1, 9.2, 17.6, 0, 4.75, 'Tu suite', 'suite'], [1, 17.6, 20.6, 0, 4.75, 'Tu vestidor', 'suite'], [1, 20.6, 24, 0, 4.75, 'Tu baño', 'suite'], [1, -18.4, -14.6, 0, 11, 'Baño', ''], [1, 14.6, 18.4, 6.25, 11, 'Baño', ''], [1, -9.2, 9.2, 0, 11, 'Galería', ''], [1, -24, 24, 0, 11, 'Pasillo', ''], [1, -60, 60, -9, 0, 'Balcón', '']
+];
 const ASCENSORES = [{ x: -6.3, y: 5.45, abajo: [-5.3, 5.5], arriba: [-8.1, 5.45] }, { x: 6.3, y: 9.05, abajo: [5.2, 8.7], arriba: [8.1, 9.05] }];
 const LUZ = { salon: 1, muebles: 1, cocina: 1, alas: 1, dorm_o: 1, dorm_e: 1, fuera: 1, jardin: 1 };
 
@@ -53,7 +59,7 @@ const AGUA = reflejo => new ShaderMaterial({
 
 export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
   const gl = new WebGLRenderer({ canvas: lienzo, antialias: true, powerPreference: 'high-performance' });
-  gl.toneMapping = AgXToneMapping; gl.toneMappingExposure = 1.25; gl.outputColorSpace = SRGBColorSpace;
+  gl.toneMapping = ACESFilmicToneMapping; gl.toneMappingExposure = .92; gl.outputColorSpace = SRGBColorSpace;
   const escena = new Scene(), camara = new PerspectiveCamera(66, 1, .05, 400), yo = new Group(); yo.add(camara); escena.add(yo); escena.background = new Color(.004, .008, .02);
 
   // --- Cargar, avisando de cómo va
@@ -79,7 +85,7 @@ export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
     else if (base === 'fuego') { m = FUEGO(); animados.push(m); }
     else if (base === 'pantalla') m = new MeshBasicMaterial({ map: pantallaDeTrading(), toneMapped: false });
     else if (base === 'cine') m = new MeshBasicMaterial({ map: mapas.ciudad });
-    else if (d.brilla) m = new MeshBasicMaterial({ color: color.multiplyScalar(Math.min(d.brilla, 3)), side: DoubleSide });
+    else if (d.brilla) m = new MeshBasicMaterial({ color: base === 'estrella' ? new Color(.85, .92, 1) : base === 'ventana_luz' ? new Color(.95, .66, .38) : new Color(1, .84, .60), side: DoubleSide, toneMapped: false });
     else if (base === 'cristal') m = new MeshStandardMaterial({ color: 0x9fb4bd, transparent: true, opacity: .10, roughness: .03, metalness: .2, envMap: fuera ? brilloFuera : brilloDentro, envMapIntensity: .9, side: DoubleSide, depthWrite: false });
     else {
       if (d.textura && !(d.color[0] === 1 && d.color[1] === 1)) color.multiplyScalar(1.25);
@@ -103,11 +109,12 @@ export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
   const gh = new BufferGeometry(); gh.setAttribute('position', new BufferAttribute(new Float32Array(datos.halos.flatMap(([x, y, z]) => [x, z, -y])), 3)); gh.setAttribute('tam', new BufferAttribute(new Float32Array(datos.halos.map(h => h[3])), 1));
   const halos = new Points(gh, new ShaderMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { m: { value: new CanvasTexture(halo) }, alto: { value: 800 }, t: { value: 0 } }, vertexShader: `attribute float tam; uniform float alto, t; varying float k; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); float d = max(.3, -p.z); k = min(1., d / 1.2) * (tam < .31 ? .75 + .25 * sin(t * 9. + position.x * 40.) * sin(t * 5.3 + position.z * 31.) : 1.); gl_PointSize = min(180., tam * alto / d); gl_Position = projectionMatrix * p; }`, fragmentShader: `uniform sampler2D m; varying float k; void main(){ gl_FragColor = texture2D(m, gl_PointCoord) * k; }` })); halos.renderOrder = 5; escena.add(halos);
 
-  // --- Ella: una figura recortada que siempre te mira
+  // --- Ella: una figura recortada que siempre te mira, con su sombra en el suelo
+  const sombra = document.createElement('canvas'); sombra.width = sombra.height = 64; { const c = sombra.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(20,12,6,.62)'); g.addColorStop(.45, 'rgba(20,12,6,.30)'); g.addColorStop(1, 'rgba(20,12,6,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); } const mapaSombra = new CanvasTexture(sombra);
   const gente = [];
   function ponerPersona({ id, nombre, imagen, a, alto = 1.72, planta = 0 }) {
-    const t = imagenes.load(imagen, x => { m.scale.set(alto * x.image.width / x.image.height, alto, 1); }); t.colorSpace = SRGBColorSpace;
-    const m = new Mesh(new PlaneGeometry(1, 1).translate(0, .5, 0), new MeshBasicMaterial({ map: t, transparent: true, alphaTest: .35, color: new Color(1.15, 1.02, .9) })); m.position.copy(v3(a[0], a[1], planta)); m.renderOrder = 1; escena.add(m); gente.push({ id, nombre, m, a, planta });
+    const t = imagenes.load(imagen + V, x => { m.scale.set(alto * x.image.width / x.image.height, alto, 1); }); t.colorSpace = SRGBColorSpace;
+    const m = new Mesh(new PlaneGeometry(1, 1).translate(0, .5, 0), new MeshBasicMaterial({ map: t, transparent: true, alphaTest: .35, color: new Color(1.15, 1.02, .9) })); m.position.copy(v3(a[0], a[1], planta)); m.renderOrder = 1; escena.add(m); const z = new Mesh(new PlaneGeometry(1.05, .72).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: mapaSombra, transparent: true, depthWrite: false, toneMapped: false })); z.position.copy(v3(a[0], a[1], planta + .035)); escena.add(z); gente.push({ id, nombre, m, a, planta });
   }
 
   // --- Andar: por dónde se puede y el camino más corto
@@ -123,7 +130,7 @@ export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
     let ps = []; for (let k = meta; k >= 0; k = v[k]) ps.push([k % p.w, (k / p.w) | 0]); ps.reverse(); const corto = [ps[0]]; for (let i = 0; i < ps.length - 1;) { let j = ps.length - 1; while (j > i + 1 && !ve(p, ps[i], ps[j])) j--; corto.push(ps[j]); i = j; }
     return corto.map(c => [...centro(p, ...c), p.suelo]);
   }
-  const pos = new Vector3(0, -18.6, 0); let planta = 0, giro = 0, altura = .02, ruta = [], alFinal = null, sitio = 'entrada', velocidad = 0;      // pos en coordenadas de Blender: x, y, z del suelo
+  const pos = new Vector3(0, -18.6, 0); let planta = 0, giro = 0, altura = .02, ruta = [], alFinal = null, sitio = -1, velocidad = 0;      // pos en coordenadas de Blender: x, y, z del suelo
   const mirarA = ([x, y, z], de = pos) => { const dx = x - de.x, dy = y - de.y; return [Math.atan2(-dx, dy), Math.atan2(z - (de.z + OJOS), Math.hypot(dx, dy))]; };
   function ir(hasta, n, mira) {
     let r;
@@ -161,7 +168,7 @@ export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
     while (q > 0 && ruta.length) { const [x, y, z] = ruta[0], d = Math.hypot(x - pos.x, y - pos.y, z - pos.z); if (d <= q) { pos.set(x, y, z); q -= d; ruta.shift(); } else { pos.x += (x - pos.x) / d * q; pos.y += (y - pos.y) / d * q; pos.z += (z - pos.z) / d * q; q = 0; } }
     if (toque || gl.xr.isPresenting) return; const m = ruta[Math.min(1, ruta.length - 1)]; if (!m) return; const dx = m[0] - pos.x, dy = m[1] - pos.y; if (Math.hypot(dx, dy) > .5) { const g = Math.atan2(-dx, dy), d = Math.atan2(Math.sin(g - giro), Math.cos(g - giro)), k = 1 - Math.exp(-2.4 * dt); giro += d * k; altura += (0 - altura) * k * .6; }
   }
-  function dondeEstoy() { let mejor = '', d = 1e9; for (const [k, s] of Object.entries(SITIOS)) if ((s.alto ? 1 : 0) === planta) { const q = Math.hypot(pos.x - s.a[0], pos.y - s.a[1]); if (q < d) { d = q; mejor = k; } } return d < 4.5 ? mejor : ''; }
+  const pasillo = CUARTOS.findIndex(c => c[5] === 'Pasillo'); function dondeEstoy() { let k = CUARTOS.findIndex(([n, x0, x1, y0, y1]) => n === planta && pos.x >= x0 && pos.x < x1 && pos.y >= y0 && pos.y < y1); if (planta && Math.abs(pos.x) > 9.2 && pos.y > 4.75 && pos.y < 6.25) k = pasillo; return k; }
 
   // --- Gafas: se mira con la cabeza y se apunta con el mando para ir
   gl.xr.enabled = true; const mando = gl.xr.getController(0); yo.add(mando); { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, 0, 0, -8]), 3)); const l = new Points(g, new MeshBasicMaterial()); l.visible = false; mando.add(l); }
@@ -176,11 +183,11 @@ export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
     andarConTeclas(dt); andar(dt); for (const m of animados) m.uniforms.t.value = t; halos.material.uniforms.t.value = t;
     yo.position.set(pos.x, pos.z + (gl.xr.isPresenting ? 0 : OJOS + (velocidad > .2 ? Math.sin(t * 8.5) * .012 : Math.sin(t * 1.3) * .004)), -pos.y); if (gl.xr.isPresenting) yo.rotation.set(0, 0, 0); else { yo.rotation.set(0, 0, 0); camara.rotation.set(altura, giro, 0, 'YXZ'); }
     for (const g of gente) { g.m.rotation.y = Math.atan2(pos.x - g.a[0], -(pos.y - g.a[1])) ; }
-    const s = dondeEstoy(); if (s !== sitio) { sitio = s; alAndar(s); }
+    const s = dondeEstoy(); if (s !== sitio && s >= 0) { sitio = s; alAndar({ nombre: CUARTOS[s][5], sitio: CUARTOS[s][6] }); }
     gl.render(escena, camara);
   });
   alAvanzar(1);
-  return { viajar, ponerPersona, botonGafas, get sitio() { return sitio; }, get andando() { return ruta.length > 0; }, pausa(si) { quieto = si; }, _: { pos, gl, escena, mira: (g, h) => { giro = g; altura = h; } } };
+  return { viajar, ponerPersona, botonGafas, get sitio() { return sitio < 0 ? '' : CUARTOS[sitio][5]; }, get andando() { return ruta.length > 0; }, pausa(si) { quieto = si; }, _: { pos, gl, escena, mira: (g, h) => { giro = g; altura = h; }, fija: (x, y, z, g, h) => { pos.set(x, y, z); planta = z > 2 ? 1 : 0; ruta = []; alFinal = null; giro = g; altura = h; } } };
 }
 
 // Las pantallas del estudio: velas de mentira, solo para ambientar

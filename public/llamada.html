@@ -56,6 +56,7 @@
   .arriba { position:relative; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:calc(env(safe-area-inset-top) + 14px) 18px 0; pointer-events:none; }
   .arriba > * { pointer-events:auto; }
   .reloj { font-size:15px; font-variant-numeric:tabular-nums; }
+  a.plano { display:inline-flex; align-items:center; color:inherit; text-decoration:none; margin-right:auto; } .movil:not([data-estado=inicio]) a.plano { display:none; }
   .plano { min-height:44px; padding:0 14px; border:0; border-radius:12px; background:#15110e8c; font-weight:500; font-size:15px; }
 
   .abajo { position:relative; margin-top:auto; display:flex; flex-direction:column; padding:0 22px calc(env(safe-area-inset-bottom) + 22px); }
@@ -124,6 +125,7 @@
   <input type="file" id="f-foto" accept="image/*" hidden>
   <div class="arriba">
     <span class="reloj" id="reloj" role="timer"></span>
+    <a class="plano" id="a-casa" href="/casa">Entrar en la casa</a>
     <button class="plano" id="b-memoria" type="button">Memoria, ropa y voz</button>
   </div>
   <div class="abajo">
