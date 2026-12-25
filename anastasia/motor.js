@@ -326,6 +326,7 @@ function aLaSombra(pos) {
 }
 function cerrarSombra(pos, salida, motivo, t) {
     estado.sombras = estado.sombras.filter(x => x !== pos); huboCambioCiclo = true;
+    const cfg = catalogo.mapaActivos(estado)[pos.s]; if (cfg && calendario.impide(cfg, Date.parse(pos.abierta))) return true;      // apuntada con la bolsa cerrada: no enseña nada, no cuenta
     const gasto = 2 * costes(catalogo.mapaActivos(estado)[pos.s]).lado * pos.entrada, R = salida == null || !(pos.riesgo > 0) ? null : +(((salida - pos.entrada) * pos.dir - gasto) / pos.riesgo).toFixed(2);
     if (R != null) estado.sombrasCerradas = [{ casilla: pos.casilla, est: pos.est, s: pos.s, tf: pos.tf, dir: pos.dir, R, motivo, abierta: pos.abierta, cerrada: new Date(t ? Date.parse(t) + TF[pos.tf].ms : Date.now()).toISOString() }, ...(estado.sombrasCerradas || [])].slice(0, 1500);
     return true;
@@ -448,7 +449,8 @@ async function revisarCasilla(c, bars, symCfg) {
     const msEval = Math.abs(Date.now() - msCierreVela) < 20 * 60000 ? Date.now() : msCierreVela;
     const enSesion = catalogo.enSesionActivo(symCfg, msEval, relojUS);
     const freno = estadoFrenoDiario();
-    const enEntrada = !c.pausado && !estado.pausaGeneral && !freno.activo && catalogo.enVentanaEntrada(symCfg, msEval, relojUS);
+    // El reloj no sabe de fiestas: el 25 de diciembre daban por abierto Wall Street y apuntaban compras con la última vela de la víspera
+    const enEntrada = !c.pausado && !estado.pausaGeneral && !freno.activo && catalogo.enVentanaEntrada(symCfg, msEval, relojUS) && !calendario.impide(symCfg);
 
     // --- Estrategias P6 y P6M (5m) ---
     if (c.est === 'p6' || c.est === 'p6m') {
