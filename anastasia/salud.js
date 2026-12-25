@@ -8,7 +8,7 @@
 const MIN = 60e3, ESPERA = 10 * MIN;
 const hora = t => new Date(t).toLocaleTimeString('es-ES', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }), hace = t => t ? `desde las ${hora(t)}` : 'desde que arranqué';
 /**
- * v: { ahora, arranque, latido, broker, mantenimiento, ia: { fallos }, activa, puede, abiertos, cadaMs, ultima, dinero, sinStop: [activos], rechazos, conMetodo, noche }
+ * v: { ahora, arranque, latido, broker, mantenimiento, ia: { fallos }, activa, puede, abiertos, cadaMs, ultima, dinero, sinStop: [activos], rechazos, conMetodo, nubeFalla }
  * Devuelve lo que va mal: [{ clave, grave, ya, texto }]. Con «ya» no se espera para avisar.
  */
 function mirar(v) {
@@ -20,6 +20,7 @@ function mirar(v) {
     if (v.ia.fallos >= 3) pasa('ia', true, `la IA de Google no me contesta: ${v.ia.fallos} intentos seguidos fallidos. No puedo decidir; lo abierto sigue con su stop`);
     if (v.rechazos >= 3) pasa('rechazos', true, `Pepperstone ha rechazado mis ${v.rechazos} últimas órdenes`);
     if (v.activa && v.puede && v.abiertos && v.dinero && v.ahora - Math.max(v.ultima || 0, v.arranque) > 3 * v.cadaMs) pasa('ronda', true, `hay mercados abiertos y no los miro ${hace(v.ultima)}`);
+    if (v.nubeFalla && v.ahora - v.nubeFalla > 5 * MIN) pasa('nube', true, `no consigo guardar mi memoria en la nube ${hace(v.nubeFalla)}; de momento solo está en el ordenador`);
     if (!v.dinero) pasa('dinero', false, 'se me ha acabado lo que puedo gastar hoy en pensar; mañana sigo, y lo abierto tiene su stop');
     if (!v.conMetodo && v.ahora - v.arranque > 6 * 60 * MIN) pasa('metodo', false, 'todavía no he conseguido escribir mi método');
     return r;

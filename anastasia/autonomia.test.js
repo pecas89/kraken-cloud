@@ -80,3 +80,16 @@ test('el método sabe hasta dónde llegan sus operaciones', () => { const c = (R
 test('cada pieza va por su lado: si una falla, las otras siguen', async () => { const { e, o } = nueva(); e.estrategias = [X({ n: 40, media: .3, factor: 1.5 }, { auto: { desde: '2026-12-29T00:00:00Z', ultima: 0 } })]; const m = motor.medirElla; await motor.abrirElla({ ...O, activo: 'TSLA' }); motor.medirElla = async () => { throw new Error('zas'); }; try { const r = await o.pulso(); assert.deepEqual(r, ['cuidar: zas']); assert.equal(E.abiertas.length, 2); } finally { motor.medirElla = m; } });
 
 test('no gasta en pensar otra en un mercado donde ya hay una abierta', async () => { const { e, o } = nueva({ metodo: { ...MET, entradas: [{ nombre: 'R', tipo: 'retroceso', cuando: 'x', mercados: 'x', marco: '1H' }] } }); await motor.abrirElla({ ...O, pedro: true }); ia = [{ lectura: 'x', gestion: [], nueva: { que: 'abrir', activo: 'NVDA', lado: 'compra', stop: 98, objetivo: 106, seguridad: 9, entrada: 'R', razon: 'x' }, niveles: [] }, {}]; const r = await o.ronda({ motivo: 'x' }); assert.match(r.texto, /ya hay una abierta/); assert.equal(dichos.length, 1); });
+
+// --- Lo que un simulador no ve: cómo son de verdad los servicios
+test('su memoria cabe en Firestore: ninguna lista dentro de otra, y vuelve igual', async () => {
+    const f = require('../functions/firestore_store'), dato = { estrategias: [{ examen: { curva: [[1, .5], [2, -1.25]], vacia: [] } }], n: null, lista: ['a', [1, [2]]] }, real = globalThis.fetch; let doc = null;
+    const mal = v => v && v.arrayValue ? (v.arrayValue.values || []).some(x => x.arrayValue || mal(x)) : v && v.mapValue ? Object.values(v.mapValue.fields || {}).some(mal) : false;
+    assert.ok(f._test, 'los conversores se pueden probar'); doc = f._test.toFsValue(dato); assert.equal(mal(doc), false); assert.deepEqual(f._test.fromFsValue(doc), dato); globalThis.fetch = real;
+});
+test('si la respuesta llega cortada lo repite pensando menos, y busca con sitio para contestar', async () => {
+    const { o } = nueva(), g = vertex.generar, niveles = []; let v = 0; vertex.generar = async x => { const c = x.cuerpo('gemini-3.8-flash', 'studio').generationConfig; niveles.push([c.thinkingConfig.thinkingLevel, c.maxOutputTokens]); return { ok: true, usd: .01, partes: [{ text: v++ ? '{"lectura":"x","gestion":[],"nueva":{"que":"esperar","razon":"y"},"niveles":[]}' : '{"lectura":"se qued' }] }; };
+    try { const r = await o.ronda({ motivo: 'x' }); assert.match(r.texto, /Espero/); assert.deepEqual(niveles.map(x => x[0]), ['MEDIUM', 'LOW']); assert.ok(niveles.every(x => x[1] >= 8000)); } finally { vertex.generar = g; }
+    for (const a of ['operadora', 'mesa', 'casa']) { const s = fs.readFileSync(path.join(__dirname, a + '.js'), 'utf8'); for (const m of s.matchAll(/googleSearch: \{\} \}\], generationConfig: \{([^\n]*)/g)) assert.match(m[1], /maxOutputTokens: 6000, thinkingConfig/, a); }
+});
+test('si su memoria no llega a la nube, lo dice', () => { const t = Date.now(); assert.deepEqual(salud.mirar({ ...BIEN(t), nubeFalla: t - 6 * MIN }).map(x => x.clave), ['nube']); assert.deepEqual(salud.mirar({ ...BIEN(t), nubeFalla: t - MIN }), []); });

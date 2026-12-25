@@ -192,7 +192,7 @@ function buscar(porMarco, k, sesion, intentosPrevios = 0) {
 let cola = Promise.resolve();
 function aparte(trabajo, plazoMs = 90000) {
     const p = cola.then(() => new Promise((ok, mal) => {
-        const { Worker } = require('worker_threads'), w = new Worker(path.join(__dirname, 'estrategias_obrero.js'), { workerData: trabajo, resourceLimits: { maxOldGenerationSizeMb: 384 } }), t = setTimeout(() => { w.terminate(); mal(new Error('La prueba tardaba demasiado.')); }, plazoMs);
+        const { Worker } = require('worker_threads'), w = new Worker(path.join(__dirname, 'estrategias_obrero.js'), { workerData: trabajo, resourceLimits: { maxOldGenerationSizeMb: 160 } }), t = setTimeout(() => { w.terminate(); mal(new Error('La prueba tardaba demasiado.')); }, plazoMs);
         w.once('message', m => { clearTimeout(t); w.terminate(); m.error ? mal(new Error(m.error)) : ok(m.dato); }); w.once('error', x => { clearTimeout(t); mal(x); });
     }));
     cola = p.catch(() => { });

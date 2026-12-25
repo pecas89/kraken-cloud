@@ -44,6 +44,7 @@ async function velas(sym, tf, n = VELAS) {
         return r.bars;
     });
     cache.set(k, { a: Date.now(), p }); if (cache.size > 90) cache.delete(cache.keys().next().value);
+    if (n > VELAS) { const largas = [...cache.keys()].filter(x => +x.split('|')[2] > VELAS); for (const x of largas.slice(0, -4)) cache.delete(x); }      // el ordenador tiene 1 GB: pocas historias largas a la vez
     p.catch(() => { if ((cache.get(k) || {}).p === p) cache.delete(k); });
     return p;
 }

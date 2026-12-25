@@ -110,7 +110,8 @@ function toFsValue(val) {
         return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
     }
     if (typeof val === 'string') return { stringValue: val };
-    if (Array.isArray(val)) return { arrayValue: { values: val.map(toFsValue) } };
+    // Firestore no admite una lista dentro de otra (rechaza el documento entero): la de dentro va envuelta en { _lista }
+    if (Array.isArray(val)) return { arrayValue: { values: val.map(x => Array.isArray(x) ? { mapValue: { fields: { _lista: toFsValue(x) } } } : toFsValue(x)) } };
     if (typeof val === 'object') {
         const fields = {};
         for (const [k, v] of Object.entries(val)) {
@@ -131,6 +132,7 @@ function fromFsValue(fv) {
     if ('timestampValue' in fv) return fv.timestampValue;
     if ('arrayValue' in fv) return (fv.arrayValue.values || []).map(fromFsValue);
     if ('mapValue' in fv) {
+        const f = fv.mapValue.fields || {}; if (f._lista && Object.keys(f).length === 1) return fromFsValue(f._lista);
         const obj = {};
         for (const [k, v] of Object.entries(fv.mapValue.fields || {})) {
             obj[k] = fromFsValue(v);
@@ -477,5 +479,6 @@ module.exports = {
     loadAnastasiaCasa,
     syncAnastasiaCasa,
     saveAnastasiaClosedTrade,
-    queryAnastasiaClosedTrades
+    queryAnastasiaClosedTrades,
+    _test: { toFsValue, fromFsValue }
 };

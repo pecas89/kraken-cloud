@@ -204,6 +204,7 @@ async function cargar() {
     return cargando;
 }
 
+let nubeFalla = 0;      // desde cuándo no se guarda su memoria en la nube
 function guardar() {
     estado.actualizado = new Date().toISOString();
     estado.historial = estado.historial.filter(h => !h.privado || Date.now() - Date.parse(h.a) < VIDA_PRIVADO).slice(-120);
@@ -216,7 +217,7 @@ function guardar() {
         fs.writeFileSync(ARCHIVO + '.tmp', JSON.stringify(copia), { mode: 0o600 });
         fs.renameSync(ARCHIVO + '.tmp', ARCHIVO);
     } catch (e) { console.warn('[CASA] no se pudo guardar en disco:', e.message); }
-    colaNube = colaNube.then(() => store.syncAnastasiaCasa(copia)).catch(e => console.warn('[CASA] no se pudo guardar en Firestore:', e.message));
+    colaNube = colaNube.then(() => store.syncAnastasiaCasa(copia)).then(() => { nubeFalla = 0; }, e => { nubeFalla = nubeFalla || Date.now(); console.warn('[CASA] no se pudo guardar en Firestore:', e.message); });
     return colaNube;
 }
 
@@ -434,7 +435,7 @@ async function turno({ tipo, texto, audio, foto, camara }, alHablar) {
         cuerpo: m => ({
             systemInstruction: { parts: [{ text: sistema }] },
             contents,
-            generationConfig: { maxOutputTokens: 2048, responseMimeType: 'application/json', responseSchema: ESQUEMA, thinkingConfig: pensar(m) }
+            generationConfig: { maxOutputTokens: 4096, responseMimeType: 'application/json', responseSchema: ESQUEMA, thinkingConfig: pensar(m) }
         })
     };
     let r = adelantar && Date.now() > sinFlujo.charla ? await vertex.generar({ ...pedido, alLlegar: adelantar }) : { ok: false };
@@ -504,7 +505,7 @@ async function acabarTarea(dato) {
 }
 const mesa = require('./mesa')({ estado: () => estado, guardar: () => guardar(), sumarGasto: usd => sumarGasto(usd), nuevoId, cuando: t => cuando(t), modelos: MODELOS_CHARLA, precio: PRECIO_CHARLA, pensar });
 const videos = require('./videos');
-const operadora = require('./operadora')({ estado: () => estado, guardar: () => { trabajo.a = 0; guardar(); }, sumarGasto: usd => sumarGasto(usd), hayDinero: () => { sumarGasto(0); return estado.gasto.usd < TOPE_DIA && estado.gasto.usdMes < TOPE_MES; }, nuevoId, cuando: t => cuando(t), modelos: lista('OPERADORA_MODELOS', MODELOS_CHARLA.join(',')), precio: PRECIO_CHARLA, noticias: sym => mesa.noticias(sym), crear: (sym, leido) => mesa.estudiar(sym, leido), probarEn: (claves, regla) => mesa.probarEn(claves, regla), repasarPapel: () => mesa.repasarPapel(), pedir: texto => apuntarGesto(texto), avisar: (texto, cual) => avisar(texto, cual), motor: () => require('./motor') });
+const operadora = require('./operadora')({ estado: () => estado, guardar: () => { trabajo.a = 0; guardar(); }, sumarGasto: usd => sumarGasto(usd), hayDinero: () => { sumarGasto(0); return estado.gasto.usd < TOPE_DIA && estado.gasto.usdMes < TOPE_MES; }, nuevoId, cuando: t => cuando(t), modelos: lista('OPERADORA_MODELOS', MODELOS_CHARLA.join(',')), precio: PRECIO_CHARLA, noticias: sym => mesa.noticias(sym), nubeFalla: () => nubeFalla, pensar, crear: (sym, leido) => mesa.estudiar(sym, leido), probarEn: (claves, regla) => mesa.probarEn(claves, regla), repasarPapel: () => mesa.repasarPapel(), pedir: texto => apuntarGesto(texto), avisar: (texto, cual) => avisar(texto, cual), motor: () => require('./motor') });
 const suOperativa = () => { try { return operadora.contexto(); } catch (e) { console.warn('[CASA] operadora:', e.message); return 'TU OPERATIVA EN LA DEMO: ahora no la ves. No digas nada de ella que no sepas.'; } };
 async function pantalla(activo, marco) {
     await cargar();
@@ -583,9 +584,9 @@ async function orden({ id, si }) {
 async function buscar(q) {
     const r = await vertex.generar({
         clave: 'casa-busca', modelos: MODELOS_CHARLA, precio: PRECIO_CHARLA, plazoMs: 25000,
-        cuerpo: () => ({
+        cuerpo: m => ({
             contents: [{ role: 'user', parts: [{ text: `Hoy es ${cuando(new Date().toISOString())} (Italia). Busca en internet y contesta en español, en menos de 120 palabras, con fechas y cifras concretas. Si no lo encuentras, dilo. Pregunta: ${q}` }] }],
-            tools: [{ googleSearch: {} }], generationConfig: { maxOutputTokens: 2048 }
+            tools: [{ googleSearch: {} }], generationConfig: { maxOutputTokens: 6000, thinkingConfig: pensar(m) }
         })
     });
     const g = r.fuentes || {};

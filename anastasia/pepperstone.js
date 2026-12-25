@@ -276,7 +276,13 @@ async function historia(symbolId, tf, n = 400, paginas = 12) {
 }
 
 // Precio de compra y de venta de este momento. Con el mercado cerrado puede no llegar nada.
-async function diferencial(symbolId, plazoMs = 4000) {
+// Si dos miran el mismo precio a la vez, comparten la consulta: si no, el que acaba antes le corta los precios al otro
+const mirando = new Map();
+function diferencial(symbolId, plazoMs = 4000) {
+    const k = +symbolId; if (!mirando.has(k)) { mirando.set(k, pedirDiferencial(k, plazoMs)); }
+    return mirando.get(k);
+}
+async function pedirDiferencial(symbolId, plazoMs) {
     let bid = 0, ask = 0, avisa;
     const llega = new Promise(ok => { avisa = ok; });
     const oye = m => {
@@ -290,7 +296,7 @@ async function diferencial(symbolId, plazoMs = 4000) {
         if (r.error && !/ALREADY/i.test(r.error)) return null;
         await Promise.race([llega, new Promise(ok => setTimeout(ok, plazoMs))]);
         return bid && ask ? { venta: bid / 1e5, compra: ask / 1e5 } : null;
-    } finally { escuchasOrden.delete(oye); pedir(2129, { symbolId: [+symbolId] }, plazoMs).catch(() => { }); }
+    } finally { escuchasOrden.delete(oye); pedir(2129, { symbolId: [+symbolId] }, plazoMs).catch(() => { }).finally(() => mirando.delete(+symbolId)); }
 }
 
 // Todo lo que ofrece Pepperstone, para analizar empresas que no están en el laboratorio

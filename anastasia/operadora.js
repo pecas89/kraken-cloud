@@ -93,7 +93,7 @@ module.exports = function operadora(casa) {
     }
     /** Una búsqueda en Google, con sus fuentes. */
     async function buscar(texto) {
-        const r = await vertex.generar({ clave: 'casa-busca', modelos: casa.modelos, precio: casa.precio, plazoMs: 45000, cuerpo: () => ({ contents: [{ role: 'user', parts: [{ text: texto }] }], tools: [{ googleSearch: {} }], generationConfig: { maxOutputTokens: 3000 } }) }), g = r.fuentes || {};
+        const r = await vertex.generar({ clave: 'casa-busca', modelos: casa.modelos, precio: casa.precio, plazoMs: 45000, cuerpo: m => ({ contents: [{ role: 'user', parts: [{ text: texto }] }], tools: [{ googleSearch: {} }], generationConfig: { maxOutputTokens: 6000, thinkingConfig: /^gemini-2\.5/.test(m) ? { thinkingBudget: 512 } : { thinkingLevel: 'LOW' } } }) }), g = r.fuentes || {};
         gastar((r.usd || 0) + .014 * (g.webSearchQueries || []).length);
         return { texto: r.ok ? r.partes.filter(p => !p.thought).map(p => p.text || '').join('').trim().slice(0, 3000) : '', fuentes: (g.groundingChunks || []).map(c => c.web).filter(w => w && /^https:\/\//.test(w.uri || '')).slice(0, 5).map(w => ({ titulo: corto(w.title || 'Fuente', 60), url: w.uri })) };
     }
@@ -102,10 +102,15 @@ module.exports = function operadora(casa) {
         if (tipo === 'espera' && u && u.tipo === 'espera') t.diario.pop();      // de las esperas seguidas basta la última
         t.diario = [...t.diario, x].slice(-80); casa.guardar(); return x;
     }
+    /** Lo que piensa cuenta dentro del límite de texto: si se queda sin sitio o llega a medias, lo repite pensando menos. */
     async function pensar(texto, esquema) {
-        const r = await vertex.generar({ clave: 'casa-opera', modelos: casa.modelos, precio: casa.precio, plazoMs: 60000, rutaMs: 45000, cuerpo: m => ({ systemInstruction: { parts: [{ text: OFICIO }] }, contents: [{ role: 'user', parts: [{ text: texto }] }], generationConfig: { maxOutputTokens: 8192, responseMimeType: 'application/json', responseSchema: esquema, thinkingConfig: /^gemini-2\.5/.test(m) ? { thinkingBudget: 2048 } : { thinkingLevel: 'HIGH' } } }) });
-        gastar(r.usd || 0); ia.fallos = r.ok ? 0 : ia.fallos + 1; if (!r.ok) throw Object.assign(new Error('ahora mismo no puedes pensar con claridad: la IA no contesta'), { codigo: 502 });
-        return JSON.parse(r.partes.filter(p => !p.thought).map(p => p.text || '').join(''));
+        for (const nivel of ['MEDIUM', 'LOW']) {
+            const r = await vertex.generar({ clave: 'casa-opera', modelos: casa.modelos, precio: casa.precio, plazoMs: 120000, rutaMs: 75000, cuerpo: m => ({ systemInstruction: { parts: [{ text: OFICIO }] }, contents: [{ role: 'user', parts: [{ text: texto }] }], generationConfig: { maxOutputTokens: 12288, responseMimeType: 'application/json', responseSchema: esquema, thinkingConfig: /^gemini-2\.5/.test(m) ? { thinkingBudget: nivel === 'LOW' ? 1024 : 4096 } : { thinkingLevel: nivel } } }) });
+            gastar(r.usd || 0);
+            if (r.ok) { try { const j = JSON.parse(r.partes.filter(p => !p.thought).map(p => p.text || '').join('')); ia.fallos = 0; return j; } catch (e) { continue; } }
+            if (!/\b400\b|vacía/.test(r.error || '')) break;
+        }
+        ia.fallos++; throw Object.assign(new Error('ahora mismo no puedes pensar con claridad: la IA no contesta'), { codigo: 502 });
     }
     const mirar = async que => { const v = await videos.ver(que, { modelos: casa.modelos, precio: casa.precio }); gastar(v.usd); return v; };
     let Met; const J = jornada({ T, casa, apuntar, pensar, buscar, mirar, interes, motor, resultados: () => metodo.contarDatos(Met.datos()), metodo: () => Met.contar(), informe: () => informe() });
@@ -283,7 +288,7 @@ module.exports = function operadora(casa) {
         if (ahora - miradas < 55e3) return null; miradas = ahora;
         const t = T(), M = motor(), v = await M.vida(), d = M.deElla(), act = M.resumen().activos.filter(x => x.enEntrada && !x.pausado), abiertos = []; for (const x of act) { const sym = await mercado.resolver(x.clave); if (sym && !calendario.impide(sym)) abiertos.push(x); }
         if (v.broker) t.brokerOk = v.broker;
-        const cosas = salud.mirar({ ahora, arranque, latido: v.latido, broker: t.brokerOk, mantenimiento: v.mantenimiento, ia, activa: t.activa, puede: !d.impide, abiertos: abiertos.length > 0, cadaMs: abiertos.every(x => x.turno === 'CRYPTO') ? CADA_CRIPTO : abiertos.some(x => ['US', 'EU'].includes(x.turno)) ? CADA : CADA_NOCHE, ultima: Date.parse(t.ultima) || 0, dinero: hayDinero('ronda') || hayDinero('plan'), sinStop: d.abiertas.filter(p => !p.conStop).map(p => p.activo), rechazos, conMetodo: !!t.metodo });
+        const cosas = salud.mirar({ ahora, arranque, latido: v.latido, broker: t.brokerOk, mantenimiento: v.mantenimiento, ia, activa: t.activa, puede: !d.impide, abiertos: abiertos.length > 0, cadaMs: abiertos.every(x => x.turno === 'CRYPTO') ? CADA_CRIPTO : abiertos.some(x => ['US', 'EU'].includes(x.turno)) ? CADA : CADA_NOCHE, ultima: Date.parse(t.ultima) || 0, dinero: hayDinero('ronda') || hayDinero('plan'), sinStop: d.abiertas.filter(p => !p.conStop).map(p => p.activo), rechazos, conMetodo: !!t.metodo, nubeFalla: casa.nubeFalla ? casa.nubeFalla() : 0 });
         const r = salud.seguir(t.salud = t.salud || {}, cosas, ahora);
         for (const x of r.malas) { apuntar('salud', `Algo va mal: ${x}.`); await casa.avisar(`algo no funciona: ${x}`, 'salud'); } for (const x of r.buenas) { apuntar('salud', `Arreglado: ${x}.`); await casa.avisar(`ya está arreglado lo de que ${x}`, 'arreglado'); }
         return cosas;

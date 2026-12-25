@@ -38,11 +38,11 @@ module.exports = function mesa(casa) {
         const que = sym.desc || sym.nombre, empresaDe = !['METAL', 'CRYPTO'].includes(sym.turno) && +sym.apalancamiento < 10;
         const r = await vertex.generar({
             clave: 'casa-busca', modelos: casa.modelos, precio: casa.precio, plazoMs: 25000,
-            cuerpo: () => ({
+            cuerpo: m => ({
                 contents: [{ role: 'user', parts: [{ text: `Hoy es ${casa.cuando(new Date().toISOString())} (Italia). Eres analista. Busca en internet lo publicado en los últimos días sobre ${que} (${sym.nombre}) que pueda mover su precio. Contesta en español, en menos de 170 palabras, sin formato:\n` +
                     (empresaDe ? '1) Las dos o tres noticias más importantes, cada una con su fecha y el medio. 2) Cuándo presenta resultados y cómo fueron los últimos. 3) Qué dicen los analistas, solo si es reciente. 4) Qué pasa en su sector o con sus rivales.' : '1) Las dos o tres noticias más importantes, cada una con su fecha y el medio. 2) Qué datos o reuniones de bancos centrales vienen esta semana que le afecten. 3) Qué lo está moviendo ahora.') +
                     '\nSepara lo que es un hecho de lo que es opinión. Si no hay nada reciente, dilo. No des precios actuales ni digas si hay que comprar o vender.' }] }],
-                tools: [{ googleSearch: {} }], generationConfig: { maxOutputTokens: 2048 }
+                tools: [{ googleSearch: {} }], generationConfig: { maxOutputTokens: 6000, thinkingConfig: casa.pensar(m) }
             })
         });
         const g = r.fuentes || {}; casa.sumarGasto((r.usd || 0) + 0.014 * (g.webSearchQueries || []).length);
@@ -71,7 +71,7 @@ module.exports = function mesa(casa) {
 Todas las condiciones de "entrada" se cumplen a la vez, al cerrar la vela; se entra en la siguiente. Se escribe SIEMPRE como si fuera para comprar: con lado "venta" o "ambos" el programa aplica lo mismo al gráfico del revés. "salida": stop y objetivo en veces el ATR de 14; velas = cuánto se espera como mucho; cierraSesion para no quedarse de noche.
 Pocas condiciones (de 1 a 3) y números redondos: cuantas más reglas, más fácil es que solo describa el pasado. Que dé al menos unas cien operaciones. "nombre": corto y en español. "idea": por qué debería ganar, en una frase.`;
     async function proponer(texto) {
-        const r = await vertex.generar({ clave: 'casa-charla', modelos: casa.modelos, precio: casa.precio, plazoMs: 30000, cuerpo: m => ({ systemInstruction: { parts: [{ text: OFICIO }] }, contents: [{ role: 'user', parts: [{ text: texto }] }], generationConfig: { maxOutputTokens: 3000, responseMimeType: 'application/json', responseSchema: REGLA, thinkingConfig: casa.pensar(m) } }) });
+        const r = await vertex.generar({ clave: 'casa-charla', modelos: casa.modelos, precio: casa.precio, plazoMs: 30000, cuerpo: m => ({ systemInstruction: { parts: [{ text: OFICIO }] }, contents: [{ role: 'user', parts: [{ text: texto }] }], generationConfig: { maxOutputTokens: 6000, responseMimeType: 'application/json', responseSchema: REGLA, thinkingConfig: casa.pensar(m) } }) });
         casa.sumarGasto(r.usd || 0); if (!r.ok) throw fallo(502, 'No me ha salido ninguna idea ahora.');
         return taller.repasar(JSON.parse(r.partes.filter(p => !p.thought).map(p => p.text || '').join('')));
     }
