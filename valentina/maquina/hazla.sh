@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hace a Valentina a partir de sus dos fotos de carné (estudio/frente.png y estudio/tres.png). En la máquina, con tarjeta, con sudo y en segundo plano.
+# Hace a Valentina a partir de sus fotos de carné: estudio/frente.png y estudio/tres.png para la forma, y estudio/mate.png, sin brillos, para la piel. En la máquina, con tarjeta, con sudo y en segundo plano.
 #   hazla.sh [MUJER ...]    una versión por cada mujer de Epic que se le diga; sin decir nada, Ada y Sunita
 # Los pasos van en /var/tmp/hazla.txt; al acabar crea /var/tmp/hazla.fin. Cada versión deja sus fotos en base/cand/<MUJER>/
 set -uo pipefail
@@ -23,7 +23,7 @@ una() {
   ue ue_base_mujer 12 sin; [ -s $B/mujer.v ] && [ -s $B/ruta.txt ] || { echo '   no pude sacar su cara: mira base_mujer.json'; return 1; }
   cd $V/estudio && yo $PY rasgos.py moldea $B/mujer frente.png tres.png face.task $B/cara || { echo '   falló la forma'; return 1; }
   cp $B/cara_piezas.json $B/cara.json; ue ue_cara 12 sin -SacaMalla; [ -s $B/valentina.v ] || { echo '   Unreal no aceptó la cara'; return 1; }
-  ue ue_tonos 12 con; yo $PY piel.py $B frente.png face.task $B/tonos $B/piel.png || { echo '   falló la piel'; return 1; }
+  ue ue_tonos 12 con; yo $PY piel.py $B mate.png face.task $B/tonos $B/piel.png || { echo '   falló la piel'; return 1; }
   ue ue_viste 30 con; for f in cerca frente tres_cuartos; do cp $B/foto_${f}_25.png "$c/$f.png" 2>/dev/null; done; cp $B/cara.png $B/viste.json $B/tono.json $B/ruta.txt "$c/" 2>/dev/null; chown -R 1000:1000 "$c"; [ -s "$c/cerca.png" ] && echo "   hecha: $c"
 }
 for n in "$@"; do una "$n"; done
