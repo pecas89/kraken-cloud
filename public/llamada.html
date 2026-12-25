@@ -788,7 +788,7 @@ $('teclado').onclick = () => {
   if (soloTexto) $('texto').focus();
   if (llamada && !llamada.ocupada) escuchar();
 };
-$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Analiza Nvidia conmigo', 'Mira el mercado y decide tú', '¿Cómo te va operando?', '¿Qué plan tienes hoy?', 'Enséñame tu método', 'Estudia una estrategia nueva', '¿Qué sabes hacer?', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
+$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Analiza Nvidia conmigo', 'Mira el mercado y decide tú', '¿Cómo te va operando?', '¿Qué plan tienes hoy?', 'Enséñame tu método', 'Estudia una estrategia nueva', 'Busca cómo puedes mejorar', '¿Qué sabes hacer?', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
   const b = document.createElement('button');
   b.className = 'boton'; b.type = 'button'; b.textContent = t;
   b.onclick = () => { if (llamada && !llamada.ocupada && !oido.hablando) { linea('tuyo', t); turno({ tipo: 'texto', texto: t }); } };

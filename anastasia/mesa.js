@@ -90,6 +90,19 @@ Pocas condiciones (de 1 a 3) y números redondos: cuantas más reglas, más fác
         const h = hoja(sym.clave), examen = await taller.aparte({ que: 'examinar', velas: mejor.velas, regla: mejor.regla, costes: k, intentos: (h.intentos || 0) + 1 });
         return archivar(sym, mejor.regla, examen, { de: leido ? 'internet' : 'ella' });
     }
+    /** La misma regla en otros mercados. No gasta IA. Como se prueba más veces, el listón sube; solo guarda las que aprueban. */
+    async function probarEn(claves, regla) {
+        const r = [];
+        for (const [i, k] of claves.entries()) {
+            try {
+                const sym = await mercado.resolver(k); if (!sym || sym.fuera) continue;
+                const h = hoja(k), examen = await taller.aparte({ que: 'examinar', velas: await historia(sym, regla.marco), regla, costes: taller.costes(sym), intentos: (h.intentos || 0) + 2 + i });
+                if (examen.nota === 'papel') archivar(sym, regla, examen, { de: 'internet' }); else { h.intentos = (h.intentos || 0) + 1; casa.guardar(); }
+                r.push({ activo: k, nota: examen.nota });
+            } catch (e) { }
+        }
+        return r;
+    }
     async function buscar(sym) {
         const porMarco = {}; for (const m of ['15m', '1H', '4H', '1D']) { const v = await historia(sym, m).catch(() => null); if (v) porMarco[m] = v; }
         if (!Object.keys(porMarco).length) throw fallo(502, 'Pepperstone no me da velas de ese activo ahora.');
@@ -160,5 +173,5 @@ Pocas condiciones (de 1 a 3) y números redondos: cuantas más reglas, más fác
         try { const s = await mercado.vigilar(e.vigila); if (s.length) { e.loVisto = [...e.loVisto, ...s].slice(-40); casa.guardar(); } return s; } finally { ocupada = false; }
     }
 
-    return { hacer, contexto, pantalla, vigilar, noticias, estudiar: (sym, leido) => crear(sym, '', '', leido), _test: { crear, buscar, archivar, resultado, repasarPapel, reiniciar: () => { ultima = 0; } } };
+    return { hacer, contexto, pantalla, vigilar, noticias, estudiar: (sym, leido) => crear(sym, '', '', leido), probarEn, _test: { crear, buscar, archivar, resultado, repasarPapel, reiniciar: () => { ultima = 0; } } };
 };

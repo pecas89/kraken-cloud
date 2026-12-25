@@ -96,7 +96,8 @@ La lleva ella sola, mirando el reloj (`calendario.js` y `jornada.js`):
 - **Antes de cada apertura** (50 minutos antes de Asia, Europa y Wall Street): busca noticias y agenda, mira los gráficos y escribe su plan: qué espera, a qué precios miraría y qué no toca hoy. No abre desde 20 minutos antes hasta 15 después de un dato importante.
 - **Durante el día**: mira al asentarse cada apertura, cada media hora (cada hora de noche) y cuando el precio llega a uno de sus niveles. Si nada ha cambiado, no paga por pensar lo mismo.
 - **Al cierre**: repasa el día, si ha hecho algo.
-- **Al acabar el día, en fin de semana y en festivo**: estudia. Busca una estrategia en internet, la escribe con las piezas de `estrategias.js` y la pone a examen. Solo la que aprueba pasa a papel; de lo leído no se fía.
+- **Al acabar el día, en fin de semana y en festivo**: estudia. Busca una estrategia en internet, la escribe con las piezas de `estrategias.js` y la pone a examen. La prueba también en hasta tres mercados parecidos, con el listón más alto. Solo la que aprueba pasa a papel; de lo leído no se fía.
+- **Una vez por semana busca cómo mejorar**: mira sus resultados, elige lo que peor le va y lee cómo lo resuelven otros. Se queda con una idea como mucho, sin demostrar, para la próxima revisión de su método. Si necesita algo que no tiene, lo pide en «Lo que aún no sabe hacer». No puede tocar sus límites.
 - **Instrucciones de Pedro**: se dan hablando o en «Memoria, ropa y voz», y las lee antes de cada decisión. No cambian los límites.
 
 El dinero se reparte: no gasta en un día lo que toca a los demás, de noche usa un tercio como mucho y guarda casi la mitad para Wall Street.

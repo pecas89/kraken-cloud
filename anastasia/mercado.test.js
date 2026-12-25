@@ -114,3 +114,8 @@ test('crea una estrategia, la examina y la guarda con su veredicto; una propuest
     x.papel = { desde: new Date(Date.now() - 300 * 36e5).toISOString(), n: 0 }; const q = await m.hacer({ que: 'estrategias', activo: '' }); assert.match(q.nota, /EN PAPEL:[\s\S]*Prueba/); assert.ok(x.papel.visto);
 });
 test('prueba las clásicas y no vende humo', { timeout: 60000 }, async () => { const { m } = nuevaMesa(), r = await m.hacer({ que: 'buscar_estrategia', activo: 'NVDA' }); assert.match(r.nota, /combinaciones[\s\S]*No le vendas humo/); });
+
+test('prueba una estrategia en varios mercados y solo guarda las que aprueban', async t => {
+    const { e, m } = nuevaMesa(), pide = [], notas = { TSLA: 'no', AAPL: 'papel' }; let i = 0; t.mock.method(taller, 'aparte', async x => { pide.push(x.intentos); return { hacer: {}, elegir: {}, examen: {}, curva: [], porque: 'x', nota: Object.values(notas)[i++] }; });
+    const r = await m.probarEn(['TSLA', 'AAPL', 'MSFT'], REGLA); assert.deepEqual(r, [{ activo: 'TSLA', nota: 'no' }, { activo: 'AAPL', nota: 'papel' }]); assert.deepEqual(pide, [2, 3], 'el listón sube con cada mercado'); assert.deepEqual(e.estrategias.map(x => [x.activo, !!x.papel]), [['AAPL', true]]); assert.equal(e.cuaderno.TSLA.intentos, 1);
+});

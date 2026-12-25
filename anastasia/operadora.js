@@ -71,7 +71,7 @@ const DECIDE = {
 const CONTRASTE = { type: 'OBJECT', properties: { contra: S('STRING'), sigo: S('BOOLEAN'), lado: LADO, stop: S('NUMBER'), objetivo: S('NUMBER'), seguridad: S('INTEGER'), razon: S('STRING'), invalida: S('STRING') }, required: ['contra', 'sigo', 'lado', 'stop', 'objetivo', 'seguridad', 'razon', 'invalida'], propertyOrdering: ['contra', 'sigo', 'lado', 'stop', 'objetivo', 'seguridad', 'razon', 'invalida'] };
 const REPASO = { type: 'OBJECT', properties: { repaso: S('STRING'), leccion: S('STRING') }, required: ['repaso', 'leccion'] };
 
-/** casa: { estado(), guardar(), sumarGasto(usd), hayDinero(), nuevoId(), cuando(iso), modelos, precio, pensar(m), noticias(sym), crear(sym, leido), motor() } */
+/** casa: { estado(), guardar(), sumarGasto(usd), hayDinero(), nuevoId(), cuando(iso), modelos, precio, pensar(m), noticias(sym), crear(sym, leido), probarEn(claves, regla), pedir(texto), motor() } */
 module.exports = function operadora(casa) {
     const T = () => { const e = casa.estado(), t = e.trading = e.trading || {}; for (const [k, v] of Object.entries({ activa: true, diario: [], lecciones: [], repasadas: [], ultima: null, gasto: {} })) if (t[k] === undefined) t[k] = v; return t; };
     const motor = () => casa.motor();
@@ -101,7 +101,8 @@ module.exports = function operadora(casa) {
         gastar(r.usd || 0); if (!r.ok) throw Object.assign(new Error('ahora mismo no puedes pensar con claridad: la IA no contesta'), { codigo: 502 });
         return JSON.parse(r.partes.filter(p => !p.thought).map(p => p.text || '').join(''));
     }
-    const J = jornada({ T, casa, apuntar, pensar, buscar, interes, motor }), Met = metodo({ T, casa, apuntar, pensar, normas: J.normas, motor });
+    let Met; const J = jornada({ T, casa, apuntar, pensar, buscar, interes, motor, resultados: () => metodo.contarDatos(Met.datos()), metodo: () => Met.contar() });
+    Met = metodo({ T, casa, apuntar, pensar, normas: J.normas, mejoras: J.contarMejoras, motor });
     /** ¿Ha cambiado algo desde la última mirada? Si no, no se gasta en pensar lo mismo otra vez. */
     const firma = (miro, mias) => JSON.stringify([miro.map(x => { const m = x.l.marcos, t = k => m[k] ? m[k].tendencia.slice(0, 3) : ''; return [x.k, t('1D'), t('4H'), t('1H'), t('15m'), Math.round(m['1H'].rsi / 7), x.por]; }), mias.map(p => [p.casilla, Math.round(2 * (p.R || 0))])]);
     const pos = p => `[${p.casilla}] ${p.lado} de ${p.activo} desde ${casa.cuando(p.abierta)}: entrada ${p.entrada}, stop ${p.stop}, objetivo ${p.objetivo}, ahora ${p.precio == null ? '?' : p.precio} (${signo(p.R, 2)} R, arriesga unos ${mercado.es(p.eur, 0)} €). Entraste por: ${p.razon || '?'}.${p.plan && p.plan.invalida ? ` Te equivocas si: ${p.plan.invalida}.` : ''}`;
@@ -186,6 +187,7 @@ module.exports = function operadora(casa) {
         if (que === 'metodo') { const m = await Met.escribir(corto(idea, 200) || 'te lo pide Pedro'); return { ver: { activo: '', ver: 'diario' }, nota: `(Has repasado todo lo operado y has escrito tu método, versión ${m.version}.\n${Met.texto(m)}\nDe dónde sale: ${m.cambio}\nCuéntaselo en tres o cuatro frases: qué has aprendido, cómo vas a trabajar y qué no está demostrado.)` }; }
         if (que === 'preparar_sesion') { const r = J.proxima(); if (!r) return { nota: `(Ahora no hay ninguna bolsa por abrir: es fiesta o fin de semana. ${calendario.contar()})` }; const p = await J.preparar(r); return { ver: { activo: '', ver: 'diario' }, fuentes: p.fuentes, nota: `(Has leído las noticias y has escrito tu plan.\n${J.contarPlan()}\nCuéntaselo en tres o cuatro frases.)` }; }
         const sym = activo ? await mercado.resolver(activo) : null;
+        if (que === 'mejorar') { const r = await J.mejorar(idea); return { ver: { activo: '', ver: 'diario' }, fuentes: r.fuentes || [], nota: `(Has buscado en internet cómo mejorar. Resultado: ${r.texto} Cuéntaselo en tres frases: en qué fallas, qué vas a probar y que todavía no está demostrado.)` }; }
         if (que === 'estudiar') { const r = await J.estudiar({ tema: idea, activo: sym && !sym.fuera ? sym.clave : '' }); return { ver: r.activo && { activo: r.activo, marco: r.x.regla.marco, ver: 'estrategias' }, fuentes: r.fuentes || [], nota: `(Has estudiado en internet. Resultado: ${r.texto} Cuéntale qué has leído y qué ha pasado al probarla, sin venderle humo.)` }; }
         if (activo && !sym) return { nota: `(Pepperstone no tiene nada que se llame «${corto(activo, 40)}».)` };
         if (que === 'operar') {
@@ -244,7 +246,7 @@ module.exports = function operadora(casa) {
     /** Lo que tiene presente cuando habla con Pedro. */
     function contexto() {
         const d = motor().deElla(), t = T();
-        return `${calendario.contar()}\n\n${Met.contar()}\n\n${J.contarPlan()}\n\nINSTRUCCIONES DE PEDRO PARA OPERAR:\n${J.normas()}\n\n${J.contarEstudios()}\n\nTU OPERATIVA EN LA DEMO: ${t.activa ? 'operas tú sola' : 'Pedro tiene apagado que operes sola'}.${d.impide ? ` Ahora no puedes abrir: ${d.impide}.` : ''}\n${libreta(d)}\nABIERTAS:\n${d.abiertas.map(pos).join('\n') || 'ninguna'}\nTU DIARIO:\n${t.diario.slice(-8).map(x => `${casa.cuando(x.a)}: ${x.texto}`).join('\n') || 'vacío'}`;
+        return `${calendario.contar()}\n\n${Met.contar()}\n\n${J.contarPlan()}\n\nINSTRUCCIONES DE PEDRO PARA OPERAR:\n${J.normas()}\n\n${J.contarEstudios()}\n${J.contarMejoras()}\n\nTU OPERATIVA EN LA DEMO: ${t.activa ? 'operas tú sola' : 'Pedro tiene apagado que operes sola'}.${d.impide ? ` Ahora no puedes abrir: ${d.impide}.` : ''}\n${libreta(d)}\nABIERTAS:\n${d.abiertas.map(pos).join('\n') || 'ninguna'}\nTU DIARIO:\n${t.diario.slice(-8).map(x => `${casa.cuando(x.a)}: ${x.texto}`).join('\n') || 'vacío'}`;
     }
     /** Lo que ve Pedro en pantalla. */
     function diario() {
