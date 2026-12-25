@@ -1,6 +1,6 @@
 # Relevo: cómo seguir con Valentina
 
-Escrito a la 1:35 (Italia) del 25-12-2026 para quien continúe, sea otra IA o una persona. El personaje y el plan general están en `valentina/README.md`; aquí va el estado exacto y lo que se aprendió a golpes.
+Puesto al día a las 3:50 (Italia) del 25-12-2026 para quien continúe, sea otra IA o una persona. El personaje y el plan general están en `valentina/README.md`; aquí va el estado exacto y lo que se aprendió a golpes.
 
 ## Límites que puso Pedro
 
@@ -12,17 +12,23 @@ Escrito a la 1:35 (Italia) del 25-12-2026 para quien continúe, sea otra IA o un
 - Valentina es sensual pero no explícita, y siempre sale vestida.
 - Pedro no es técnico: español sencillo, pocos pasos y el precio antes de gastar.
 
-## Cómo está ahora mismo
+## Cómo está ahora mismo (3:50 en Italia, 25-12-2026)
 
-- **Máquina:** `valentina-3d`, zona `us-central1-b`, `n1-standard-8` con una **T4 en Spot** (unos 0,20 $/h). Google puede quitarla cuando quiera; el disco `valentina-3d` se conserva. Se quedó **encendida**: se apaga tras 30 minutos sin uso, a las 3 horas o a la 1:00.
-- **Copia del disco:** `valentina-3d-cara`. Es anterior a la última cara: conviene hacer otra.
-- **Personaje:** `/Game/Valentina/Valentina`, en `/opt/valentina` (dentro del contenedor, `/proyecto`). Lleva la última cara, melena `WI_Hair_L_Straight`, cejas, ropa básica y un tono de piel a ojo.
-- **La última cara no la ha visto nadie todavía.** Los números son buenos (1,57 % de bordes con arrugas; la mala tenía 3,66 %). Está en `/opt/valentina/base/resultado.png`: columnas base, pedida, valentina y limpia. Hay que mirar la sien y las comisuras de la boca.
-- **Nunca se ha visto en color.**
+- **Máquina:** `valentina-3d`, zona `us-central1-b`, `n1-standard-8` con una **T4 en Spot** (unos 0,20 $/h). Google puede quitarla cuando quiera; el disco se conserva. Se apaga tras 30 minutos sin uso, a las 3 horas o a la 1:00. La usan por turnos Valentina y Anastasia: **nunca dos Unreal a la vez**.
+- **Copias del disco:** `valentina-3d-unreal`, `-cara`, `-cara2`, `-cara3`.
+- **Las fotos en color ya funcionan** (`ue_foto.py`, con el arreglo de Vulkan de abajo).
+- **Personajes en el disco:** `/Game/Valentina/Valentina` (base neutra con la piel pintada de la foto; 0,74 de parecido, el mejor hasta ahora, pero con cuerpo y acabado flojos) y `/Game/Valentina/Valentina_Sunita` (cuerpo de mujer; la cara no se parece, descartada).
+- **Cómo la quiere Pedro:** la cara de su foto original, claramente mujer, venezolana con la piel dorada, pelo marrón y ojos verdes. Mucha más calidad que las primeras fotos.
 
-## Dónde está atascado
+## La cara: usar solo su foto original
 
-`ue_foto.py` saca las fotos en color y necesita la tarjeta. Unreal se cae al arrancar, antes de llegar al programa:
+Las fotos de carné hechas con una IA de imágenes a partir del texto y la foto **no eran ella** (0,54 de parecido; Pedro lo notó). Lo que sí la conserva es **girar su propia foto** con LivePortrait hasta dejarla de frente y seria: 0,75 de frente y 0,90 de medio lado. `quien.py` mide el parecido; por debajo de 0,70, no enseñarla ni gastar máquina.
+
+`hazla.sh` hace la versión completa a partir de `frente.png`, `tres.png` y `mate.png`. **Sin probar en Unreal, y los `.enc` del repositorio son todavía los de las fotos malas: no lanzarlo hasta cambiarlos.**
+
+## Vulkan: resuelto
+
+`ue_foto.py` saca las fotos en color y necesita la tarjeta. Sin este arreglo, Unreal se cae al arrancar:
 
     LogVulkanRHI: Error: vpCreateInstance(...) failed, VkResult=-9   (VK_ERROR_INCOMPATIBLE_DRIVER)
 
@@ -78,10 +84,9 @@ sudo docker run --rm --gpus all -e NVIDIA_DRIVER_CAPABILITIES=all -e VK_ICD_FILE
 
 ## Qué falta, en orden
 
-1. Mirar la última cara (`resultado.png`) y hacer una copia nueva del disco.
-2. Arreglar Vulkan y sacar las fotos en color con `ue_foto.py`. Está **sin probar**: puede necesitar retoques.
-3. Ajustar lo que se vea en color: castaño oscuro, piel, ojos marrones y ropa elegante.
-4. Huesos y músculos de la cara (`request_auto_rigging`) y texturas buenas (`request_texture_sources`). Los hace un servicio de Epic y **Pedro tiene que iniciar sesión** una vez en el navegador.
-5. Su cuarto, con luz de directo.
-6. Conectar la cabeza: `cabeza.js` ya habla con Gemini Live, pero solo se ha probado con un servidor simulado. Falta el puente con Unreal (voz a los labios, gestos) y llevar el vídeo al móvil con Pixel Streaming.
-7. Modo noche: voz más suave y cariñosa, luz baja y ropa elegante.
+1. Que Pedro diga que las fotos nuevas son ella; cambiar los `.enc` y pasar `hazla.sh` con dos mujeres de Epic (Ada y Sunita). Quedarse con la que más se parezca según `quien.py`.
+2. Melena larga y ropa elegante: Epic no trae ninguna de las dos de serie en esta imagen.
+3. Huesos y músculos de la cara (`request_auto_rigging`) y texturas buenas (`request_texture_sources`). Los hace un servicio de Epic y **Pedro tiene que iniciar sesión** una vez en el navegador (`epic.sh`, sin probar).
+4. Su cuarto, dentro de la casa 3D que ya existe (rama de Anastasia, `deploy/estudio/casa3d`), con luz de directo.
+5. Conectar la cabeza: `cabeza.js` ya habla con Gemini Live, pero solo se ha probado con un servidor simulado. Falta el puente con Unreal (voz a los labios, gestos) y llevar el vídeo al móvil con Pixel Streaming.
+6. Modo noche: voz más suave y cariñosa, luz baja y ropa elegante.
