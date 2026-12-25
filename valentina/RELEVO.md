@@ -26,20 +26,13 @@ Escrito a la 1:35 (Italia) del 25-12-2026 para quien continúe, sea otra IA o un
 
     LogVulkanRHI: Error: vpCreateInstance(...) failed, VkResult=-9   (VK_ERROR_INCOMPATIBLE_DRIVER)
 
-El controlador (620.70.10) y sus bibliotecas están, fuera y dentro del contenedor. La imagen trae su propio `/etc/vulkan/icd.d/nvidia_icd.json`, que apunta a `libGLX_nvidia.so.0`. Sospecha, **sin comprobar**: esa biblioteca necesita X11 y no carga, y la de EGL no lo necesita. Comprobarlo cuesta un segundo:
+**Causa encontrada:** el `/etc/vulkan/icd.d/nvidia_icd.json` que trae la imagen pone `"api_version": "1.3.204.1"`, con cuatro números, y el cargador de Unreal lo descarta («non-zero variant value of 1. Skipping ICD JSON»). La tarjeta responde bien: `prueba_vulkan.py` da «Tesla T4 Vulkan 1.4.357».
 
-```bash
-# en la máquina; prueba_vulkan.py está en valentina/maquina
-sudo cp prueba_vulkan.py /opt/valentina/
-echo '{"file_format_version":"1.0.1","ICD":{"library_path":"libEGL_nvidia.so.0","api_version":"1.4.300"}}' | sudo tee /opt/valentina/icd_egl.json
-IMG=ghcr.io/epicgames/unreal-engine:dev-slim-5.8.4
-for ICD in /etc/vulkan/icd.d/nvidia_icd.json /proyecto/icd_egl.json; do echo "== $ICD"
-  sudo docker run --rm --gpus all -e NVIDIA_DRIVER_CAPABILITIES=all -e VK_ICD_FILENAMES=$ICD -e VK_DRIVER_FILES=$ICD -v /opt/valentina:/proyecto --entrypoint bash $IMG \
-    -c 'P=$(ls /home/ue4/UnrealEngine/Engine/Binaries/ThirdParty/Python3/Linux/bin/python3* | head -1); $P /proyecto/prueba_vulkan.py'
-done
-```
+**Arreglo:** `/opt/valentina/icd_egl.json`, con este contenido, y añadir al lanzar Unreal `-e VK_ICD_FILENAMES=/proyecto/icd_egl.json -e VK_DRIVER_FILES=/proyecto/icd_egl.json`:
 
-El que diga «crear Vulkan: 0» y «Tesla T4» es el bueno: añadir esas dos variables `VK_…` al lanzar Unreal. Si falla una biblioteca de X11, instalarla en una imagen derivada. Si fallan los dos, repetir con `-e VK_LOADER_DEBUG=all`.
+    {"file_format_version":"1.0.1","ICD":{"library_path":"libEGL_nvidia.so.0","api_version":"1.4.300"}}
+
+Si hubiera otro fallo, `-e VK_LOADER_DEBUG=all` cuenta en el registro qué hace el cargador.
 
 ## Órdenes
 
@@ -68,7 +61,7 @@ sudo docker run --rm -v /opt/valentina:/proyecto $IMG $UE /proyecto/Valentina.up
 # 2. Editor completo sin tarjeta (ue_cara con -SacaMalla, ue_aspecto)
 sudo docker run --rm -v /opt/valentina:/proyecto $IMG $UE /proyecto/Valentina.uproject -ExecutePythonScript=/proyecto/X.py -SacaMalla -unattended -nosplash -nullrhi -RenderOffscreen -nosound -stdout -FullStdOutLogOutput
 # 3. Editor completo con tarjeta (ue_foto); la caché en DDC evita preparar los materiales cada vez
-sudo docker run --rm --gpus all -e NVIDIA_DRIVER_CAPABILITIES=all -e "UE-LocalDataCachePath=/proyecto/DDC" -v /opt/valentina:/proyecto $IMG $UE /proyecto/Valentina.uproject -ExecutePythonScript=/proyecto/ue_foto.py -unattended -nosplash -RenderOffscreen -vulkan -nosound -stdout -FullStdOutLogOutput
+sudo docker run --rm --gpus all -e NVIDIA_DRIVER_CAPABILITIES=all -e VK_ICD_FILENAMES=/proyecto/icd_egl.json -e VK_DRIVER_FILES=/proyecto/icd_egl.json -e "UE-LocalDataCachePath=/proyecto/DDC" -v /opt/valentina:/proyecto $IMG $UE /proyecto/Valentina.uproject -ExecutePythonScript=/proyecto/ue_foto.py -unattended -nosplash -RenderOffscreen -vulkan -nosound -stdout -FullStdOutLogOutput
 ```
 
 `~/foto.sh` lanza lo tercero en segundo plano, y `~/mira.sh` enseña cómo va. `~/pasada2.sh` repite la cara entera: `moldea.py` → `ue_cara.py` → `ensena.py`.
