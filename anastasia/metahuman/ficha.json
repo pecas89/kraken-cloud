@@ -1,0 +1,11 @@
+{
+ "mujeres": ["Celeste", "Lani", "Jelena", "Ada", "Vivian", "Grace", "Sunita", "Asha", "Etta", "Tuya", "Zuri", "Aera", "Aoi", "Cameron"],
+ "cuerpo": {"Height": 170, "Chest": 89, "Underbust": 74, "Waist": 65, "Hip": 95, "High Hip": 84, "Neck Base": 35, "Neck": 31.5, "Thigh": 55, "Knee": 35.5, "Calf": 35, "Bicep": 26, "Elbow": 23, "Wrist": 15, "Across Shoulder": 31.5, "Forearm": 23, "Hand Circumference": 17.5},
+ "luz": 26, "exposicion": -2.5,
+ "pelo": {"modelos": [["_L_", "wav"], ["_L_", "curl"], ["_L_", "layer"], ["_L_", "straight"], ["_L_"], ["long"]]},
+ "cejas": [["_M_", "natural"], ["natural"], ["_M_"]],
+ "ropa": [["DefaultGarment"]],
+ "labios": [0.55, 0.2, 0.19],
+ "carta": {"piel_u": [0.1, 0.25, 0.4], "piel_v": [0.2, 0.4, 0.6], "ojos_u": [0.0, 0.2, 0.4, 0.6, 0.8, 1.0], "ojos_v": [0.3, 0.6], "melanina": [0.05, 0.15, 0.25, 0.35], "rojizo": [0.1, 0.3]},
+ "colores": {"piel": [0.2, 0.4], "ojos": [0.6, 0.5], "pelo": [0.18, 0.2]}
+}
