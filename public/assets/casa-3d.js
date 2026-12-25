@@ -119,7 +119,9 @@ export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
   const gente = [];
   function ponerPersona({ id, nombre, imagen, a, alto = 1.72, planta = 0 }) {
     const t = imagenes.load(imagen + V, x => { m.scale.set(alto * x.image.width / x.image.height, alto, 1); }); t.colorSpace = SRGBColorSpace;
-    const m = new Mesh(new PlaneGeometry(1, 1).translate(0, .5, 0), new MeshBasicMaterial({ map: t, transparent: true, alphaTest: .35, color: new Color(1.15, 1.02, .9) })); m.position.copy(v3(a[0], a[1], planta)); m.renderOrder = 1; escena.add(m); const z = new Mesh(new PlaneGeometry(1.05, .72).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: mapaSombra, transparent: true, depthWrite: false, toneMapped: false })); z.position.copy(v3(a[0], a[1], planta + .035)); escena.add(z); gente.push({ id, nombre, m, a, planta });
+    const m = new Mesh(new PlaneGeometry(1, 1, 1, 24).translate(0, .5, 0), new MeshBasicMaterial({ map: t, transparent: true, alphaTest: .35, color: new Color(1.0, .90, .78) })), reloj = { value: 0 };
+    m.material.onBeforeCompile = k => { k.uniforms.t = reloj; k.vertexShader = k.vertexShader.replace('#include <common>', '#include <common>\nuniform float t;').replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.x += (sin(t * .7) * .012 + sin(t * .31 + 1.) * .008) * uv.y * uv.y; transformed.y += sin(t * 1.5) * .0022 * smoothstep(.45, .75, uv.y);'); };      // respira y se balancea
+    animados.push({ uniforms: { t: reloj } }); m.position.copy(v3(a[0], a[1], planta)); m.renderOrder = 1; escena.add(m); const z = new Mesh(new PlaneGeometry(1.05, .72).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: mapaSombra, transparent: true, depthWrite: false, toneMapped: false })); z.position.copy(v3(a[0], a[1], planta + .035)); escena.add(z); gente.push({ id, nombre, m, a, planta });
   }
 
   // --- Andar: por dónde se puede y el camino más corto
