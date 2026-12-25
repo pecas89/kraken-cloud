@@ -795,7 +795,7 @@ async function abrirElla(p) {
         const motivo = puedeElla(p.pedro, p.auto); if (motivo) return no(motivo);
         if (sym.pausado) return no(`${p.activo} está en pausa`);
         if (!catalogo.enVentanaEntrada(sym, Date.now(), relojUS)) return no(`el mercado de ${p.activo} está cerrado o a punto de cerrar`);
-        const fiesta = calendario.impide(sym, Date.now(), p.pedro ? 0 : 15); if (fiesta) return no(fiesta);
+        const fiesta = calendario.impide(sym, Date.now(), p.auto ? 15 : 0); if (fiesta) return no(fiesta);
         const d = await broker.diferencial(sym.id).catch(() => null), dir = p.lado === 'compra' ? 1 : p.lado === 'venta' ? -1 : 0;
         const v = limites.revisar({ activo: p.activo, turno: sym.turno, dir, stop: p.stop, objetivo: p.objetivo, pedro: p.pedro, auto: p.auto }, { ...(d || {}), atr15: p.atr15, atr4h: p.atr4h }, cuentaElla());
         if (!v.ok) return no(v.error);
@@ -823,6 +823,11 @@ async function abrirElla(p) {
         huboCambioCiclo = true; guardar(true);
         return { ok: true, casilla: pos.casilla, activo: pos.s, lado: p.lado, entrada: pos.entrada, stop: pos.sl, objetivo: pos.tp, gana: v.gana, riesgoEur: pos.real.riesgoEstimadoEur };
     } finally { corriendo = false; }
+}
+/** Lo que le diría un compañero prudente sobre esa idea. No obliga. */
+function consejosElla(p) {
+    const sym = catalogo.mapaActivos(estado)[p.activo]; if (!sym) return []; const dir = p.lado === 'venta' ? -1 : 1;
+    return limites.consejos({ activo: p.activo, turno: sym.turno, dir, stop: +p.stop, objetivo: +p.objetivo }, { precio: p.precio, coste: p.coste, atr15: p.atr15, atr4h: p.atr4h }, cuentaElla());
 }
 /** Mover el stop de una suya, siempre hacia el lado que protege. Nunca se aleja. */
 async function ajustarElla(casilla, stop) {
@@ -1186,6 +1191,7 @@ module.exports = {
     cerrarAMano,
     abrirElla,
     ajustarElla,
+    consejosElla,
     puedeElla,
     deElla,
     medirElla,

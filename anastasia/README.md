@@ -84,9 +84,9 @@ Desde el 25 de diciembre de 2026 el laboratorio deja de ser una prueba: la cuent
 
 **Comprobar que está viva:** `/anastasia/estado` es público; hay que mirar `latido`, `cuentaPepperstone.ok` y `sola`. No basta con que las pruebas salgan bien.
 
-**Su método** (`metodo.js`): repasa todo lo operado por estrategia, activo, lado y hora, con su margen de error, y escribe sus conclusiones, de dos a cuatro entradas, cómo sale, qué evita y qué avisos sigue, mira o ignora. Las cuentas las hace el programa, no la IA. Cada operación suya lleva el nombre de la entrada, así se ve cuál funciona en vivo; fuera de método solo abre si lo ve muy claro. Lo revisa cada semana si hay datos nuevos, o con 25 operaciones suyas más.
+**Su método** (`metodo.js`): repasa todo lo operado por estrategia, activo, lado y hora, con su margen de error, y escribe sus conclusiones, de dos a cuatro entradas, cómo sale, qué evita y qué avisos sigue, mira o ignora. Las cuentas las hace el programa, no la IA. Cada operación suya lleva el nombre de la entrada, así se ve cuál funciona en vivo; si abre fuera de método, también se apunta. Lo revisa cada semana si hay datos nuevos, o con 25 operaciones suyas más.
 
-**Su método, a examen** (`metodo.examinar`): cada entrada se pasa a reglas y se prueba con años de velas de Pepperstone en hasta diez mercados, con costes y solo a las horas en que ella puede entrar. Se compara con entrar al azar en el último tramo. A ella se le enseña el primer 80 % de la historia; del último 20 %, solo el veredicto. La que pierde de verdad queda vetada y la rehace, dos veces como mucho para que no acabe ajustándola al pasado. La mayoría saldrá «no se distingue de la suerte»: eso no la veta, pero tampoco la recomienda.
+**Su método, a examen** (`metodo.examinar`): cada entrada se pasa a reglas y se prueba con años de velas de Pepperstone en hasta diez mercados, con costes y solo a las horas en que ella puede entrar. Se compara con entrar al azar en el último tramo. A ella se le enseña el primer 80 % de la historia; del último 20 %, solo el veredicto. Es información para ella: si una pierde, se le enseña una vez y decide si la cambia, la quita o la mantiene. La mayoría saldrá «no se distingue de la suerte».
 
 **Lo que arriesga** (`limites.riesgo`): 10 € por operación. La mitad si cae 6 R desde su mejor momento, y 15 € solo cuando lleva 30 o más ganando por encima del margen de error.
 
@@ -96,7 +96,8 @@ Trabaja las 24 horas en Pepperstone: de noche Australia (AUS200), Japón (JPN225
 1. **Criba** (`operadora.js`, sin IA): lee los mercados abiertos y se queda con los que tienen algo: tendencia clara, retroceso, un nivel cerca o una estrategia suya en papel que da señal.
 2. **Decide**: Gemini ve esos gráficos, lo que tiene abierto, sus cuentas y sus lecciones. Puede abrir una, cerrar o proteger las suyas, o esperar.
 3. **Se lleva la contraria**: antes de abrir busca noticias, mira los costes y escribe el mejor argumento para no hacerlo.
-4. **Límites** (`limites.js`, cuentas y no IA): el motor los comprueba justo antes de enviar, con el precio de ese momento. Siempre con stop; si Pepperstone no lo acepta, cierra al instante. Unos 10 € por operación (hasta 15, o algo más si se lo ha ganado), cinco abiertas, dos en la misma dirección por región (Sídney, Tokio y Hong Kong cuentan como una), ocho al día y como mucho tres en Asia, unos 60 € en juego al día y parar tras tres pérdidas seguidas. El stop solo se mueve para proteger. Solo funciona con el servidor de demo.
+4. **Le hablan, y decide**: antes de abrir le llega lo que diría un compañero prudente (poca ganancia para el riesgo, stop en el ruido, varias pérdidas seguidas, un dato a punto de salir, una entrada que pierde con años de precios...). Contesta a qué hace caso y a qué no, y hace lo que cree. Se apunta, para ver con el tiempo quién acierta. **A ella se le sugiere, no se la obliga** (Pedro, 25 de diciembre de 2026).
+   Lo único fijo son los frenos de dinero (`limites.js`, cuentas y no IA), que el motor comprueba justo antes de enviar: stop siempre, y si Pepperstone no lo acepta, cierra al instante; unos 10 € por operación (hasta 15, o algo más si se lo ha ganado); unos 60 € en juego al día; y solo la demo. El stop de una abierta solo se mueve para proteger.
 5. **Diario y repaso**: apunta cada decisión y, al cerrarse, qué hizo bien o mal. Los resultados salen de Pepperstone, no de lo que diga ella. Con menos de 30 cerradas no hay conclusión, y después se da el margen de error.
 
 ### Lo que hace cada minuto, sin gastar IA
@@ -111,14 +112,14 @@ Trabaja las 24 horas en Pepperstone: de noche Australia (AUS200), Japón (JPN225
 
 La lleva ella sola, mirando el reloj (`calendario.js` y `jornada.js`):
 
-- **El reloj**: horas de Sídney, Tokio, Hong Kong, Fráncfort, Madrid, Londres y Wall Street en hora de Italia, con cambios de hora, festivos y sesiones cortas. Salen de las reglas de cada bolsa (las fiestas lunares de Hong Kong están escritas hasta 2030); además se respetan los festivos que manda Pepperstone para cada activo, que solo sirven para cerrar. No abre en fiesta, en los primeros 15 minutos ni en los últimos 25.
-- **Antes de cada apertura** (50 minutos antes de Asia, Europa y Wall Street): busca noticias y agenda, mira los gráficos y escribe su plan: qué espera, a qué precios miraría y qué no toca hoy. No abre desde 20 minutos antes hasta 15 después de un dato importante.
+- **El reloj**: horas de Sídney, Tokio, Hong Kong, Fráncfort, Madrid, Londres y Wall Street en hora de Italia, con cambios de hora, festivos y sesiones cortas. Salen de las reglas de cada bolsa (las fiestas lunares de Hong Kong están escritas hasta 2030); además se respetan los festivos que manda Pepperstone para cada activo, que solo sirven para cerrar. En fiesta o a punto de cerrar no se puede abrir. En los primeros 15 minutos, se le avisa y decide ella; sus automáticas esperan.
+- **Antes de cada apertura** (50 minutos antes de Asia, Europa y Wall Street): busca noticias y agenda, mira los gráficos y escribe su plan: qué espera, a qué precios miraría y qué no toca hoy. Si va a abrir cerca de un dato importante, se le recuerda.
 - **Durante el día**: mira al asentarse cada apertura, cada media hora (cada hora de noche) y cuando el precio llega a uno de sus niveles. Si nada ha cambiado, no paga por pensar lo mismo.
 - **Al cierre**: repasa el día, si ha hecho algo.
 - **Al acabar el día, en fin de semana y en festivo**: estudia. Busca una estrategia en internet, la escribe con las piezas de `estrategias.js` y la pone a examen. La prueba también en hasta tres mercados parecidos, con el listón más alto. Solo la que aprueba pasa a papel; de lo leído no se fía.
 - **Ve vídeos** (`videos.js`): un día estudia leyendo y otro con un vídeo de YouTube, que busca con Google, comprueba que existe y ve con Gemini (15 minutos como mucho, una imagen cada 5 segundos y el sonido). Apunta qué enseña, qué demuestra y cuánto humo tiene. Las reglas van a examen y las ideas quedan sin demostrar. Pedro puede pasarle un enlace de YouTube o un vídeo guardado, con «Enseñar» (14 MB). TikTok e Instagram no permiten que un programa busque ni vea sus vídeos.
 - **Una vez por semana busca cómo mejorar**: mira sus resultados, elige lo que peor le va y lee cómo lo resuelven otros. Se queda con una idea como mucho, sin demostrar, para la próxima revisión de su método. Si necesita algo que no tiene, lo pide en «Lo que aún no sabe hacer». No puede tocar sus límites.
-- **Instrucciones de Pedro**: se dan hablando o en «Memoria, ropa y voz», y las lee antes de cada decisión. No cambian los límites.
+- **Lo que le sugiere Pedro**: hablando o en «Memoria, ropa y voz». Lo analiza, le contesta si está de acuerdo y por qué, y lo tiene delante al decidir.
 
 El dinero se reparte: no gasta en un día lo que toca a los demás, de noche usa un tercio como mucho y guarda casi la mitad para Wall Street.
 

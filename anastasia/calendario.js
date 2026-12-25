@@ -100,8 +100,8 @@ function fiestaBroker(sym, ahora) {
     }
     return null;
 }
-/** ¿Hay algún motivo de calendario para no abrir ahora en este activo? Texto o null. */
-function impide(sym, ahora = Date.now(), espera = 15) {
+/** ¿Está cerrado, de fiesta o a punto de cerrar? Texto o null. Con «espera», también si acaba de abrir (para lo que no piensa: sus automáticas). */
+function impide(sym, ahora = Date.now(), espera = 0) {
     if (sym.siempre) return null;
     const b = fiestaBroker(sym, ahora); if (b) return `Pepperstone lo tiene cerrado hoy (${b})`;
     if (sym.es23h) { const f = fechaEn(ahora, 'America/New_York'), x = fiestas('ORO', +f.slice(0, 4)).cierra.get(f); return x ? `hoy es fiesta: ${x}` : null; }
@@ -134,4 +134,6 @@ function proximas(ahora = Date.now(), dias = 12) {
 function contar(ahora = Date.now()) {
     const p = proximas(ahora); return `EL RELOJ: ${larga(ahora)}, ${hora(ahora)} en Italia.\n${reloj(ahora).map(x => `${x.nombre}: ${x.texto}.`).join('\n')}\nFIESTAS CERCA: ${p.map(x => x.texto).join('. ') || 'ninguna en doce días'}.`;
 }
-module.exports = { BOLSAS, REGIONES, grupo, pascua, sesion, bolsa, region, cual, impide, reloj, proximas, contar, hora, dentro, fechaEn, instante };
+/** Minutos que lleva abierta su bolsa, o null si no tiene horario o está cerrada. */
+function desdeApertura(sym, ahora = Date.now()) { const k = cual(sym), s = k && !sym.siempre && !sym.es23h ? bolsa(k, ahora) : null; return s && s.abierta ? Math.floor((ahora - s.hoy.abre) / MIN) : null; }
+module.exports = { desdeApertura, BOLSAS, REGIONES, grupo, pascua, sesion, bolsa, region, cual, impide, reloj, proximas, contar, hora, dentro, fechaEn, instante };

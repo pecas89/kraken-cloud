@@ -222,8 +222,8 @@
   <h3>Su trading en la demo</h3>
   <p id="p-trading" aria-live="polite"></p>
   <div class="fila" id="trading"></div>
-  <h3><label for="t-norma">Tus instrucciones para operar</label></h3>
-  <p>Las lee antes de cada decisión. También puedes dárselas hablando. No cambian sus límites de riesgo.</p>
+  <h3><label for="t-norma">Lo que le sugieres para operar</label></h3>
+  <p>Ella lo analiza, te dice si está de acuerdo y decide. También puedes sugerírselo hablando. Lo único fijo es el stop y el dinero que puede poner en juego.</p>
   <ul class="recuerdos" id="normas"></ul>
   <form class="escribir" id="f-norma"><input class="campo" id="t-norma" type="text" maxlength="240" autocomplete="off" placeholder="Por ejemplo: no compres Tesla los viernes"><button class="boton si" type="submit">Añadir</button></form>
   <h3>Que te llame ella</h3>
@@ -1143,7 +1143,7 @@ function pintarMemoria(f) {
     return b;
   }));
   pintarCine(f); pintarCamara(f); if (f.camara.cara !== 'no') $('simli').open = true;
-  pintarLlamadas(f.llamadas); pintarTrading(f.trading); pintarLista('normas', f.trading && f.trading.normas || [], 'Todavía no le has dado ninguna.', 'quitarNorma', 'Quitar');
+  pintarLlamadas(f.llamadas); pintarTrading(f.trading); pintarLista('normas', (f.trading && f.trading.normas || []).map(x => ({ id: x.id, texto: x.texto + (x.acuerdo ? ` — Ella: ${{ si: 'de acuerdo', 'en parte': 'en parte', no: 'no lo ve' }[x.acuerdo]}. ${x.porque}` : ' — Todavía lo está pensando.') })), 'Todavía no le has sugerido nada.', 'quitarNorma', 'Quitar');
   $('voces').replaceChildren(...Object.entries(f.voces).map(([id, nombre]) => {
     const b = document.createElement('button');
     b.className = 'boton'; b.type = 'button'; b.textContent = nombre; b.setAttribute('aria-pressed', id === f.voz);
