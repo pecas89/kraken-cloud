@@ -15,7 +15,7 @@ const es = (x, d = 2) => x == null || !Number.isFinite(x) ? '?' : x.toLocaleStri
 const plazo = (p, ms, si = null) => Promise.race([Promise.resolve(p).catch(() => si), new Promise(ok => { const t = setTimeout(ok, ms, si); if (t.unref) t.unref(); })]);
 
 // --- Qué empresa es ----------------------------------------------------------------------------------------------------
-const APODOS = { NVIDIA: 'NVDA', TESLA: 'TSLA', GOOGLE: 'GOOGL', ALPHABET: 'GOOGL', GOOG: 'GOOGL', AMAZON: 'AMZN', APPLE: 'AAPL', PALANTIR: 'PLTR', ALIBABA: 'BABA', TAIWAN: 'TSM', TSMC: 'TSM', SANTANDER: 'SAN', ORO: 'XAUUSD', GOLD: 'XAUUSD', SOLANA: 'SOLUSD', SOL: 'SOLUSD', DAX: 'GER40', NASDAQ: 'NAS100', SP500: 'US500', NIKKEI: 'JPN225', HANGSENG: 'HK50', FTSE: 'UK100', MICROSOFT: 'MSFT', META: 'META', FACEBOOK: 'META', NETFLIX: 'NFLX', BITCOIN: 'BTCUSD', ETHEREUM: 'ETHUSD' };
+const APODOS = { NVIDIA: 'NVDA', TESLA: 'TSLA', GOOGLE: 'GOOGL', ALPHABET: 'GOOGL', GOOG: 'GOOGL', AMAZON: 'AMZN', APPLE: 'AAPL', PALANTIR: 'PLTR', ALIBABA: 'BABA', TAIWAN: 'TSM', TSMC: 'TSM', SANTANDER: 'SAN', ORO: 'XAUUSD', GOLD: 'XAUUSD', SOLANA: 'SOLUSD', SOL: 'SOLUSD', DAX: 'GER40', NASDAQ: 'NAS100', SP500: 'US500', NIKKEI: 'JPN225', HANGSENG: 'HK50', FTSE: 'UK100', MICROSOFT: 'MSFT', META: 'META', FACEBOOK: 'META', NETFLIX: 'NFLX', BITCOIN: 'BTCUSD', ETHEREUM: 'ETHUSD', ETHERIUM: 'ETHUSD', ETHER: 'ETHUSD', ETH: 'ETHUSD', BTC: 'BTCUSD' };
 const plano = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9 .]/g, '').trim();
 const deFuera = new Map();      // empresas que no están en el laboratorio: solo para mirarlas
 const mapa = () => { let s = {}; try { s = require('./motor').paraMirar(); } catch (e) { } return catalogo.mapaActivos(s); };

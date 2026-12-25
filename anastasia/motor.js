@@ -84,7 +84,7 @@ try {
 
 function construirCasillas(est = estado) {
     const mapa = catalogo.mapaActivos(est);
-    return Object.keys(mapa).flatMap(s => {
+    return Object.keys(mapa).filter(s => !mapa[s].soloElla).flatMap(s => {
         const sym = mapa[s];
         const niv = sym.pausado ? 'pausada' : 'activa';
         return ['C', 'V'].flatMap(lado => [
@@ -545,6 +545,7 @@ async function ciclo() {
         }
         mantenimientoNotificado = false;
 
+        await sumarLosSuyos().catch(e => nota(`mercados de Anastasia: ${e.message}`));
         const ahora = Date.now();
         const mapa = catalogo.mapaActivos(estado);
         const casillas = construirCasillas(estado);
@@ -645,6 +646,23 @@ async function ciclo() {
     }
 }
 
+// Mercados que opera Anastasia y no las cuatro estrategias. Su número en Pepperstone se busca por el nombre y se guarda.
+const SOLO_ELLA = ['ETHUSD'];
+let buscadosElla = 0;
+async function sumarLosSuyos() {
+    const mapa = catalogo.mapaActivos(estado), faltan = SOLO_ELLA.filter(k => !mapa[k]);
+    if (!faltan.length || Date.now() - buscadosElla < 3600e3) return;
+    buscadosElla = Date.now();
+    const lista = await broker.listaSimbolos().catch(() => []) || [];
+    for (const k of faltan) {
+        const s = lista.find(x => x.nombre.toUpperCase() === k); if (!s) { nota(`Pepperstone no ofrece ${k}: Anastasia no puede operarlo`); continue; }
+        await broker.cargarEspecificaciones([s.id]).catch(() => { });
+        const spec = broker.obtenerSpec({ id: s.id, digits: 2, vol: 10 }), { cfg } = catalogo.inferirConfigSimbolo({ id: s.id, nombre: s.nombre, desc: s.desc, digits: spec.digits, minVol: spec.minVolume || spec.vol });
+        estado.activosExtra = { ...estado.activosExtra, [k]: { ...cfg, soloElla: true } }; huboCambioCiclo = true;
+        nota(`${k} añadido para Anastasia (id ${s.id}); las cuatro estrategias no lo operan`);
+    }
+}
+
 // --- Gestión dinámica del catálogo (agregar / pausar acciones de Pepperstone desde el panel) ---
 async function agregarActivo(datos = {}) {
     const id = parseInt(datos.id, 10);
@@ -667,6 +685,8 @@ async function agregarActivo(datos = {}) {
 
     const clave = String(datos.clave || inf.clave).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
     const actual = catalogo.mapaActivos(estado);
+    const suyo = Object.keys(actual).find(k => actual[k].soloElla && +actual[k].id === id);
+    if (suyo) { delete estado.activosExtra[suyo].soloElla; nota(`${suyo} pasa también a las cuatro estrategias`); guardar(true); return { ok: true, clave: suyo, activo: estado.activosExtra[suyo] }; }
     if (actual[clave] || Object.values(actual).some(x => +x.id === id)) {
         return { ok: false, error: `Ese activo (${meta.name}) ya está en el catálogo de Anastasia` };
     }
@@ -941,6 +961,7 @@ function resumen() {
             digits: cfg.digits,
             vol: cfg.vol,
             extra: !!cfg.extra,
+            soloElla: !!cfg.soloElla,
             pausado: !!cfg.pausado,
             enSesion: catalogo.enSesionActivo(cfg, ahora, relojUS),
             enEntrada: catalogo.enVentanaEntrada(cfg, ahora, relojUS),
@@ -1123,5 +1144,5 @@ module.exports = {
     paraMirar: () => ({ activosExtra: estado.activosExtra || {}, activosPausados: estado.activosPausados || [] }),   // solo lectura, para mercado.js
     guardarMensajeChat,
     get CASILLAS() { return construirCasillas(estado); },
-    _test: { revisarCasilla, gestionar, conciliar, cerrar, deduplicarCerradas, ciclo, estado: () => estado }
+    _test: { sumarLosSuyos: () => { buscadosElla = 0; return sumarLosSuyos(); }, revisarCasilla, gestionar, conciliar, cerrar, deduplicarCerradas, ciclo, estado: () => estado }
 };

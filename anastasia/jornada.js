@@ -17,7 +17,7 @@ const TEMAS = [
     ['impulso: comprar lo que más sube', 'acciones'], ['ruptura con volumen fuera de lo normal', 'acciones'], ['retroceso a la media dentro de una tendencia', 'oro'], ['MACD con filtro de tendencia larga', 'indices'], ['vender en corto rebotes dentro de una bajada', 'acciones'], ['rebote en la banda baja y salida en la media', 'indices'], ['cruce de medias en velas de 4 horas', 'cripto'],
     ['ruptura del máximo de los últimos días con salida por tiempo', 'oro'], ['cómo sigue Asia la sesión anterior de Wall Street', 'asia'], ['seguir la tendencia en el Nikkei', 'asia'], ['velas de mucho cuerpo que continúan al día siguiente', 'acciones']
 ];
-const PARA = { indices: ['US500', 'NAS100', 'GER40', 'UK100'], acciones: ['NVDA', 'TSLA', 'AAPL', 'AMZN', 'GOOGL', 'PLTR', 'TSM', 'BABA'], asia: ['JPN225', 'HK50', 'AUS200'], oro: ['XAUUSD'], cripto: ['SOLUSD'] };
+const PARA = { indices: ['US500', 'NAS100', 'GER40', 'UK100'], acciones: ['NVDA', 'TSLA', 'AAPL', 'AMZN', 'GOOGL', 'PLTR', 'TSM', 'BABA'], asia: ['JPN225', 'HK50', 'AUS200'], oro: ['XAUUSD'], cripto: ['SOLUSD', 'ETHUSD'] };
 const S = t => ({ type: t }), LADO = { type: 'STRING', enum: ['compra', 'venta'] };
 const NIVELES = { type: 'ARRAY', items: { type: 'OBJECT', properties: { activo: S('STRING'), lado: LADO, nivel: S('NUMBER'), idea: S('STRING') }, required: ['activo', 'lado', 'nivel', 'idea'] } };
 const PLAN = {
@@ -73,7 +73,7 @@ module.exports = function jornada(c) {
     function frena(clave, ahora = Date.now()) {
         for (const p of planes()) {
             const e = p.evitar.find(x => x.activo === clave); if (e) return `hoy no lo tocas: ${e.porque}`;
-            if (clave !== 'SOLUSD') for (const x of p.agenda) { if (!x.importante) continue; const t = x.t; if (ahora > t - AGENDA[0] * MIN && ahora < t + AGENDA[1] * MIN) return `a las ${x.hora} sale ${x.que}: se espera a que pase`; }
+            if (!['SOLUSD', 'ETHUSD'].includes(clave)) for (const x of p.agenda) { if (!x.importante) continue; const t = x.t; if (ahora > t - AGENDA[0] * MIN && ahora < t + AGENDA[1] * MIN) return `a las ${x.hora} sale ${x.que}: se espera a que pase`; }
         }
         return null;
     }

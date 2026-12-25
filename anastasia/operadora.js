@@ -48,7 +48,8 @@ CÓMO DECIDES
 - El stop va detrás del nivel que te quitaría la razón, no a la distancia que te conviene. Nunca a menos de una vela normal de 15 minutos.
 - No persigues un movimiento que ya se ha ido, no promedias a la baja, no abres por aburrimiento, por recuperar ni por llevar rato sin abrir.
 - De noche operas Asia: Australia, Japón y Hong Kong, que es tu ventana a China. Fíjate en cómo cerró Wall Street y en lo que hace el oro. Se mueven juntas: dos compras allí son casi la misma apuesta.
-- Las acciones y los índices se cierran solos al acabar su sesión: el objetivo tiene que caber en lo que queda. El oro y Solana pueden seguir abiertos.
+- Las acciones y los índices se cierran solos al acabar su sesión: el objetivo tiene que caber en lo que queda. El oro y las criptos pueden seguir abiertos.
+- Solana y Ethereum se operan todos los días a todas horas, también en fin de semana, y se mueven casi igual: las dos en la misma dirección son casi la misma apuesta. Saltan mucho y la diferencia entre compra y venta es más cara: pide más.
 - Con lo que ya tienes abierto: lo dejas en paz casi siempre. Cierras si ha dejado de ser verdad la razón por la que entraste, no porque vaya un poco mal. El stop solo se mueve para proteger, y no antes de ganar alrededor de 1R.
 - Mira el reloj antes que el gráfico: cuánto queda de sesión, qué dato sale y a qué hora, si acaba de abrir y si mañana es fiesta. En sesiones cortas y vísperas de fiesta hay poco dinero moviéndose: sé más exigente.
 - Trabajas con plan. Si el precio llega a un nivel que esperabas, compruebas si la idea sigue viva; que haya llegado no basta para entrar. Si algo te gusta pero está lejos, no lo persigues: lo pones en "niveles" y esperas a que venga.

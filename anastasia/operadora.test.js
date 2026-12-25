@@ -178,3 +178,12 @@ test('de noche opera Asia: prepara el plan antes de medianoche, vale hasta el ci
     } finally { catalogo.enVentanaEntrada = v; }
 });
 test('sabe qué sesión toca preparar', () => { const { e, o } = nueva(), p = (t, con = []) => { a(t); e.trading.plan = Object.fromEntries(con.map(r => [r, { region: r, hasta: Date.now() + 1 }])); return o.jornada.proxima(); }; e.trading = {}; assert.equal(p('2026-12-29T02:50:00Z'), 'AS', 'si Asia está abierta, primero Asia'); assert.equal(p('2026-12-29T02:50:00Z', ['AS']), 'EU'); assert.deepEqual([p('2026-12-29T07:30:00Z'), p('2026-12-29T12:00:00Z', ['EU']), p('2026-12-29T19:00:00Z', ['US']), p('2026-12-29T21:30:00Z'), p('2026-12-25T12:00:00Z'), p('2026-12-27T21:00:00Z')], ['EU', 'US', 'AS', 'AS', null, 'AS']); });
+
+test('Ethereum es suyo: lo encuentra en Pepperstone, lo opera en fin de semana y las cuatro estrategias no lo tocan', async () => {
+    const l = broker.listaSimbolos, v = catalogo.enVentanaEntrada, antes = motor.construirCasillas().length; E.activosExtra = {};
+    try {
+        broker.listaSimbolos = async () => [{ id: 1001, nombre: 'ETHUSD', desc: 'Ethereum vs US Dollar' }]; await motor._test.sumarLosSuyos(); assert.equal(E.activosExtra.ETHUSD.id, 1001); assert.equal(E.activosExtra.ETHUSD.siempre, true); assert.equal(motor.construirCasillas().length, antes); assert.ok(motor.resumen().activos.some(x => x.clave === 'ETHUSD' && x.soloElla)); assert.equal((await mercado.resolver('ethereum')).clave, 'ETHUSD'); assert.ok(!(await mercado.resolver('ethereum')).fuera);
+        catalogo.enVentanaEntrada = s => !!s && s.turno === 'CRYPTO'; a('2026-12-27T03:00:00Z'); const { e, o } = nueva(); ia = [{ lectura: 'Fuerte.', gestion: [], nueva: { ...abrir().nueva, activo: 'ETHUSD' } }, sigo()]; await o.latido(); assert.equal(E.abiertas.length, 1, e.trading.diario.at(-1).texto); assert.equal(E.abiertas[0].s, 'ETHUSD'); e.trading.ultima = new Date(Date.now() - 100 * 60e3).toISOString(); const n = dichos.length; await o.latido(); assert.equal(dichos.length, n, 'solo con criptos, cada dos horas');
+        broker.listaSimbolos = async () => []; E.activosExtra = {}; await motor._test.sumarLosSuyos(); assert.deepEqual(E.activosExtra, {}, 'si Pepperstone no lo tiene, no se inventa');
+    } finally { broker.listaSimbolos = l; catalogo.enVentanaEntrada = v; E.activosExtra = {}; }
+});

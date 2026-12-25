@@ -119,7 +119,7 @@ function cuando(t, ahora) { const d = Math.round((Date.parse(fechaEn(t, ROMA)) -
 function reloj(ahora = Date.now()) {
     const l = Object.keys(BOLSAS).filter(k => k !== 'FR').map(k => { const b = bolsa(k, ahora); return { ...b, texto: b.abierta ? `abierta hasta las ${hora(b.cierra)}${b.antes ? ` (cierra antes: ${b.antes})` : ''}, quedan ${dentro(b.cierra - ahora)}` : `cerrada (${b.porque}); abre ${cuando(b.siguiente, ahora)}` }; });
     const f = fechaEn(ahora, 'America/New_York'), oro = catalogo.enSesionActivo(catalogo.BASE_ACTIVOS.XAUUSD, ahora) && !fiestas('ORO', +f.slice(0, 4)).cierra.get(f);
-    return [...l, { k: 'ORO', nombre: 'Oro', abierta: oro, texto: oro ? 'abierto casi todo el día, de lunes a viernes' : 'cerrado ahora' }, { k: 'CRIPTO', nombre: 'Solana', abierta: true, texto: 'siempre abierta' }];
+    return [...l, { k: 'ORO', nombre: 'Oro', abierta: oro, texto: oro ? 'abierto casi todo el día, de lunes a viernes' : 'cerrado ahora' }, { k: 'CRIPTO', nombre: 'Solana y Ethereum', abierta: true, texto: 'siempre abiertas' }];
 }
 /** Fiestas y cierres tempranos de los próximos días. */
 function proximas(ahora = Date.now(), dias = 12) {

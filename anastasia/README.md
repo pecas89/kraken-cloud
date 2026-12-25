@@ -73,7 +73,7 @@ Pedro nombra una empresa y ella abre el gráfico, lo mira en cinco marcos de tie
 
 ## Anastasia opera (solo en la demo)
 
-Trabaja las 24 horas en Pepperstone: de noche Australia (AUS200), Japón (JPN225) y Hong Kong (HK50); de día Europa y Wall Street; y el oro y Solana cuando están abiertos. Mira cada media hora, cada hora de noche, o antes si un gráfico que vigila da un susto, y decide ella sola. Lo normal es que espere.
+Trabaja las 24 horas en Pepperstone: de noche Australia (AUS200), Japón (JPN225) y Hong Kong (HK50); de día Europa y Wall Street; el oro mientras está abierto; y Solana y Ethereum siempre, también en fin de semana. Ethereum es solo de ella: las cuatro estrategias no lo operan (`soloElla`), y su número en Pepperstone se busca por el nombre al arrancar. Mira cada media hora, cada hora de noche, o antes si un gráfico que vigila da un susto, y decide ella sola. Lo normal es que espere.
 
 1. **Criba** (`operadora.js`, sin IA): lee los mercados abiertos y se queda con los que tienen algo: tendencia clara, retroceso, un nivel cerca o una estrategia suya en papel que da señal.
 2. **Decide**: Gemini ve esos gráficos, lo que tiene abierto, sus cuentas y sus lecciones. Puede abrir una, cerrar o proteger las suyas, o esperar.
