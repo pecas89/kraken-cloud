@@ -40,6 +40,7 @@ bash ~/anastasia/anastasia/metahuman/todo.sh casa      # la casa, con ella junto
 
 ## Probado y sin probar
 
-- `cara.py`: probado con una cabeza libre a la que se le cambió la cara; la recupera sin arrugas.
+- `cara.py`: probado con una cabeza libre (MakeHuman) a la que se le cambió la cara. Partiendo de la original, el ancho y el alto de los rasgos se acercan un tercio a la respuesta, sin arrugas nuevas. Lo que sobresale cada rasgo lo pone la base: sacarlo de la foto lo empeoraba. Por eso importa tanto elegir bien a la mujer de Epic.
+- `todo.sh`: ensayado entero con órdenes de mentira, también con la máquina ocupada y con una caída de Unreal.
 - `ue_anastasia.py` y `ue_casa.py`: cada nombre está comprobado con la documentación de Epic y se han ejecutado enteros con un Unreal de mentira. **En Unreal de verdad no se han probado.**
 - Lo que más dudas tiene: hacia dónde mira ella en el salón, la fuerza de las luces de la casa y el tamaño de la lámina de la costa. Se ve en las fotos.

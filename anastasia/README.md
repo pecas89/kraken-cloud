@@ -60,6 +60,10 @@ Anastasia es la aplicación independiente de Pedro para operar y auditar estrate
 - Variables opcionales: `CASA_TOPE_DIA_USD` (1,5), `CASA_TOPE_MES_USD` (20), `CASA_MODELOS`, `CASA_MODELOS_VOZ`, `CASA_MODELOS_FOTO`, `CASA_PRECIO_IN`, `CASA_PRECIO_OUT`.
 - Pruebas: `node --test anastasia/*.test.js`.
 
+## Anastasia en MetaHuman
+
+`anastasia/metahuman/` la hace en Unreal a partir de una mujer de Epic y mete la casa en un nivel. Se ejecuta en la máquina con tarjeta gráfica: empezar por `LEEME.md`. En Unreal de verdad todavía no se ha probado.
+
 ## La casa en 3D (`/casa`)
 
 Una casa para pasear por dentro desde el móvil, el PC o unas gafas: salón, cocina, estudio, cine, terraza con piscina y, arriba, siete dormitorios, baños, vestidor y galería. Se arrastra para mirar, se toca el suelo para caminar y los botones llevan a cada sitio. Al llegar junto a Anastasia aparece «Hablar con ella», que abre la llamada. No usa ningún servicio de pago.
