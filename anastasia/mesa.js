@@ -91,6 +91,7 @@ Pocas condiciones (de 1 a 3) y números redondos: cuantas más reglas, más fác
         for (const [marco, l] of Object.entries(porMarco)) { const v = await historia(sym, marco).catch(() => null), x = v && v.length > 600 ? await taller.aparte({ que: 'metodo', velas: v, reglas: l.map(i => reglas[i]), costes: taller.costes(sym) }) : null; l.forEach((i, j) => { r[i] = x ? x[j] : null; }); }
         return reglas.map((_, i) => r[i] || null);
     }
+    async function grandesEn(clave) { const sym = await mercado.resolver(clave), v = await historia(sym, '1H'); return v.length > 1500 ? taller.aparte({ que: 'grandes', velas: v, costes: taller.costes(sym) }) : null; }
     /** Ella escribe las reglas, las ensaya con los dos primeros tramos y puede corregirlas dos veces. El examen solo se hace al final y una vez. */
     async function crear(sym, idea, marco, leido = '') {
         const k = taller.costes(sym), previas = suyas(sym.clave).slice(-5).map(x => `${x.regla.nombre}: ${x.examen.porque}`), foto = await mercado.analizar(sym).then(mercado.contar).catch(() => '');
@@ -189,5 +190,5 @@ Pocas condiciones (de 1 a 3) y números redondos: cuantas más reglas, más fác
         try { const s = await mercado.vigilar(e.vigila); if (s.length) { e.loVisto = [...e.loVisto, ...s].slice(-40); casa.guardar(); } return s; } finally { ocupada = false; }
     }
 
-    return { hacer, contexto, pantalla, vigilar, noticias, estudiar: (sym, leido) => crear(sym, '', '', leido), probarEn, traducir, examinarEn, repasarPapel: () => repasarPapel(), _test: { crear, buscar, archivar, resultado, repasarPapel, reiniciar: () => { ultima = 0; } } };
+    return { hacer, contexto, pantalla, vigilar, noticias, estudiar: (sym, leido) => crear(sym, '', '', leido), probarEn, traducir, examinarEn, grandesEn, repasarPapel: () => repasarPapel(), _test: { crear, buscar, archivar, resultado, repasarPapel, reiniciar: () => { ultima = 0; } } };
 };

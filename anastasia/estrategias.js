@@ -21,11 +21,12 @@ const HISTORIA = { '5m': 12000, '15m': 14000, '1H': 12000, '4H': 6000, '1D': 250
 // Los que tienen horario de bolsa llevan su jornada: aunque Pepperstone dé velas casi todo el día, solo se entra con la bolsa abierta y se cierra al acabar.
 function costes(sym = {}) {
     const jornada = sym.abre && sym.cierra && sym.zona && !sym.siempre && !sym.es23h ? { jornada: { zona: sym.zona, abre: sym.abre, cierra: sym.cierra } } : {};
-    if (sym.turno === 'CRYPTO') return { lado: .0015, noche: .0005 };
-    if (sym.turno === 'METAL') return { lado: .00012, noche: .0002 };
-    if (+sym.apalancamiento >= 10) return { lado: .00012, noche: .0002, ...jornada };
-    return { lado: sym.turno === 'US' ? .0006 : .001, noche: .0002, ...jornada };
+    const fijo = sym.turno === 'CRYPTO' ? .0015 : sym.turno === 'METAL' ? .00012 : +sym.apalancamiento >= 10 ? .0001 : sym.turno === 'US' ? .0003 : .0008, m = vivos[sym.clave];
+    // Con la diferencia medida de verdad (y un tercio más, por si resbala). Pepperstone no cobra comisión aparte: comprobado con 248 operaciones de diciembre de 2026
+    const s = m && m.pb.length >= 20 ? [...m.pb].sort((a, b) => a - b) : null, lado = s ? Math.max(.00002, s[Math.floor(s.length * .6)] / 2e4 * 1.33) : fijo;
+    return { lado, noche: sym.turno === 'CRYPTO' ? .0005 : .0002, ...(sym.turno === 'CRYPTO' || sym.turno === 'METAL' ? {} : jornada) };
 }
+let vivos = {}; const medidos = x => { vivos = x || {}; }, COSTES = 2;      // COSTES: cambia cuando cambian las cuentas de lo que cuesta, para volver a examinar lo ya examinado
 // Minutos del día y día de la semana de cada vela en otra zona. El desfase se mira una vez por día: preguntar por cada vela sería lentísimo.
 const desfases = new Map();
 function enZona(t, zona) {
@@ -252,6 +253,19 @@ function examinarMetodo(velas, reglas, k) {
     });
 }
 
+/** Entrar en todas las velas de 1 hora, en los dos lados, según vaya a favor o en contra del diario y del de 4 horas. Sumas por mes, para juntar mercados. */
+function grandes(velas, k) {
+    const jor = k.jornada ? sesiones(velas, k.jornada) : null, a = calc.atr(velas, 14), D = mayor(velas, 864e5), H = mayor(velas, 144e5), meses = {};
+    for (let i = 250; i < velas.length - 2; i++) {
+        if (jor && !jor.puede[i + 1] || !(a[i] > 0) || Number.isNaN(D[i]) || Number.isNaN(H[i])) continue; const m = new Date(velas[i].t).toISOString().slice(0, 7);
+        for (const d of [1, -1]) {
+            const e = velas[i + 1].o, r = 1.5 * a[i], g = 2 * k.lado * e / r; let R = null; for (let j = i + 1; j < velas.length && j < i + 61; j++) { const x = velas[j]; if ((d > 0 ? e - x.l : x.h - e) >= r) { R = -1; break; } if ((d > 0 ? x.h - e : e - x.l) >= 2 * r) { R = 2; break; } if (jor && jor.fin[j] || j === i + 60) { R = (x.c - e) * d / r; break; } }
+            if (R === null) continue; const q = H[i] * d > 0 && D[i] * d > 0 ? 'favor' : H[i] * d < 0 && D[i] * d < 0 ? 'contra' : 'mezcla', z = (meses[m] = meses[m] || {})[q] || [0, 0]; meses[m][q] = [z[0] + 1, +(z[1] + R - g).toFixed(4)];
+        }
+    }
+    return { meses };
+}
+
 // --- Fuera del hilo del motor: aquí nunca se le roba tiempo a las operaciones --------------------------------------------------------------
 let cola = Promise.resolve();
 function aparte(trabajo, plazoMs = 90000) {
@@ -263,4 +277,4 @@ function aparte(trabajo, plazoMs = 90000) {
     return p;
 }
 
-module.exports = { aguanta, vecinasDe, COSAS, SIGNOS, MARCOS, LADOS, HISTORIA, costes, repasar, enPalabras, simular, senalAhora, cuentas, examinar, examinarMetodo, buscar, aparte, _test: { dictamen, firmeza, contraElAzar, tramos, alReves, CLASICAS, sesiones, enZona, mayor, soporte, giro } };
+module.exports = { grandes, medidos, COSTES, aguanta, vecinasDe, COSAS, SIGNOS, MARCOS, LADOS, HISTORIA, costes, repasar, enPalabras, simular, senalAhora, cuentas, examinar, examinarMetodo, buscar, aparte, _test: { dictamen, firmeza, contraElAzar, tramos, alReves, CLASICAS, sesiones, enZona, mayor, soporte, giro } };

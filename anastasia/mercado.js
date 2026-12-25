@@ -146,6 +146,8 @@ function explicaCostes(k = {}, precio) {
     return { comision, comisionPct: pct && Number.isFinite(n) ? n / 1e5 : null, swapCompra: noche(k.swapCompra), swapVenta: noche(k.swapVenta) };
 }
 const tratos = new Map();
+/** Lo que separa el precio de compra del de venta ahora, en puntos básicos (0,01 %). */
+async function diferencia(sym) { const d = await plazo(broker.diferencial(sym.id), 6000); return d && d.venta > 0 ? 1e4 * (d.compra - d.venta) / d.venta : null; }
 async function condiciones(sym) {
     const ya = tratos.get(sym.clave);
     if (ya && Date.now() - ya.a < 10 * 60e3) return ya.dato;
@@ -194,4 +196,4 @@ async function vigilar(claves) {
     return r;
 }
 
-module.exports = { MARCOS, resolver, velas, cerradas, analizar, ultima, contar, grafico, condiciones, contarCondiciones, brokers, vigilar, es, _test: { leer, niveles, giros, sucesos, explicaCostes, limpiar: () => { cache.clear(); lecturas.clear(); recientes.clear(); tratos.clear(); antes.clear(); deFuera.clear(); } } };
+module.exports = { MARCOS, resolver, velas, cerradas, analizar, ultima, contar, grafico, condiciones, diferencia, contarCondiciones, brokers, vigilar, es, _test: { leer, niveles, giros, sucesos, explicaCostes, limpiar: () => { cache.clear(); lecturas.clear(); recientes.clear(); tratos.clear(); antes.clear(); deFuera.clear(); } } };
