@@ -7,7 +7,8 @@
  *
  * Leído en el código de esas funciones (valentina-command-center/functions/index.js, 25-12-2026):
  * - Los fallos también llegan con HTTP 200 y ok:false. Repetir un «crear» hace otro trámite: aquí no se reintenta nunca.
- * - La lista se pide entera y se filtra aquí: con ?estado= la base de datos necesita un índice aparte.
+ * - La lista se pide entera y se filtra aquí. (?estado= funciona desde el 25-12-2026, que se creó su índice; no hace falta.)
+ * - En metricasReales, null es «no se pudo leer», no cero; en el texto sale «[sin leer]».
  * - Al Reloj solo se le pide fase=0800 con enviar=false, que solo lee. Las otras fases escriben, gastan o mandan Telegram.
  * - Crear no gasta, pero cada media hora, de 8:00 a 22:30, las directoras contestan los pendientes con Gemini y avisan por Telegram.
  */
