@@ -8,14 +8,17 @@ const mercado = require('./mercado');
 const taller = require('./estrategias');
 const calc = require('./calculo');
 
-const SUBE = { n: 30, media: .05, factor: 1.15 }, BAJA = { n: 10, media: -.2, caida: 5 }, MAX = 6, CADA_PAPEL = 6 * 3600e3;
+// Se juzgan en estos momentos y no cada día: mirando sin parar hasta que haya una buena racha, el 55 % de las que pierden acababan subiendo. Así, el 3 %.
+const HITOS = [30, 60, 100, 150, 200], SUBE = { n: 30, media: .05, factor: 1.15, t: 2 }, BAJA = { n: 10, media: -.2, caida: 5 }, MAX = 6, CADA_PAPEL = 6 * 3600e3;
 const MS = Object.fromEntries(Object.entries(mercado.MARCOS).map(([k, v]) => [k, v.ms])), signo = x => `${x > 0 ? '+' : ''}${mercado.es(x, 2)}`;
 /** Cómo le va en vivo: solo lo que ha cerrado de verdad. */
 function enVivo(x, cerradas) {
     const l = cerradas.filter(y => y.plan && y.plan.estrategia === x.id && Number.isFinite(y.R) && (!x.auto || Date.parse(y.abierta) >= Date.parse(x.auto.desde))).sort((a, b) => String(a.cerrada).localeCompare(String(b.cerrada))); let s = 0, alto = 0; for (const y of l) { s += y.R; alto = Math.max(alto, s); }
     return { n: l.length, total: +s.toFixed(2), media: l.length ? +(s / l.length).toFixed(2) : 0, caida: +(alto - s).toFixed(2) };
 }
-const merece = x => { const p = x.papel || {}, antes = x.fuera ? x.fuera.n : 0; return p.n - antes >= SUBE.n && p.media >= SUBE.media && p.factor >= SUBE.factor; };
+const merece = x => { const p = x.papel || {}; return p.media >= SUBE.media && p.factor >= SUBE.factor && p.t >= SUBE.t; };
+/** El examen que toca, si acaba de llegar a uno. Los de antes ya no se repiten. */
+function hito(x) { const n = ((x.papel || {}).n || 0) - (x.fuera ? x.fuera.n : 0), h = [...HITOS].reverse().find(y => n >= y) || 0; return h > (x.hito || 0) ? h : 0; }
 
 /** c: { T(), casa, apuntar(), motor() } */
 module.exports = function automatas(c) {
@@ -24,12 +27,12 @@ module.exports = function automatas(c) {
     async function repasar(ahora = Date.now()) {
         const t = T(); if (ahora - (t.papelA || 0) < CADA_PAPEL) return false; t.papelA = ahora;
         if (todas().some(x => x.papel)) await c.casa.repasarPapel();
-        for (const x of todas().filter(x => x.papel && !x.auto && merece(x)).slice(0, Math.max(0, MAX - vivas().length))) { x.auto = { desde: new Date(ahora).toISOString(), ultima: 0 }; c.apuntar('auto', `«${x.regla.nombre}» en ${x.activo} sube a operar sola: en papel lleva ${x.papel.n} operaciones y ${signo(x.papel.media)} R de media. Empieza con la mitad de riesgo.`, { activo: x.activo }); }
+        for (const x of todas().filter(x => x.papel && !x.auto)) { const h = hito(x); if (!h || vivas().length >= MAX) continue; x.hito = h; if (!merece(x)) continue; x.auto = { desde: new Date(ahora).toISOString(), ultima: 0 }; c.apuntar('auto', `«${x.regla.nombre}» en ${x.activo} sube a operar sola: en papel lleva ${x.papel.n} operaciones y ${signo(x.papel.media)} R de media. Empieza con la mitad de riesgo.`, { activo: x.activo }); }
         bajar(); c.casa.guardar(); return true;
     }
     function bajar() {
         const cerradas = c.motor().paraMetodo().cerradas;
-        for (const x of vivas()) { const v = enVivo(x, cerradas); if (v.n >= BAJA.n && v.media <= BAJA.media || v.caida >= BAJA.caida) { x.fuera = { a: new Date().toISOString(), n: (x.papel || {}).n || 0, en: v }; delete x.auto; c.apuntar('auto', `«${x.regla.nombre}» en ${x.activo} deja de operar: en vivo lleva ${v.n} operaciones y ${signo(v.total)} R. Vuelve a papel y tiene que ganarse subir otra vez.`, { activo: x.activo }); } }
+        for (const x of vivas()) { const v = enVivo(x, cerradas); if (v.n >= BAJA.n && v.media <= BAJA.media || v.caida >= BAJA.caida) { x.fuera = { a: new Date().toISOString(), n: 0, en: v }; x.papel = { desde: x.fuera.a, n: 0 }; x.hito = 0; delete x.auto; c.apuntar('auto', `«${x.regla.nombre}» en ${x.activo} deja de operar: en vivo lleva ${v.n} operaciones y ${signo(v.total)} R. Vuelve a papel y tiene que ganarse subir otra vez.`, { activo: x.activo }); } }
     }
     /** Mira si alguna da señal en la vela que acaba de cerrar. Solo pide velas cuando toca que haya una nueva. */
     async function tick(ahora = Date.now()) {
@@ -51,8 +54,8 @@ module.exports = function automatas(c) {
         }
         return abiertas;
     }
-    const pantalla = () => { const cer = c.motor().paraMetodo().cerradas; return { si: T().autos, lista: todas().filter(x => x.papel).map(x => ({ id: x.id, nombre: x.regla.nombre, activo: x.activo, marco: x.regla.marco, sola: !!x.auto, vivo: x.auto ? enVivo(x, cer) : null, nota: x.auto && x.auto.nota || null, papel: { n: (x.papel.n || 0) - (x.fuera ? x.fuera.n : 0), media: x.papel.media || 0 }, faltan: Math.max(0, SUBE.n - ((x.papel.n || 0) - (x.fuera ? x.fuera.n : 0))) })) }; };
-    const contar = () => { const l = pantalla().lista; return `TUS ESTRATEGIAS AUTOMÁTICAS (${T().autos ? 'encendidas' : 'apagadas por Pedro'}): ${l.filter(x => x.sola).map(x => `«${x.nombre}» en ${x.activo}: opera sola, en vivo ${x.vivo.n} operaciones y ${signo(x.vivo.total)} R`).join('; ') || 'ninguna opera sola todavía'}. EN PAPEL: ${l.filter(x => !x.sola).map(x => `«${x.nombre}» en ${x.activo}, ${x.papel.n} de ${SUBE.n}, ${signo(x.papel.media)} R de media`).join('; ') || 'ninguna'}.`; };
+    const pantalla = () => { const cer = c.motor().paraMetodo().cerradas; return { si: T().autos, lista: todas().filter(x => x.papel).map(x => ({ id: x.id, nombre: x.regla.nombre, activo: x.activo, marco: x.regla.marco, sola: !!x.auto, vivo: x.auto ? enVivo(x, cer) : null, nota: x.auto && x.auto.nota || null, papel: { n: (x.papel.n || 0) - (x.fuera ? x.fuera.n : 0), media: x.papel.media || 0 }, siguiente: HITOS.find(h => h > (x.hito || 0)) || null })) }; };
+    const contar = () => { const l = pantalla().lista; return `TUS ESTRATEGIAS AUTOMÁTICAS (${T().autos ? 'encendidas' : 'apagadas por Pedro'}): ${l.filter(x => x.sola).map(x => `«${x.nombre}» en ${x.activo}: opera sola, en vivo ${x.vivo.n} operaciones y ${signo(x.vivo.total)} R`).join('; ') || 'ninguna opera sola todavía'}. EN PAPEL: ${l.filter(x => !x.sola).map(x => `«${x.nombre}» en ${x.activo}, ${x.papel.n} operaciones${x.siguiente ? `, se examina a las ${x.siguiente}` : ', ya sin más exámenes'}, ${signo(x.papel.media)} R de media`).join('; ') || 'ninguna'}.`; };
     return { repasar, tick, pantalla, contar, bajar, encender: si => { T().autos = si === true; c.casa.guardar(); } };
 };
-Object.assign(module.exports, { enVivo, merece, SUBE, BAJA });
+Object.assign(module.exports, { hito, HITOS, enVivo, merece, SUBE, BAJA });

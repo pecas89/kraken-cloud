@@ -133,3 +133,11 @@ test('pasa una entrada contada con palabras a reglas y la prueba en el otro hilo
     const e = { nombre: 'Retroceso', tipo: 'retroceso', cuando: 'vuelve al soporte', mercados: 'Nvidia', marco: '1H' }, r = await m.traducir(e, ['stop detrás'], ['NVDA', 'TSLA']); assert.deepEqual(r.activos, ['NVDA']); assert.equal(r.regla.nombre, 'Retroceso'); assert.equal(r.fiel, 8); assert.ok(gasto() > .003); await assert.rejects(m.traducir(e, [], ['NVDA']), /señal de entrada/);
     const x = await m.examinarEn('NVDA', [r.regla, { ...r.regla, marco: '4H' }]); assert.ok(x[0].dias > 20 && x[0].a.n > 10); assert.match(x[1].error, /cerráis cada día/); assert.deepEqual(await m.examinarEn('zzzz', [r.regla]), [null]);
 });
+
+test('contra el sobreajuste: el listón sube con todo lo probado y una regla que solo vale con su número exacto suspende', () => {
+    const l = n => taller._test.dictamen({ hacer: { n: 100, media: .2 }, elegir: { n: 40, media: .2 }, examen: { n: 40, media: .2, factor: 1.5 } }, 99.3, n); assert.equal(l(1).nota, 'papel'); assert.equal(l(10).nota, 'papel'); assert.equal(l(50).nota, 'no'); assert.equal(l(50).liston, 99.8); assert.equal(l(1e4).liston, 99.9);
+    const r = taller.repasar({ ...base, entrada: [{ a: { i: 'rsi', n: 7 }, op: 'menor', b: { i: 'numero', x: 30 } }], salida: { stop: 2, objetivo: 2, velas: 30 } }), v = taller.vecinasDe(r); assert.equal(v.length, 10); assert.equal(r.salida.stop, 2, 'no toca la original'); assert.ok(v.every(x => JSON.stringify(x) !== JSON.stringify(r))); assert.ok(v.some(x => x.entrada[0].b.x === 25.5) && v.some(x => x.salida.objetivo === 2.5));
+    // Un mercado que vuelve a su media: hay algo que ganar y los números de al lado también ganan
+    let s = 77, p = 100, m = 100; const u = () => (s = (s * 48271) % 2147483647) / 2147483647, b = Array.from({ length: 6000 }, (_, i) => { const o = p; m += (p - m) / 20; p *= 1 + (u() + u() + u() - 1.5) * .006 - .08 * (p / m - 1); return { t: 1.6e12 + i * 36e5, o, h: Math.max(o, p) * 1.0006, l: Math.min(o, p) * .9994, c: p, v: 1 }; });
+    const q = taller.aguanta(b, r, K); assert.ok(q.bien, JSON.stringify(q)); const e = taller.examinar(b, r, K, 1); assert.equal(e.nota, 'papel', e.porque); assert.ok(e.vecinas.bien); assert.ok(e.examen.t > 1); assert.equal(taller.aguanta(camino(5, 6000, 36e5, -.0004), r, { lado: .001, noche: 0 }).bien, false);
+});

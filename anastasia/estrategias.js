@@ -150,7 +150,7 @@ function senalAhora(velas, regla) {
 function cuentas(ops) {
     let gana = 0, pierde = 0, n = 0, ac = 0, alto = 0, cae = 0;
     for (const { R } of ops) { n++; ac += R; if (R > 0) gana += R; else pierde -= R; alto = Math.max(alto, ac); cae = Math.max(cae, alto - ac); }
-    const r2 = x => +x.toFixed(3); return { n, media: n ? r2(ac / n) : 0, total: r2(ac), acierto: n ? Math.round(100 * ops.filter(o => o.R > 0).length / n) : 0, factor: pierde ? r2(gana / pierde) : n ? 99 : 0, caida: r2(cae) };
+    const r2 = x => +x.toFixed(3); return { n, media: n ? r2(ac / n) : 0, total: r2(ac), acierto: n ? Math.round(100 * ops.filter(o => o.R > 0).length / n) : 0, factor: pierde ? r2(gana / pierde) : n ? 99 : 0, caida: r2(cae), t: r2(firmeza(ops)) };
 }
 /** Entrar a lo loco con la misma salida y el mismo número de veces. Qué tanto por ciento de esos monos lo hace peor que la estrategia. */
 function contraElAzar(velas, regla, k, ops, desde, hasta, comun, veces = 1000) {
@@ -169,11 +169,23 @@ function examinar(velas, regla, k, intentos = 1, comun = {}) {
     const T = tramos(velas), q = {}; for (const n in T) q[n] = simular(velas, regla, k, ...T[n], comun);
     const e = { hacer: cuentas(q.hacer), elegir: cuentas(q.elegir), examen: cuentas(q.examen) }, azar = contraElAzar(velas, regla, k, q.examen, T.examen[0], Infinity, comun);      // solo con el examen: lo demás ya se miró para elegir
     let suma = 0; const curva = [...q.hacer, ...q.elegir, ...q.examen].map(o => [o.fin, +(suma += o.R).toFixed(2)]);
-    return { ...e, azar, curva: curva.filter((_, i) => i % Math.ceil(curva.length / 160) === 0 || i === curva.length - 1), desde: velas[0].t, examenDesde: T.examen[0], ...dictamen(e, azar, intentos) };
+    const d = dictamen(e, azar, intentos); let vecinas = null;
+    if (d.nota === 'papel') { vecinas = aguanta(velas, regla, k, comun); if (!vecinas.bien) { d.nota = 'no'; d.porque = `gana solo con esos números exactos: al cambiarlos un poco, ${vecinas.n - vecinas.ganan} de ${vecinas.n} versiones dejan de ganar. Eso es sobreajuste`; } }
+    return { ...e, azar, vecinas, curva: curva.filter((_, i) => i % Math.ceil(curva.length / 160) === 0 || i === curva.length - 1), desde: velas[0].t, examenDesde: T.examen[0], ...d };
+}
+/** La misma regla con cada número un poco cambiado. Una idea buena sigue ganando; una hecha a medida del pasado se rompe. No mira el tramo del examen. */
+function vecinasDe(regla) {
+    const r = [], con = f => { const q = JSON.parse(JSON.stringify(regla)); f(q); r.push(q); };
+    regla.entrada.forEach((x, i) => { for (const l of ['a', 'b']) { if (x[l].n) for (const m of [.8, 1.25]) { const n = Math.max(2, Math.round(x[l].n * m)); if (n !== x[l].n) con(q => { q.entrada[i][l].n = n; }); } if (x[l].i === 'numero' && x[l].x && Math.abs(x[l].x) !== .5) for (const m of [.85, 1.15]) con(q => { q.entrada[i][l].x = x[l].x * m; }); } });
+    for (const m of [.8, 1.25]) { con(q => { q.salida.stop *= m; }); con(q => { q.salida.objetivo *= m; }); con(q => { q.salida.velas = Math.max(2, Math.round(q.salida.velas * m)); }); } return r;
+}
+function aguanta(velas, regla, k, comun = {}) {
+    const hasta = velas[Math.floor(velas.length * .8)].t, media = r => cuentas(simular(velas, r, k, 0, hasta, comun)).media, base = media(regla), v = vecinasDe(regla).map(media).sort((a, b) => a - b), ganan = v.filter(x => x > 0).length, mitad = v[v.length >> 1];
+    return { n: v.length, ganan, base, mitad, bien: ganan >= .8 * v.length && mitad >= .5 * base };
 }
 /** Cuantas más cosas se prueban, más fácil es que una salga bien por suerte: por eso el listón sube con los intentos. */
 function dictamen({ hacer, elegir, examen }, azar, intentos = 1) {
-    const total = hacer.n + elegir.n + examen.n, fuera = elegir.n + examen.n, liston = +(100 - 10 / Math.min(10, Math.max(1, intentos))).toFixed(1);
+    const total = hacer.n + elegir.n + examen.n, fuera = elegir.n + examen.n, liston = +(100 - 10 / Math.min(100, Math.max(1, intentos))).toFixed(1);
     if (total < 50 || fuera < 20 || examen.n < 8) return { nota: 'pocas', porque: `solo ${total} operaciones en toda la historia, ${examen.n} en el examen: no se puede saber`, liston };
     if (hacer.media <= 0) return { nota: 'no', porque: 'ya pierde en la parte con la que se hizo', liston };
     if (examen.media <= 0) return { nota: 'no', porque: 'iba bien al hacerla, pero pierde en los meses que no había visto', liston };
@@ -251,4 +263,4 @@ function aparte(trabajo, plazoMs = 90000) {
     return p;
 }
 
-module.exports = { COSAS, SIGNOS, MARCOS, LADOS, HISTORIA, costes, repasar, enPalabras, simular, senalAhora, cuentas, examinar, examinarMetodo, buscar, aparte, _test: { dictamen, firmeza, contraElAzar, tramos, alReves, CLASICAS, sesiones, enZona, mayor, soporte, giro } };
+module.exports = { aguanta, vecinasDe, COSAS, SIGNOS, MARCOS, LADOS, HISTORIA, costes, repasar, enPalabras, simular, senalAhora, cuentas, examinar, examinarMetodo, buscar, aparte, _test: { dictamen, firmeza, contraElAzar, tramos, alReves, CLASICAS, sesiones, enZona, mayor, soporte, giro } };

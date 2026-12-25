@@ -97,7 +97,7 @@ module.exports = function memoria(c) {
     /** Al ir a abrir: lo que le pasó en las parecidas. Vacío si no hay nada que recordar. */
     function recordar(q) {
         const l = buscar(q); if (!l.length) return ''; const mal = l.filter(x => x.R < 0 && x.evitable !== 'no').sort((a, b) => a.a < b.a ? 1 : -1)[0]; if (!mal) return '';
-        return `te recuerda a ${l.length === 1 ? 'una tuya' : `${l.length} tuyas`} (${l.filter(x => x.R > 0).length} ganadas, ${signo(porR(l))} R de media). En ${mal.lado} de ${mal.activo} del ${mal.a.slice(8, 10)}/${mal.a.slice(5, 7)} perdiste porque ${bajar(mal.porque)} Para la próxima te apuntaste: ${bajar(mal.evitar)}`;
+        return `te recuerda a ${l.length === 1 ? 'una tuya' : `${l.length} tuyas`} (${l.filter(x => x.R > 0).length} ganadas, ${signo(porR(l))} R de media${l.length < 5 ? '; con tan pocas puede ser casualidad' : ''}). En ${mal.lado} de ${mal.activo} del ${mal.a.slice(8, 10)}/${mal.a.slice(5, 7)} perdiste porque ${bajar(mal.porque)} Para la próxima te apuntaste: ${bajar(mal.evitar)}`;
     }
     const bajar = t => /^[A-ZÁÉÍÓÚÑ][a-záéíóúñ ]/.test(t || '') ? t[0].toLowerCase() + t.slice(1) : t || '?';
     function luego(q, x) {

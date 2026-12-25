@@ -55,6 +55,8 @@ module.exports = function mesa(casa) {
 
     // --- Estrategias
     const sesion = sym => !sym.siempre && !sym.es23h;
+    /** Todo lo que se ha puesto a examen, en cualquier mercado: cuantas más se prueban, más fácil es que una apruebe por suerte. */
+    const probadas = () => Object.values(casa.estado().cuaderno || {}).reduce((n, h) => n + (+h.intentos || 0), 0);
     const historia = async (sym, marco) => mercado.cerradas(await mercado.velas(sym, marco, taller.HISTORIA[marco]), marco);
     function resultado(x) {
         const q = x.examen, t = d => `${d.n} operaciones, ${signo(d.media)} R de media, acierta el ${d.acierto} %, peor racha ${mercado.es(d.caida, 1)} R`;
@@ -101,7 +103,7 @@ Pocas condiciones (de 1 a 3) y números redondos: cuantas más reglas, más fác
             if (puntos > .05) break;
             visto += `\nEnsayaste ${JSON.stringify({ marco: regla.marco, lado: regla.lado, entrada: regla.entrada, salida: regla.salida })}: al hacerla ${d.hacer.n} operaciones y ${d.hacer.media} R de media; al comprobarla ${d.elegir.n} y ${d.elegir.media} R. ${n < 40 ? 'Da muy pocas operaciones: afloja las condiciones.' : 'Cambia la idea, no solo los números.'}`;
         }
-        const h = hoja(sym.clave), examen = await taller.aparte({ que: 'examinar', velas: mejor.velas, regla: mejor.regla, costes: k, intentos: (h.intentos || 0) + 1 });
+        const examen = await taller.aparte({ que: 'examinar', velas: mejor.velas, regla: mejor.regla, costes: k, intentos: probadas() + 1 });
         return archivar(sym, mejor.regla, examen, { de: leido ? 'internet' : 'ella' });
     }
     /** La misma regla en otros mercados. No gasta IA. Como se prueba más veces, el listón sube; solo guarda las que aprueban. */
@@ -110,7 +112,7 @@ Pocas condiciones (de 1 a 3) y números redondos: cuantas más reglas, más fác
         for (const [i, k] of claves.entries()) {
             try {
                 const sym = await mercado.resolver(k); if (!sym || sym.fuera) continue;
-                const h = hoja(k), examen = await taller.aparte({ que: 'examinar', velas: await historia(sym, regla.marco), regla, costes: taller.costes(sym), intentos: (h.intentos || 0) + 2 + i });
+                const h = hoja(k), examen = await taller.aparte({ que: 'examinar', velas: await historia(sym, regla.marco), regla, costes: taller.costes(sym), intentos: probadas() + 2 });
                 if (examen.nota === 'papel') archivar(sym, regla, examen, { de: 'internet' }); else { h.intentos = (h.intentos || 0) + 1; casa.guardar(); }
                 r.push({ activo: k, nota: examen.nota });
             } catch (e) { }
@@ -120,7 +122,7 @@ Pocas condiciones (de 1 a 3) y números redondos: cuantas más reglas, más fác
     async function buscar(sym) {
         const porMarco = {}; for (const m of ['15m', '1H', '4H', '1D']) { const v = await historia(sym, m).catch(() => null); if (v) porMarco[m] = v; }
         if (!Object.keys(porMarco).length) throw fallo(502, 'Pepperstone no me da velas de ese activo ahora.');
-        const r = await taller.aparte({ que: 'buscar', porMarco, costes: taller.costes(sym), sesion: sesion(sym), intentos: hoja(sym.clave).intentos || 0 });
+        const r = await taller.aparte({ que: 'buscar', porMarco, costes: taller.costes(sym), sesion: sesion(sym), intentos: probadas() });
         return { ...r, x: r.mejor ? archivar(sym, r.mejor.regla, r.mejor.examen, { de: 'clásicas' }) : null };
     }
     /** Las que están en papel, medidas solo con las velas que han salido desde que aprobaron. */

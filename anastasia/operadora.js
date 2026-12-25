@@ -122,7 +122,7 @@ module.exports = function operadora(casa) {
     const mirar = async que => { const v = await videos.ver(que, { modelos: casa.modelos, precio: casa.precio }); gastar(v.usd); return v; };
     let Met; const J = jornada({ T, casa, apuntar, pensar, buscar, mirar, interes, motor, resultados: () => metodo.contarDatos(Met.datos()), metodo: () => Met.contar(), informe: () => informe(), noche: () => Hab.noche(), foco: () => Hab.contar() });
     const A = automatas({ T, casa, apuntar, motor });
-    const Hab = habitos({ T, casa, apuntar, pensar, motor, metodo: () => Met.contar(), fallos: () => Mem.contar(true), vara: () => contarVara() });
+    const Hab = habitos({ T, casa, apuntar, pensar, motor, metodo: () => Met.contar(), espera: () => Met.esperaCambio(), fallos: () => Mem.contar(true), vara: () => contarVara() });
     const Mem = autopsia({ T, casa, apuntar, pensar, motor, velas: velasLargas });
     Met = metodo({ fallos: () => Mem.contar(true), T, casa, apuntar, pensar, normas: J.normas, mejoras: J.contarMejoras, vara: () => contarVara(), motor });
     /** Cinco semanas de velas de 5 minutos, con las últimas recién traídas. */
@@ -286,9 +286,9 @@ module.exports = function operadora(casa) {
         // Aprender de lo suyo: cada cierre, cuando ya se ve qué hizo el precio después; y si un fallo se repite, a revisar el método
         const cerrado = Mem.pendiente(), repe = Mem.repetida();
         if (cerrado && hayDinero('estudio') && Date.now() - (t.autopsia || 0) > 4 * 60e3) { t.autopsia = Date.now(); return aparte(() => Mem.estudiar(cerrado)); }
-        if (!parado && repe && t.metodo && Date.now() - Date.parse(t.metodo.a) > 864e5 && hayDinero('plan') && J.puedeIntentar('repetida' + repe.id)) return aparte(() => J.intentar('repetida' + repe.id, async () => { await Met.escribir(`has caído ${repe.casos.length} veces en lo mismo: «${repe.texto}». Mira si tu método tiene que cambiar para evitarlo, o di por qué no`); repe.llevada = repe.casos.length; }));
+        if (!parado && repe && t.metodo && !Met.esperaCambio() && hayDinero('plan') && J.puedeIntentar('repetida' + repe.id)) return aparte(() => J.intentar('repetida' + repe.id, async () => { await Met.escribir(`has caído ${repe.casos.length} veces en lo mismo: «${repe.texto}». Mira si tu método tiene que cambiar para evitarlo, o di por qué no`); repe.llevada = repe.casos.length; }));
         // Lo que decidió por la noche: revisar su método
-        if (!parado && t.revisar && t.metodo && hayDinero('plan') && J.puedeIntentar('revisar')) return aparte(() => J.intentar('revisar', async () => { const por = t.revisar; await Met.escribir(`en tu repaso de la noche decidiste revisarlo: ${por}`); t.revisar = null; }));
+        if (!parado && t.revisar && t.metodo && !Met.esperaCambio() && hayDinero('plan') && J.puedeIntentar('revisar')) return aparte(() => J.intentar('revisar', async () => { const por = t.revisar; await Met.escribir(`en tu repaso de la noche decidiste revisarlo: ${por}`); t.revisar = null; }));
         const k = parado ? null : J.toca(Date.now(), hayDinero);
         if (k) { ocupada = true; try { await J.hacer(k); } finally { ocupada = false; casa.guardar(); } return dicho; }
         const ultima = Date.parse(t.ultima) || 0, van = Date.now() - ultima;
