@@ -4,7 +4,7 @@
  */
 import {
   ACESFilmicToneMapping, AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, BackSide, EquirectangularReflectionMapping, Group, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  MirroredRepeatWrapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, Raycaster, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, SRGBColorSpace, TextureLoader, Vector2, Vector3, WebGLRenderer, GLTFLoader, HDRLoader, MeshoptDecoder, VRButton
+  MirroredRepeatWrapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, Raycaster, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, SRGBColorSpace, TextureLoader, Vector2, Vector3, WebGLRenderer, GLTFLoader, HDRLoader, MeshoptDecoder
 } from '/assets/casa3d/three.min.js?v=1';
 
 const D = '/assets/casa3d/', V = '?v=1', OJOS = 1.62, ARRIBA = 3.62;
@@ -83,14 +83,15 @@ export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
     const [base, zona] = nombre.split('@'), d = datos.materiales[base], color = new Color().setRGB(...d.color, LinearSRGBColorSpace), fuera = zona === 'fuera' || zona === 'jardin'; let m;
     if (base === 'agua') { m = AGUA(cieloFuera); animados.push(m); }
     else if (base === 'fuego') { m = FUEGO(); animados.push(m); }
-    else if (base === 'pantalla') m = new MeshBasicMaterial({ map: pantallaDeTrading(), toneMapped: false });
-    else if (base === 'cine') m = new MeshBasicMaterial({ map: mapas.ciudad });
+    else if (base === 'pantalla') m = new MeshBasicMaterial({ map: pantallaDeTrading(), toneMapped: false, side: DoubleSide });
+    else if (base === 'cine') m = new MeshBasicMaterial({ map: mapas.ciudad, toneMapped: false, side: DoubleSide });
     else if (d.brilla) m = new MeshBasicMaterial({ color: base === 'estrella' ? new Color(.85, .92, 1) : base === 'ventana_luz' ? new Color(.95, .66, .38) : new Color(1, .84, .60), side: DoubleSide, toneMapped: false });
     else if (base === 'cristal') m = new MeshStandardMaterial({ color: 0x9fb4bd, transparent: true, opacity: .10, roughness: .03, metalness: .2, envMap: fuera ? brilloFuera : brilloDentro, envMapIntensity: .9, side: DoubleSide, depthWrite: false });
     else {
       if (d.textura && !(d.color[0] === 1 && d.color[1] === 1)) color.multiplyScalar(1.25);
       m = new MeshStandardMaterial({ color, map: d.textura ? mapas[d.textura] : null, roughness: d.rugoso, metalness: d.metal, lightMap: luces[zona], lightMapIntensity: datos.luz[zona] * Math.PI, envMap: fuera ? brilloFuera : brilloDentro, envMapIntensity: d.metal ? 1.1 : d.rugoso < .5 ? .55 : .18, side: DoubleSide });
-      m.onBeforeCompile = soloBrillo;
+      m.onBeforeCompile = base !== 'cesped' ? soloBrillo : k => { soloBrillo(k);      // el césped del norte acaba en un borde: detrás, la ladera y la ciudad
+        k.vertexShader = k.vertexShader.replace('#include <common>', '#include <common>\nvarying float sur;').replace('#include <begin_vertex>', '#include <begin_vertex>\nsur = (modelMatrix * vec4(position, 1.)).z;'); k.fragmentShader = k.fragmentShader.replace('#include <common>', '#include <common>\nvarying float sur;').replace('void main() {', 'void main() {\n  if (sur < -21.) discard;'); };
     }
     return hechosM[nombre] = m;
   }
@@ -101,10 +102,14 @@ export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
   const estrellas = new BufferGeometry(), pe = []; for (let i = 0; i < 1500; i++) { const a = Math.random() * 6.283, h = Math.asin(.06 + .94 * Math.random()), R = 330; pe.push(R * Math.cos(h) * Math.cos(a), R * Math.sin(h), R * Math.cos(h) * Math.sin(a)); }
   estrellas.setAttribute('position', new BufferAttribute(new Float32Array(pe), 3));
   escena.add(new Points(estrellas, new ShaderMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, vertexShader: `varying float b; void main(){ b = fract(sin(dot(position.xz, vec2(12.9, 78.2))) * 4375.5); gl_PointSize = 1. + 2.2 * b * b * b * 2.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, fragmentShader: `varying float b; void main(){ gl_FragColor = vec4(vec3(.8, .88, 1.) * (.25 + .75 * b) * smoothstep(.5, .1, length(gl_PointCoord - .5)), 1.); }` })));
-  const boveda = new Mesh(new SphereGeometry(350, 32, 16), new ShaderMaterial({ side: BackSide, depthWrite: false, vertexShader: `varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, fragmentShader: `varying vec3 d; void main(){ float h = max(0., d.y); gl_FragColor = vec4(mix(vec3(.045, .06, .12), vec3(.006, .011, .035), pow(h, .45)) + vec3(.10, .055, .02) * exp(-h * 14.) * smoothstep(.2, -1., d.z), 1.); \n#include <colorspace_fragment>\n }` })); boveda.renderOrder = -2; escena.add(boveda);
-  const ciudad = mapas.ciudad.clone(); ciudad.flipY = true; ciudad.needsUpdate = true;
-  const fondo = new Mesh(new CylinderGeometry(190, 190, 92, 60, 1, true, Math.PI * .5, Math.PI), new ShaderMaterial({ side: BackSide, transparent: true, depthWrite: false, uniforms: { m: { value: mapas.ciudad } }, vertexShader: `varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, fragmentShader: `uniform sampler2D m; varying vec2 u; void main(){ vec2 q = vec2(u.x * 1.6, 1. - u.y); vec3 c = texture2D(m, q).rgb; float a = smoothstep(.98, .62, u.y) * smoothstep(0., .10, u.y) * smoothstep(0., .08, u.x) * smoothstep(1., .92, u.x); gl_FragColor = vec4(c * 1.15, a); \n#include <colorspace_fragment>\n }` }));
-  fondo.position.y = -8; fondo.renderOrder = -1; escena.add(fondo);
+  const boveda = new Mesh(new SphereGeometry(350, 48, 24), new ShaderMaterial({ side: BackSide, depthWrite: false, vertexShader: `varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, fragmentShader: `varying vec3 d; void main(){ vec3 q = normalize(d); vec3 c = mix(vec3(.012, .021, .080), vec3(.003, .007, .030), pow(max(0., q.y), .55)) * smoothstep(-.10, .0, q.y); float l = dot(q, normalize(vec3(.62, .46, .64))); c += vec3(1.05, 1., .9) * smoothstep(.99962, .99978, l) + vec3(.10, .13, .22) * pow(max(0., l), 220.) * .8 + vec3(.02, .03, .06) * pow(max(0., l), 14.); gl_FragColor = vec4(c, 1.);
+    #include <colorspace_fragment>
+    }` })); boveda.renderOrder = -2; escena.add(boveda);
+  // La costa iluminada, al norte: la foto va dos veces, en espejo, y se funde arriba con el cielo
+  const fondo = new Mesh(new CylinderGeometry(190, 190, 124, 60, 1, true, Math.PI * .5, Math.PI), new ShaderMaterial({ side: BackSide, transparent: true, depthWrite: false, uniforms: { m: { value: mapas.ciudad } }, vertexShader: `varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, fragmentShader: `uniform sampler2D m; varying vec2 u; void main(){ vec3 c = texture2D(m, vec2(u.x * 2., 1. - u.y)).rgb; float a = smoothstep(.86, .50, u.y) * smoothstep(0., .10, u.y) * smoothstep(0., .06, u.x) * smoothstep(1., .94, u.x); gl_FragColor = vec4(c * 1.35, a);
+    #include <colorspace_fragment>
+    }` }));
+  fondo.position.y = 17; fondo.renderOrder = -1; escena.add(fondo);
   const halo = document.createElement('canvas'); halo.width = halo.height = 64; { const c = halo.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,205,140,.85)'); g.addColorStop(.18, 'rgba(255,180,100,.32)'); g.addColorStop(.5, 'rgba(255,160,80,.08)'); g.addColorStop(1, 'rgba(255,150,70,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }
   const gh = new BufferGeometry(); gh.setAttribute('position', new BufferAttribute(new Float32Array(datos.halos.flatMap(([x, y, z]) => [x, z, -y])), 3)); gh.setAttribute('tam', new BufferAttribute(new Float32Array(datos.halos.map(h => h[3])), 1));
   const halos = new Points(gh, new ShaderMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { m: { value: new CanvasTexture(halo) }, alto: { value: 800 }, t: { value: 0 } }, vertexShader: `attribute float tam; uniform float alto, t; varying float k; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); float d = max(.3, -p.z); k = min(1., d / 1.2) * (tam < .31 ? .75 + .25 * sin(t * 9. + position.x * 40.) * sin(t * 5.3 + position.z * 31.) : 1.); gl_PointSize = min(180., tam * alto / d); gl_Position = projectionMatrix * p; }`, fragmentShader: `uniform sampler2D m; varying float k; void main(){ gl_FragColor = texture2D(m, gl_PointCoord) * k; }` })); halos.renderOrder = 5; escena.add(halos);
@@ -163,6 +168,7 @@ export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
     if (ok(pos.x + dx, pos.y + dy)) { pos.x += dx; pos.y += dy; } else if (ok(pos.x + dx, pos.y)) pos.x += dx; else if (ok(pos.x, pos.y + dy)) pos.y += dy;
   }
   function andar(dt) {
+    if (gl.xr.isPresenting && ruta.length) { pos.set(...ruta[ruta.length - 1]); ruta = []; alFinal = null; return; }
     if (!ruta.length) { velocidad = 0; if (alFinal) { const [g, h] = mirarA(alFinal), d = Math.atan2(Math.sin(g - giro), Math.cos(g - giro)), k = 1 - Math.exp(-3.2 * dt); giro += d * k; altura += (h - altura) * k; if (Math.abs(d) < .01) alFinal = null; } return; }
     const falta = ruta.reduce((a, p, i) => a + (i ? Math.hypot(p[0] - ruta[i - 1][0], p[1] - ruta[i - 1][1], p[2] - ruta[i - 1][2]) : Math.hypot(p[0] - pos.x, p[1] - pos.y, p[2] - pos.z)), 0); velocidad += (Math.min(falta > 14 ? 5.2 : 2.6, .5 + falta * 1.5) - velocidad) * (1 - Math.exp(-3 * dt)); let q = velocidad * dt;
     while (q > 0 && ruta.length) { const [x, y, z] = ruta[0], d = Math.hypot(x - pos.x, y - pos.y, z - pos.z); if (d <= q) { pos.set(x, y, z); q -= d; ruta.shift(); } else { pos.x += (x - pos.x) / d * q; pos.y += (y - pos.y) / d * q; pos.z += (z - pos.z) / d * q; q = 0; } }
@@ -170,10 +176,18 @@ export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
   }
   const pasillo = CUARTOS.findIndex(c => c[5] === 'Pasillo'); function dondeEstoy() { let k = CUARTOS.findIndex(([n, x0, x1, y0, y1]) => n === planta && pos.x >= x0 && pos.x < x1 && pos.y >= y0 && pos.y < y1); if (planta && Math.abs(pos.x) > 9.2 && pos.y > 4.75 && pos.y < 6.25) k = pasillo; return k; }
 
-  // --- Gafas: se mira con la cabeza y se apunta con el mando para ir
-  gl.xr.enabled = true; const mando = gl.xr.getController(0); yo.add(mando); { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, 0, 0, -8]), 3)); const l = new Points(g, new MeshBasicMaterial()); l.visible = false; mando.add(l); }
-  mando.addEventListener('selectstart', () => { rayo.ray.origin.setFromMatrixPosition(mando.matrixWorld); rayo.ray.direction.set(0, 0, -1).transformDirection(mando.matrixWorld); golpe(); });
-  const botonGafas = await (navigator.xr && navigator.xr.isSessionSupported('immersive-vr').catch(() => false)) ? VRButton.createButton(gl) : null;
+  // --- Gafas: se mira con la cabeza, se apunta con el mando al suelo y se aparece allí (andar deslizándose marea)
+  gl.xr.enabled = true;
+  for (const k of [0, 1]) {
+    const mando = gl.xr.getController(k); yo.add(mando); mando.add(new Mesh(new CylinderGeometry(.0015, .004, 5, 6, 1, true).translate(0, 2.5, 0).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0xe6bd7c, transparent: true, opacity: .55, depthWrite: false })));
+    mando.addEventListener('selectstart', () => { rayo.ray.origin.setFromMatrixPosition(mando.matrixWorld); rayo.ray.direction.set(0, 0, -1).transformDirection(mando.matrixWorld); golpe(); });
+  }
+  let palanca = false; function girarConPalanca() { let x = 0; for (const f of gl.xr.getSession().inputSources) if (f.gamepad && Math.abs(f.gamepad.axes[2] || 0) > Math.abs(x)) x = f.gamepad.axes[2]; if (Math.abs(x) > .7 && !palanca) { giro -= Math.sign(x) * Math.PI / 6; palanca = true; } else if (Math.abs(x) < .4) palanca = false; }      // la palanca gira de 30 en 30 grados
+  const hayGafas = !!(navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false));
+  async function gafas() {
+    if (gl.xr.isPresenting) return gl.xr.getSession().end();
+    const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] }); s.addEventListener('end', () => setTimeout(mide, 0)); await gl.xr.setSession(s);
+  }
 
   // --- Pintar
   let nitidez = Math.min(devicePixelRatio || 1, 2), previo = 0, lentos = 0, quieto = false; const mide = () => { if (gl.xr.isPresenting) return; gl.setPixelRatio(nitidez); gl.setSize(innerWidth, innerHeight, false); camara.aspect = innerWidth / innerHeight; camara.fov = camara.aspect < .8 ? 78 : 64; camara.updateProjectionMatrix(); halos.material.uniforms.alto.value = innerHeight * nitidez * 1.1; }; addEventListener('resize', mide); mide();
@@ -181,13 +195,13 @@ export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
     const t = ms / 1000, dt = Math.min(.1, t - previo || .016); previo = t; if (quieto && !gl.xr.isPresenting) return;
     lentos = dt > .034 ? lentos + 1 : Math.max(0, lentos - 2); if (lentos > 40 && nitidez > .8) { nitidez = Math.max(.8, nitidez * .8); lentos = 0; mide(); }      // móvil justo: menos resolución, más fluidez
     andarConTeclas(dt); andar(dt); for (const m of animados) m.uniforms.t.value = t; halos.material.uniforms.t.value = t;
-    yo.position.set(pos.x, pos.z + (gl.xr.isPresenting ? 0 : OJOS + (velocidad > .2 ? Math.sin(t * 8.5) * .012 : Math.sin(t * 1.3) * .004)), -pos.y); if (gl.xr.isPresenting) yo.rotation.set(0, 0, 0); else { yo.rotation.set(0, 0, 0); camara.rotation.set(altura, giro, 0, 'YXZ'); }
+    yo.position.set(pos.x, pos.z + (gl.xr.isPresenting ? 0 : OJOS + (velocidad > .2 ? Math.sin(t * 8.5) * .012 : Math.sin(t * 1.3) * .004)), -pos.y); if (gl.xr.isPresenting) { yo.rotation.set(0, giro, 0); girarConPalanca(); } else { yo.rotation.set(0, 0, 0); camara.position.set(0, 0, 0); camara.rotation.set(altura, giro, 0, 'YXZ'); }
     for (const g of gente) { g.m.rotation.y = Math.atan2(pos.x - g.a[0], -(pos.y - g.a[1])) ; }
     const s = dondeEstoy(); if (s !== sitio && s >= 0) { sitio = s; alAndar({ nombre: CUARTOS[s][5], sitio: CUARTOS[s][6] }); }
     gl.render(escena, camara);
   });
   alAvanzar(1);
-  return { viajar, ponerPersona, botonGafas, get sitio() { return sitio < 0 ? '' : CUARTOS[sitio][5]; }, get andando() { return ruta.length > 0; }, pausa(si) { quieto = si; }, _: { pos, gl, escena, mira: (g, h) => { giro = g; altura = h; }, fija: (x, y, z, g, h) => { pos.set(x, y, z); planta = z > 2 ? 1 : 0; ruta = []; alFinal = null; giro = g; altura = h; } } };
+  return { viajar, ponerPersona, gafas: hayGafas ? gafas : null, get sitio() { return sitio < 0 ? '' : CUARTOS[sitio][5]; }, get andando() { return ruta.length > 0; }, pausa(si) { quieto = si; }, _: { pos, gl, escena, mira: (g, h) => { giro = g; altura = h; }, fija: (x, y, z, g, h) => { pos.set(x, y, z); planta = z > 2 ? 1 : 0; ruta = []; alFinal = null; giro = g; altura = h; } } };
 }
 
 // Las pantallas del estudio: velas de mentira, solo para ambientar

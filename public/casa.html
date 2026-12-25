@@ -27,13 +27,13 @@
   .ella { margin:0 18px 12px; padding:14px 16px; border-radius:16px; background:#241c16f2; border:1px solid var(--borde); display:flex; align-items:center; justify-content:space-between; gap:14px; max-width:440px; } .ella p { margin:0; }
   .carga { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; justify-content:flex-end; padding:0 26px calc(env(safe-area-inset-bottom) + 64px); background:linear-gradient(#15110e33 40%,#15110ef2),url(/assets/casa3d/portada.jpg) center/cover var(--noche); transition:opacity .9s; }
   .carga p { margin:8px 0 18px; color:#e2d6c8; } .barra { height:3px; border-radius:2px; background:#f3e9dc33; overflow:hidden; } .barra i { display:block; height:100%; width:0; background:var(--miel); transition:width .3s; }
-  #gafas button { position:static !important; width:auto !important; opacity:1 !important; min-height:46px; padding:0 17px !important; border-radius:13px !important; border:1px solid var(--borde) !important; background:#241c16e0 !important; color:var(--marfil) !important; font:500 15px Inter,sans-serif !important; pointer-events:auto; }
+  #gafas { pointer-events:auto; }
   @media (prefers-reduced-motion:reduce) { .carga { transition:none; } }
 </style>
 </head>
 <body>
 <canvas id="casa" aria-label="La casa en 3D. Arrastra para mirar y toca el suelo para caminar"></canvas>
-<header class="arriba"><div><h1>La casa</h1><p id="donde" role="status"></p></div><span id="gafas"></span></header>
+<header class="arriba"><div><h1>La casa</h1><p id="donde" role="status"></p></div><button class="boton" id="gafas" type="button" hidden>Entrar con gafas</button></header>
 <div class="abajo">
   <div class="ella" id="ella" hidden><p id="t-ella"></p><a class="boton si" id="con-ella" href="/llamada">Hablar con ella</a></div>
   <nav class="sitios" id="sitios" aria-label="Sitios de la casa"></nav>
@@ -57,7 +57,7 @@ try {
   for (const g of GENTE) casa.ponerPersona(g);
   const grupo = (t, ids) => { const e = document.createElement('span'); e.textContent = t; $('sitios').append(e, ...ids.map(id => { const b = document.createElement('button'); b.className = 'boton'; b.type = 'button'; b.dataset.sitio = id; b.textContent = SITIOS[id].nombre; b.onclick = () => casa.viajar(id); return b; })); };
   grupo('Abajo', Object.keys(SITIOS).filter(k => !SITIOS[k].alto)); grupo('Arriba', Object.keys(SITIOS).filter(k => SITIOS[k].alto));
-  if (casa.botonGafas) $('gafas').append(casa.botonGafas);
+  if (casa.gafas) { $('gafas').hidden = false; $('gafas').onclick = () => casa.gafas().catch(() => { $('donde').textContent = 'Las gafas no han respondido. Vuelve a intentarlo.'; }); }
   casa.viajar('entrada', true); $('donde').textContent = 'Arrastra para mirar. Toca el suelo para caminar.'; window.casa = casa;
   $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), 900);
   document.addEventListener('visibilitychange', () => casa.pausa(document.hidden));
