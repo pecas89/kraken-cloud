@@ -104,12 +104,14 @@ def piel_visible(vt, ft, pt, salto=.10, giro=.80):
     vis = pos[piel & ok]; d, _ = cKDTree(vis).query(vt); return (d < .12) & (nv[:, 2] > .1), piel, im
 
 
-def rasgos_foto(foto, pb, pt, dentro):
+def rasgos_foto(foto, pb, pt, dentro, visible):
     """Pone los puntos de la foto a la medida de la base. Ancho y alto salen de la foto; el fondo, de la cabeza 3D."""
     e, R, t = semejanza(foto[dentro], pb[dentro]); q = e * foto @ R.T + t; x0 = np.nanmean(pb[[168, 6, 197, 195, 5, 4, 1, 2, 164, 0, 17, 152], 0])
     par = cKDTree(np.nan_to_num(pb[:, :2], nan=1e6)).query(np.nan_to_num(pb[:, :2] * [-1, 1] + [2 * x0, 0], nan=-1e6))[1]        # el gemelo de cada punto al otro lado de la cara
     xm = np.mean(q[dentro, 0] + q[par[dentro], 0]) / 2; q = np.stack([(q[:, 0] - xm + xm - q[par, 0]) / 2 + x0, (q[:, 1] + q[par, 1]) / 2], 1)       # la foto está un pelín girada: se promedian los dos lados
-    r = pt.copy(); r[dentro, :2] = q[dentro]; alrededor = [164, 167, 393, 18, 200, 57, 287, 43, 273]
+    r = pt.copy(); r[dentro, :2] = q[dentro]; vi = np.where(visible)[0]; ta = np.where(dentro & ~visible)[0]
+    d, k = cKDTree(pb[vi, :2]).query(pb[ta, :2], k=6); w = 1 / (d + .1) ** 2; r[ta, 2] = pb[ta, 2] + ((pt - pb)[vi[k], 2] * w).sum(1) / w.sum(1)      # los que tapa el pelo toman el fondo de sus vecinos, no el del pelo
+    alrededor = [164, 167, 393, 18, 200, 57, 287, 43, 273]
     r[LABIOS, 2] = pb[LABIOS, 2] + np.nanmean((pt - pb)[alrededor, 2]); return r                                                  # los labios de la cabeza 3D son planos: se deja el relieve de la base
 
 
@@ -123,13 +125,14 @@ def moldea(v0, f0, vt, ft, busca, dice=print, foto=None):
     nt = normales(vt, ft)[buenos]; vb = vt[buenos]; arbol = cKDTree(vb); vale &= arbol.query(np.nan_to_num(pt, nan=1e6))[0] < .5; vale[OVALO] = False      # un rasgo tapado por el pelo no cuenta
     n = nc; ar = np.unique(np.sort(np.vstack([fc[:, [0, 1]], fc[:, [1, 2]], fc[:, [2, 0]]]), 1), axis=0); m = len(ar); g = np.bincount(ar.ravel(), minlength=n)
     if foto is not None:
-        antes = pt; pt = rasgos_foto(foto, pb, pt, dentro); vale |= dentro & ~np.isnan(pt[:, 0]); dice(f'rasgos de la foto: a {np.nanmean(np.linalg.norm((pt - antes)[dentro, :2], axis=1)):.3f} cm de los de la cabeza 3D')
+        antes = pt; tapados = dentro & ~vale; pt = rasgos_foto(foto, pb, pt, dentro, vale); vale |= dentro & ~np.isnan(pt[:, 0]); dice(f'rasgos de la foto: a {np.nanmean(np.linalg.norm((pt - antes)[dentro, :2], axis=1)):.3f} cm de los de la cabeza 3D')
     # Dos muelles: uno contra estirones y otro contra dobleces. El segundo es el que evita las arrugas donde se acaba la cara
     L = sparse.csr_matrix((np.r_[np.ones(m), -np.ones(m)], (np.r_[np.arange(m), np.arange(m)], np.r_[ar[:, 0], ar[:, 1]])), (m, n)); LtL = (L.T @ L).tocsc()
     K = sparse.diags(1 / np.maximum(g, 1)) @ LtL; KtK = (K.T @ K).tocsc()
     # Cada rasgo se ata a los tres puntos de la piel que tiene más cerca
     dp, ip = cKDTree(v0).query(np.where(vale[:, None], pb, 1e6), k=3); wp = 1 / (dp + .05); wp /= wp.sum(1, keepdims=True); jj = np.where(vale & (dp[:, 0] < .5))[0]
     peso = np.ones(478); peso[OJOS] = .5
+    if foto is not None: peso[tapados] = .25
     P = sparse.csr_matrix(((wp[jj] * peso[jj, None]).ravel(), (np.repeat(np.arange(len(jj)), 3), ip[jj].ravel())), (len(jj), n)); dP = (pt - pb)[jj] * peso[jj, None]
     ov = pb[OVALO][~np.isnan(pb[OVALO][:, 0])][:, :2]; ov = ov.mean(0) + (ov - ov.mean(0)) * .97; nb = normales(v0, fc)
     zona = dentro_de(ov, v0[:, :2]) & (nb[:, 2] > .15); suelta = pb[OJOS + LABIOS]; do = cKDTree(suelta[~np.isnan(suelta[:, 0])]).query(v0)[0]; fuerza = np.clip((do - .4) / 1., 0, 1)
