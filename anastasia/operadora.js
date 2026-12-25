@@ -76,7 +76,7 @@ const CONTRASTE = { type: 'OBJECT', properties: { contra: S('STRING'), sigo: S('
 const INFORME = { type: 'OBJECT', properties: { resumen: S('STRING'), bien: S('STRING'), mal: S('STRING'), cambio: S('STRING') }, required: ['resumen', 'bien', 'mal', 'cambio'], propertyOrdering: ['resumen', 'bien', 'mal', 'cambio'] };
 const REPASO = { type: 'OBJECT', properties: { repaso: S('STRING'), leccion: S('STRING') }, required: ['repaso', 'leccion'] };
 
-/** casa: { estado(), guardar(), sumarGasto(usd), hayDinero(), nuevoId(), cuando(iso), modelos, precio, pensar(m), noticias(sym), crear(sym, leido), probarEn(claves, regla), repasarPapel(), pedir(texto), avisar(texto, cual), motor() } */
+/** casa: { estado(), guardar(), sumarGasto(usd), hayDinero(), nuevoId(), cuando(iso), modelos, precio, pensar(m), noticias(sym), crear(sym, leido), probarEn(claves, regla), traducir(entrada, salidas, activos), examinarEn(clave, reglas), repasarPapel(), pedir(texto), avisar(texto, cual), motor() } */
 module.exports = function operadora(casa) {
     let arranque = Date.now(); const ia = { fallos: 0 }; let rechazos = 0;
     const T = () => { const e = casa.estado(), t = e.trading = e.trading || {}; for (const [k, v] of Object.entries({ activa: true, diario: [], lecciones: [], repasadas: [], ultima: null, gasto: {} })) if (t[k] === undefined) t[k] = v; return t; };
@@ -182,6 +182,7 @@ module.exports = function operadora(casa) {
             if (n.que !== 'abrir' || !['compra', 'venta'].includes(n.lado) || !(n.seguridad >= SEGURA) || d.impide) { const t = `${corto(r.lectura, 400)} ${n.que === 'abrir' ? 'No me convence lo bastante' : 'Espero'}: ${corto(n.razon, 250)}`; if (!hecho.length || n.que !== 'esperar') apuntar('espera', t); return { hecho, texto: t }; }
             if (d.abiertas.some(p => p.activo === k.k)) { const t = `Me gusta ${n.lado} de ${k.k}, pero ya hay una abierta ahí.`; apuntar('fuera', t, { activo: k.k }); return { hecho, texto: t, ver: { activo: k.k } }; }      // se sabe antes de gastar en pensarlo dos veces
             const en = Met.entrada(n.entrada); if (T().metodo && !en && !(n.seguridad >= 8)) { const t = `Me gusta ${n.lado} de ${k.k}, pero no es ninguna de las entradas de mi método y no lo veo tan claro como para saltármelo.`; apuntar('fuera', t, { activo: k.k }); return { hecho, texto: t, ver: { activo: k.k } }; }
+            if (Met.vetada(en)) { const t = `Me gusta ${n.lado} de ${k.k}, pero «${en.nombre}» pierde cuando la pruebo con años de precios: no la opero hasta que la cambie.`; apuntar('fuera', t, { activo: k.k }); return { hecho, texto: t, ver: { activo: k.k } }; }
             const freno = J.frena(k.k); if (freno) { const t = `Me gusta ${n.lado} de ${k.k}, pero ${freno}.`; apuntar('fuera', t, { activo: k.k }); return { hecho, texto: t, ver: { activo: k.k } }; }
             const x = await contrastar(k, n);
             if (!x.sigo || x.lado !== n.lado || !(x.seguridad >= SEGURA)) { const t = `Iba a abrir ${n.lado} de ${k.k} y me he echado atrás: ${corto(x.contra, 350)}`; apuntar('fuera', t, { activo: k.k }); return { hecho, texto: t, fuentes: x.fuentes, ver: { activo: k.k } }; }
@@ -205,7 +206,7 @@ module.exports = function operadora(casa) {
             return { ver: { activo: r.activo || '', ver: 'diario' }, fuentes: r.fuentes || [], nota: `(Has terminado con el vídeo. ${r.texto} Cuéntale en tres o cuatro frases qué enseña, si te lo crees y qué has hecho con ello.)` };
         }
         if (que === 'norma') { const si = J.norma(idea); return { ver: { activo: '', ver: 'diario' }, nota: si ? `(Has apuntado su instrucción para operar: «${corto(idea, 240)}». La tendrás delante cada vez que decidas. Tus límites no cambian.)` : '(No has entendido la instrucción. Pídele que te la repita.)' }; }
-        if (que === 'metodo') { const m = await Met.escribir(corto(idea, 200) || 'te lo pide Pedro'); return { ver: { activo: '', ver: 'diario' }, nota: `(Has repasado todo lo operado y has escrito tu método, versión ${m.version}.\n${Met.texto(m)}\nDe dónde sale: ${m.cambio}\nCuéntaselo en tres o cuatro frases: qué has aprendido, cómo vas a trabajar y qué no está demostrado.)` }; }
+        if (que === 'metodo') { const m = await Met.escribir(corto(idea, 200) || 'te lo pide Pedro'); await Met.examinar().catch(() => { }); return { ver: { activo: '', ver: 'diario' }, nota: `(Has repasado todo lo operado y has escrito tu método, versión ${m.version}.\n${Met.texto(m)}\nDe dónde sale: ${m.cambio}\nCuéntaselo en tres o cuatro frases: qué has aprendido, cómo vas a trabajar y qué no está demostrado.)` }; }
         if (que === 'preparar_sesion') { const r = J.proxima(); if (!r) return { nota: `(Ahora no hay ninguna bolsa por abrir: es fiesta o fin de semana. ${calendario.contar()})` }; const p = await J.preparar(r); return { ver: { activo: '', ver: 'diario' }, fuentes: p.fuentes, nota: `(Has leído las noticias y has escrito tu plan.\n${J.contarPlan()}\nCuéntaselo en tres o cuatro frases.)` }; }
         const sym = activo ? await mercado.resolver(activo) : null;
         if (que === 'mejorar') { const r = await J.mejorar(idea); return { ver: { activo: '', ver: 'diario' }, fuentes: r.fuentes || [], nota: `(Has buscado en internet cómo mejorar. Resultado: ${r.texto} Cuéntaselo en tres frases: en qué fallas, qué vas a probar y que todavía no está demostrado.)` }; }
@@ -249,6 +250,9 @@ module.exports = function operadora(casa) {
         const d = M.deElla(); if (!d.demo) return dicho;
         const parado = M.resumen().pausaGeneral;
         if (!parado && hayDinero('plan') && J.puedeIntentar('metodo') && Met.toca(!calendario.region('EU') && !calendario.region('US'))) { ocupada = true; try { await J.intentar('metodo', () => Met.escribir()); } finally { ocupada = false; casa.guardar(); } return dicho; }
+        // Su método, a examen con años de precios; si algo pierde, lo rehace (dos veces como mucho)
+        if (!parado && Met.porExaminar() && hayDinero('estudio') && J.puedeIntentar('examen' + t.metodo.version)) { ocupada = true; try { await J.intentar('examen' + t.metodo.version, () => Met.examinar()); } finally { ocupada = false; casa.guardar(); } return dicho; }
+        if (!parado && Met.porRehacer() && hayDinero('plan') && J.puedeIntentar('rehacer' + t.metodo.version)) { ocupada = true; try { await J.intentar('rehacer' + t.metodo.version, () => Met.escribir('el examen con años de precios')); } finally { ocupada = false; casa.guardar(); } return dicho; }
         const k = parado ? null : J.toca(Date.now(), hayDinero);
         if (k) { ocupada = true; try { await J.hacer(k); } finally { ocupada = false; casa.guardar(); } return dicho; }
         const ultima = Date.parse(t.ultima) || 0, van = Date.now() - ultima;

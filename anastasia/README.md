@@ -86,6 +86,8 @@ Desde el 25 de diciembre de 2026 el laboratorio deja de ser una prueba: la cuent
 
 **Su método** (`metodo.js`): repasa todo lo operado por estrategia, activo, lado y hora, con su margen de error, y escribe sus conclusiones, de dos a cuatro entradas, cómo sale, qué evita y qué avisos sigue, mira o ignora. Las cuentas las hace el programa, no la IA. Cada operación suya lleva el nombre de la entrada, así se ve cuál funciona en vivo; fuera de método solo abre si lo ve muy claro. Lo revisa cada semana si hay datos nuevos, o con 25 operaciones suyas más.
 
+**Su método, a examen** (`metodo.examinar`): cada entrada se pasa a reglas y se prueba con años de velas de Pepperstone en hasta diez mercados, con costes y solo a las horas en que ella puede entrar. Se compara con entrar al azar en el último tramo. A ella se le enseña el primer 80 % de la historia; del último 20 %, solo el veredicto. La que pierde de verdad queda vetada y la rehace, dos veces como mucho para que no acabe ajustándola al pasado. La mayoría saldrá «no se distingue de la suerte»: eso no la veta, pero tampoco la recomienda.
+
 **Lo que arriesga** (`limites.riesgo`): 10 € por operación. La mitad si cae 6 R desde su mejor momento, y 15 € solo cuando lleva 30 o más ganando por encima del margen de error.
 
 
