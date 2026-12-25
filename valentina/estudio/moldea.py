@@ -54,7 +54,7 @@ def busca_puntos(modelo):
     from mediapipe.tasks.python import vision as V
     d = V.FaceLandmarker.create_from_options(V.FaceLandmarkerOptions(base_options=T.BaseOptions(model_asset_path=modelo), num_faces=1, min_face_detection_confidence=.2))
     def f(gris):
-        r = d.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.repeat(gris[..., None], 3, 2).copy())).face_landmarks
+        r = d.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=(gris if gris.ndim == 3 else np.repeat(gris[..., None], 3, 2)).copy())).face_landmarks
         return np.array([[p.x, p.y] for p in r[0]]) * gris.shape[0] if r else None
     return f
 
