@@ -12,6 +12,7 @@
  *   GET  /anastasia/casa/clip?id=&n= uno de los vídeos de Veo
  *   GET  /anastasia/casa/mesa       ?activo&marco -> gráfico, niveles, noticias, bróker y estrategias de la empresa que analizan
  *   POST /anastasia/casa/su-video   un vídeo que le enseña Pedro (el archivo tal cual, 14 MB) -> lo ve mientras habláis
+ *   GET  /anastasia/casa/hogar      quién está en la casa, dónde y su agenda
  *   GET  /anastasia/casa/tareas     ¿ha terminado algo que hacía mientras hablabais?
  *   POST /anastasia/casa/video      -> { sesion } pase para el vídeo en directo (null: usar la foto animada)
  *   POST /anastasia/casa/accion     { accion, ... }
@@ -29,6 +30,7 @@ const ESTATICOS = {
     '/casa': ['casa.html', 'text/html; charset=utf-8'],
     '/casa.html': ['casa.html', 'text/html; charset=utf-8'],
     '/assets/casa-3d.js': ['assets/casa-3d.js', 'text/javascript; charset=utf-8'],
+    '/assets/casa-hogar.js': ['assets/casa-hogar.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-casa.jpg': ['assets/anastasia-casa.jpg', 'image/jpeg'],
     '/assets/anastasia-viva.js': ['assets/anastasia-viva.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-cine.js': ['assets/anastasia-cine.js', 'text/javascript; charset=utf-8'],
@@ -86,6 +88,7 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
             const [archivo, tipo] = ESTATICOS[ruta];
             const datos = fs.readFileSync(path.join(PUBLICO, archivo));
             res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=(self)');
+            if (ruta === '/llamada') res.setHeader('X-Frame-Options', 'SAMEORIGIN');      // la casa la abre dentro; ninguna otra página puede
             res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');   // Firebase Authentication necesita saber el origen
             res.writeHead(200, { 'Content-Type': tipo, 'Content-Length': datos.length, 'Cache-Control': tipo === 'video/webm' || url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'no-cache' });
             return res.end(datos);
@@ -117,6 +120,7 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
             catch (e) { if (!res.headersSent) throw e; if (!e.codigo) console.warn('[CASA]', e.message); linea({ error: e.codigo ? e.message : 'Algo ha fallado en el servidor.', codigo: e.codigo || 500 }); }
             return res.end();
         }
+        if (op === 'GET /anastasia/casa/hogar') return json(200, { ok: true, ...await casa.suCasa() });
         if (op === 'POST /anastasia/casa/orden') return json(200, { ok: true, ...await casa.orden(await leerJson(req)) });
         if (op === 'GET /anastasia/casa/mesa') return json(200, { ok: true, ...await casa.pantalla(url.searchParams.get('activo') || '', url.searchParams.get('marco') || '') });
         if (op === 'POST /anastasia/casa/su-video') return json(200, { ok: true, ...await casa.suVideo(await leerVideo(req, require('./videos').MAX_ARCHIVO), String(req.headers['content-type'] || '').split(';')[0]) });

@@ -27,40 +27,46 @@
   .ella { margin:0 18px 12px; padding:14px 16px; border-radius:16px; background:#241c16f2; border:1px solid var(--borde); display:flex; align-items:center; justify-content:space-between; gap:14px; max-width:440px; } .ella p { margin:0; }
   .carga { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; justify-content:flex-end; padding:0 26px calc(env(safe-area-inset-bottom) + 64px); background:linear-gradient(#15110e33 40%,#15110ef2),url(/assets/casa3d/portada.jpg) center/cover var(--noche); transition:opacity .9s; }
   .carga p { margin:8px 0 18px; color:#e2d6c8; } .barra { height:3px; border-radius:2px; background:#f3e9dc33; overflow:hidden; } .barra i { display:block; height:100%; width:0; background:var(--miel); transition:width .3s; }
-  #gafas { pointer-events:auto; }
-  @media (prefers-reduced-motion:reduce) { .carga { transition:none; } }
+  .arriba > div:last-child { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; pointer-events:auto; } .ella .boton { white-space:nowrap; }
+  dialog { border:0; padding:0; color:var(--marfil); background:#1d1611; border-radius:22px 22px 0 0; width:100%; max-width:560px; max-height:min(84dvh,720px); margin:auto auto 0; } dialog::backdrop { background:#15110ea8; }
+  .hoja { padding:20px 18px calc(env(safe-area-inset-bottom) + 20px); } .hoja header { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:6px; } .hoja h2 { margin:0; font:500 24px/1.2 Fraunces,Georgia,serif; } .hoja > p { margin:6px 0 0; color:var(--ceniza); font-size:15px; }
+  .gente { list-style:none; margin:0; padding:0; } .gente > li { display:grid; grid-template-columns:52px minmax(0,1fr) auto; gap:4px 14px; align-items:center; padding:14px 0; border-top:1px solid #33281f; } .gente > li:first-child { border-top:0; } .gente .falta { opacity:.72; }
+  .cara { width:52px; height:52px; border-radius:50%; background:#33281f 50% 6%/250% no-repeat; display:grid; place-items:center; font:500 22px Fraunces,Georgia,serif; color:var(--ceniza); } .quien b { display:block; font-weight:600; } .quien span { color:#cdbfae; font-size:15px; line-height:1.4; display:block; }
+  .gente details { grid-column:1 / -1; margin-top:6px; } .gente summary { cursor:pointer; color:var(--miel); font-size:15px; min-height:44px; display:flex; align-items:center; } .agenda { list-style:none; margin:0 0 6px; padding:0; font-size:15px; } .agenda li { padding:5px 0; } .agenda b { display:inline-block; width:54px; font-weight:600; font-variant-numeric:tabular-nums; } .agenda .hecho { color:var(--ceniza); }
+  .visita { position:fixed; inset:0; z-index:4; display:flex; flex-direction:column; background:var(--noche); opacity:0; transition:opacity .4s; } .visita.dentro { opacity:1; } .visita iframe { flex:1; width:100%; border:0; background:var(--noche); }
+  .visita header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:calc(env(safe-area-inset-top) + 8px) 14px 8px; border-bottom:1px solid #33281f; } .visita header p { margin:0; color:#e2d6c8; }
+  @media (min-width:900px) { .visita { inset:20px 20px 20px auto; width:460px; border-radius:22px; overflow:hidden; box-shadow:0 20px 60px #0009; border:1px solid var(--borde); } dialog { margin:auto; border-radius:22px; } }
+  @media (prefers-reduced-motion:reduce) { .carga, .visita { transition:none; } }
 </style>
 </head>
 <body>
 <canvas id="casa" aria-label="La casa en 3D. Arrastra para mirar y toca el suelo para caminar"></canvas>
-<header class="arriba"><div><h1>La casa</h1><p id="donde" role="status"></p></div><button class="boton" id="gafas" type="button" hidden>Entrar con gafas</button></header>
+<header class="arriba"><div><h1>La casa</h1><p id="donde" role="status"></p></div><div><button class="boton" id="gafas" type="button" hidden>Entrar con gafas</button><button class="boton si" id="b-gente" type="button">Llamar</button></div></header>
 <div class="abajo">
-  <div class="ella" id="ella" hidden><p id="t-ella"></p><a class="boton si" id="con-ella" href="/llamada">Hablar con ella</a></div>
+  <div class="ella" id="ella" hidden><p id="t-ella"></p><button class="boton si" id="con-ella" type="button">Hablar</button></div>
   <nav class="sitios" id="sitios" aria-label="Sitios de la casa"></nav>
 </div>
+<dialog id="gente" aria-labelledby="t-gente"><div class="hoja"><header><h2 id="t-gente">¿A quién llamas?</h2><button class="boton" id="x-gente" type="button">Cerrar</button></header><p id="sin-cuenta" hidden>Entra con tu cuenta al llamar a Anastasia para ver qué hace cada una.</p><ul class="gente" id="l-gente"></ul></div></dialog>
+<section class="visita" id="visita" aria-label="Llamada" hidden><header><p id="t-visita"></p><button class="boton" id="b-volver" type="button">Volver a la casa</button></header></section>
 <div class="carga" id="carga"><h1>La casa</h1><p id="t-carga">Encendiendo las luces…</p><div class="barra"><i id="barra"></i></div></div>
 <script type="module">
 const $ = id => document.getElementById(id);
 const fallo = t => { $('t-carga').textContent = t; $('barra').parentElement.hidden = true; };
-let quien = null;
-function mostrarElla(p) { quien = p; $('ella').hidden = !p; if (p) { $('t-ella').textContent = p.frase; $('con-ella').href = p.enlace; } }
 try {
-  const { abrirCasa, SITIOS } = await import('/assets/casa-3d.js');
-  const hora = +new Date().toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hourCycle: 'h23' }), noche = hora >= 20 || hora < 6;
-  // Quién está y dónde. Las demás entran cuando tengan su cara y su voz.
-  const GENTE = [{ id: 'anastasia', nombre: 'Anastasia', imagen: '/assets/casa3d/anastasia.webp', enlace: '/llamada', ...(noche ? { a: [2.05, 9.35], sitio: 'salon', frase: 'Anastasia te espera junto a la chimenea.' } : { a: [-10.0, 9.7], sitio: 'estudio', frase: 'Anastasia está trabajando en el estudio.' }) }];
+  const [{ abrirCasa, SITIOS }, { montarHogar }] = await Promise.all([import('/assets/casa-3d.js'), import('/assets/casa-hogar.js')]);
   let tocado = false; addEventListener('pointerup', () => { tocado = true; }, { once: true }); addEventListener('keydown', () => { tocado = true; }, { once: true });
+  let hogar = null, ahora = 'entrada';
   const casa = await abrirCasa({
-    lienzo: $('casa'), alAvanzar: x => { $('barra').style.width = Math.round(x * 100) + '%'; }, alLlegar: ({ persona }) => mostrarElla(GENTE.find(g => g.id === persona.id)),
-    alAndar: ({ nombre, sitio: s }) => { if (tocado) $('donde').textContent = nombre; for (const b of $('sitios').querySelectorAll('button')) { const si = b.dataset.sitio === s; b.setAttribute('aria-current', si); if (si) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); } mostrarElla(GENTE.find(g => g.sitio === s) || null); }
+    lienzo: $('casa'), alAvanzar: x => { $('barra').style.width = Math.round(x * 100) + '%'; }, alLlegar: ({ persona }) => hogar && hogar.tocada(persona),
+    alAndar: ({ nombre, sitio: s }) => { if (tocado) $('donde').textContent = nombre; for (const b of $('sitios').querySelectorAll('button')) { const si = b.dataset.sitio === s; b.setAttribute('aria-current', si); if (si) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); } ahora = s; if (hogar) hogar.enSitio(s); }
   });
-  for (const g of GENTE) casa.ponerPersona(g);
-  const grupo = (t, ids) => { const e = document.createElement('span'); e.textContent = t; $('sitios').append(e, ...ids.map(id => { const b = document.createElement('button'); b.className = 'boton'; b.type = 'button'; b.dataset.sitio = id; b.textContent = SITIOS[id].nombre; b.onclick = () => casa.viajar(id); return b; })); };
+  hogar = montarHogar(casa);
+  const grupo = (t, ids) => { const e = document.createElement('span'); e.textContent = t; $('sitios').append(e, ...ids.map(id => { const b = document.createElement('button'); b.className = 'boton'; b.type = 'button'; b.dataset.sitio = id; b.textContent = SITIOS[id].nombre; b.onclick = () => hogar ? hogar.ir(id) : casa.viajar(id); return b; })); };
   grupo('Abajo', Object.keys(SITIOS).filter(k => !SITIOS[k].alto)); grupo('Arriba', Object.keys(SITIOS).filter(k => SITIOS[k].alto));
   if (casa.gafas) { $('gafas').hidden = false; $('gafas').onclick = () => casa.gafas().catch(() => { $('donde').textContent = 'Las gafas no han respondido. Vuelve a intentarlo.'; }); }
-  casa.viajar('entrada', true); $('donde').textContent = 'Arrastra para mirar. Toca el suelo para caminar.'; window.casa = casa;
+  casa.viajar('entrada', true); $('donde').textContent = 'Arrastra para mirar. Toca el suelo para caminar.'; window.casa = casa; window.hogar = hogar;
   $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), 900);
-  document.addEventListener('visibilitychange', () => casa.pausa(document.hidden));
+  document.addEventListener('visibilitychange', () => casa.pausa(document.hidden || !!hogar.visita));
 } catch (e) { console.warn(e); fallo('No se ha podido abrir la casa en este dispositivo. Prueba con Chrome actualizado.'); }
 </script>
 </body>

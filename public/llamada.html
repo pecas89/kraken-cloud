@@ -56,7 +56,7 @@
   .arriba { position:relative; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:calc(env(safe-area-inset-top) + 14px) 18px 0; pointer-events:none; }
   .arriba > * { pointer-events:auto; }
   .reloj { font-size:15px; font-variant-numeric:tabular-nums; }
-  a.plano { display:inline-flex; align-items:center; color:inherit; text-decoration:none; margin-right:auto; } .movil:not([data-estado=inicio]) a.plano { display:none; }
+  [data-casa] #a-casa { display:none; } a.plano { display:inline-flex; align-items:center; color:inherit; text-decoration:none; margin-right:auto; } .movil:not([data-estado=inicio]) a.plano { display:none; }
   .plano { min-height:44px; padding:0 14px; border:0; border-radius:12px; background:#15110e8c; font-weight:500; font-size:15px; }
 
   .abajo { position:relative; margin-top:auto; display:flex; flex-direction:column; padding:0 22px calc(env(safe-area-inset-bottom) + 22px); }
@@ -268,6 +268,9 @@ const API = (() => {
 })();
 const clave = () => localStorage.getItem('kraken_token') || '';
 const pausa = ms => new Promise(r => setTimeout(r, ms));
+// Abierta dentro de la casa (casa.html): se empieza a hablar al llegar y, al colgar, se vuelve allí
+const CASA = (() => { const c = new URLSearchParams(location.search).get('casa'); try { return c && parent !== window && parent.location.origin === location.origin ? c : ''; } catch (e) { return ''; } })();
+const aLaCasa = x => { if (CASA) parent.postMessage(x, location.origin); };
 
 let llamada = null;      // { n, corta: AbortController, desde }
 let numero = 0, estado = 'inicio', silenciado = false, soloTexto = false;
@@ -712,6 +715,7 @@ async function turno(peticion) {
     if (d.nada && veniaDeCorte) yo.falsas++;
     if (!d.nada) {
       if (/^(audio|texto|foto)$/.test(peticion.tipo)) yo.sola = 0;
+      if (d.pasa && CASA) { colgar(d.pasa); return; }      // «que venga Valentina»: se despide y viene la otra
       if (d.sigue) yo.sigue = true;
       if (d.hace && !yo.callada) await hacerGesto(yo, d.hace);
       if (llamada !== yo) return;
@@ -719,8 +723,8 @@ async function turno(peticion) {
     }
   } catch (e) {
     if (e.name === 'AbortError' || llamada !== yo) return;
-    if (e.codigo === 401) { colgar(); return pedirClave(e.message); }
-    if (peticion.tipo === 'saludo') { colgar(); return avisar(e.message); }
+    if (e.codigo === 401) { colgar(false); return pedirClave(e.message); }
+    if (peticion.tipo === 'saludo') { colgar(false); return avisar(e.message); }
     avisar(e.message);
   } finally {
     yo.ocupada = false;
@@ -755,14 +759,14 @@ async function llamar() {
   yo.conectando = ponerVideo(yo);
   yo.desde = Date.now();
   await vozLista.catch(() => { });
-  if (!voz) { colgar(); return avisar('No se ha podido cargar su voz. Recarga la página.'); }
-  await turno({ tipo: 'saludo' });
+  if (!voz) { colgar(false); return avisar('No se ha podido cargar su voz. Recarga la página.'); }
+  await turno({ tipo: 'saludo', ...(CASA ? { enCasa: true, puerta: CASA === 'puerta' } : {}) });
   if (sinMicro && llamada === yo) avisar(sinMicro);
 }
-function colgar() {
+function colgar(pasa) {
   const yo = llamada;
   if (!yo) return;
-  llamada = null;
+  llamada = null; if (CASA && pasa !== false) setTimeout(aLaCasa, typeof pasa === 'string' ? 300 : 1900, typeof pasa === 'string' ? { casa: 'pasa', id: pasa } : { casa: 'colgado' });      // el tiempo de su beso de despedida; si ha fallado algo, se queda para que se lea
   yo.corta.abort(); callar(); soltarMicro(); quitarVideo(yo); mesaLista.then(m => m.cerrar()).catch(() => { });
   if (yo.finTono) yo.finTono();
   oido.activo = oido.vigila = false; vaciarOido(); quitarOrden(); apagarCamara();
@@ -789,7 +793,7 @@ function pintarMandos() {
   $('teclado').setAttribute('aria-pressed', soloTexto); $('escribir').hidden = !soloTexto;
 }
 $('llamar').onclick = llamar;
-$('colgar').onclick = colgar;
+$('colgar').onclick = () => colgar();
 $('retrato').onclick = callar;
 $('silencio').onclick = () => { silenciado = !silenciado; pintarMandos(); if (llamada && !llamada.ocupada) escuchar(); };
 $('teclado').onclick = () => {
@@ -1186,7 +1190,8 @@ $('b-memoria').onclick = async () => {
 };
 $('b-conv').onclick = () => { if (confirm('¿Borrar la conversación y los resúmenes de llamadas? Tu ficha y lo que recuerda de ti se quedan.')) hacer({ accion: 'borrarConversacion' }); };
 $('b-todo').onclick = () => { if (confirm('¿Borrar toda su memoria? Olvidará las llamadas, tu ficha y todo lo que sabe de ti.')) hacer({ accion: 'borrarTodo' }); };
-addEventListener('pagehide', colgar);
+addEventListener('pagehide', () => colgar());
+if (CASA) { document.documentElement.dataset.casa = ''; addEventListener('message', e => { if (e.source === parent && e.origin === location.origin && e.data && e.data.casa === 'cuelga') colgar(); }); if (clave()) llamar().catch(() => { }); else pedirClave(); }
 </script>
 </body>
 </html>

@@ -121,8 +121,10 @@ export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
     const t = imagenes.load(imagen + V, x => { m.scale.set(alto * x.image.width / x.image.height, alto, 1); }); t.colorSpace = SRGBColorSpace;
     const m = new Mesh(new PlaneGeometry(1, 1, 1, 24).translate(0, .5, 0), new MeshBasicMaterial({ map: t, transparent: true, alphaTest: .35, color: new Color(1.0, .90, .78) })), reloj = { value: 0 };
     m.material.onBeforeCompile = k => { k.uniforms.t = reloj; k.vertexShader = k.vertexShader.replace('#include <common>', '#include <common>\nuniform float t;').replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.x += (sin(t * .7) * .012 + sin(t * .31 + 1.) * .008) * uv.y * uv.y; transformed.y += sin(t * 1.5) * .0022 * smoothstep(.45, .75, uv.y);'); };      // respira y se balancea
-    animados.push({ uniforms: { t: reloj } }); m.position.copy(v3(a[0], a[1], planta)); m.renderOrder = 1; escena.add(m); const z = new Mesh(new PlaneGeometry(1.05, .72).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: mapaSombra, transparent: true, depthWrite: false, toneMapped: false })); z.position.copy(v3(a[0], a[1], planta + .035)); escena.add(z); gente.push({ id, nombre, m, a, planta });
+    animados.push({ uniforms: { t: reloj } }); m.position.copy(v3(a[0], a[1], planta)); m.renderOrder = 1; escena.add(m); const z = new Mesh(new PlaneGeometry(1.05, .72).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: mapaSombra, transparent: true, depthWrite: false, toneMapped: false })); z.position.copy(v3(a[0], a[1], planta + .035)); escena.add(z); gente.push({ id, nombre, m, a, planta, z });
   }
+  function quitarPersona(id) { const i = gente.findIndex(g => g.id === id); if (i < 0) return; const [g] = gente.splice(i, 1); escena.remove(g.m, g.z); if (g.m.material.map) g.m.material.map.dispose(); g.m.material.dispose(); g.m.geometry.dispose(); }
+  function moverPersona(p) { quitarPersona(p.id); ponerPersona(p); }
 
   // --- Andar: por dónde se puede y el camino más corto
   const plantas = datos.andar.map(p => ({ ...p, w: p.filas[0].length, h: p.filas.length })), celda = (p, x, y) => [Math.floor((x - p.x) / p.paso), Math.floor((y - p.y) / p.paso)], libre = (p, i, j) => i >= 0 && j >= 0 && i < p.w && j < p.h && p.filas[j][i] === '1', centro = (p, i, j) => [p.x + (i + .5) * p.paso, p.y + (j + .5) * p.paso];
@@ -130,7 +132,7 @@ export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
   function ve(p, a, b) { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 2) + 1; for (let k = 0; k <= n; k++) if (!libre(p, Math.round(a[0] + (b[0] - a[0]) * k / n), Math.round(a[1] + (b[1] - a[1]) * k / n))) return false; return true; }
   function camino(n, de, hasta) {
     const p = plantas[n], s = cerca(p, ...de), f = cerca(p, ...hasta); if (!s || !f) return null;
-    const N = p.w * p.h, g = new Float32Array(N).fill(1e9), v = new Int32Array(N).fill(-1), cola = [[0, s[1] * p.w + s[0]]], meta = f[1] * p.w + f[0]; g[cola[0][1]] = 0;
+    const N = p.w * p.h, g = new Float64Array(N).fill(1e9), v = new Int32Array(N).fill(-1), cola = [[0, s[1] * p.w + s[0]]], meta = f[1] * p.w + f[0]; g[cola[0][1]] = 0;
     const sube = i => { while (i) { const q = (i - 1) >> 1; if (cola[q][0] <= cola[i][0]) break; [cola[q], cola[i]] = [cola[i], cola[q]]; i = q; } }, saca = () => { const x = cola[0], u = cola.pop(); if (cola.length) { cola[0] = u; let i = 0; for (; ;) { let c = 2 * i + 1; if (c >= cola.length) break; if (c + 1 < cola.length && cola[c + 1][0] < cola[c][0]) c++; if (cola[i][0] <= cola[c][0]) break; [cola[i], cola[c]] = [cola[c], cola[i]]; i = c; } } return x; };
     while (cola.length) { const [, k] = saca(); if (k === meta) break; const i = k % p.w, j = (k / p.w) | 0; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { if (!a && !b || !libre(p, i + a, j + b) || !libre(p, i + a, j) || !libre(p, i, j + b)) continue; const q = (j + b) * p.w + i + a, c = g[k] + Math.hypot(a, b); if (c < g[q]) { g[q] = c; v[q] = k; cola.push([c + Math.hypot(f[0] - i - a, f[1] - j - b), q]); sube(cola.length - 1); } } }
     if (meta !== s[1] * p.w + s[0] && v[meta] < 0) return null;
@@ -204,7 +206,7 @@ export async function abrirCasa({ lienzo, alAvanzar, alLlegar, alAndar }) {
   }
   gl.setAnimationLoop(ms => { if (!quieto || gl.xr.isPresenting) cuadro(ms); });
   alAvanzar(1);
-  return { viajar, ponerPersona, gafas: hayGafas ? gafas : null, get sitio() { return sitio < 0 ? '' : CUARTOS[sitio][5]; }, get andando() { return ruta.length > 0; }, pausa(si) { quieto = si; }, _: { pos, gl, escena, cuadro, mira: (g, h) => { giro = g; altura = h; }, fija: (x, y, z, g, h) => { pos.set(x, y, z); planta = z > 2 ? 1 : 0; ruta = []; alFinal = null; giro = g; altura = h; } } };
+  return { viajar, ponerPersona, moverPersona, quitarPersona, gafas: hayGafas ? gafas : null, get sitio() { return sitio < 0 ? '' : CUARTOS[sitio][5]; }, get andando() { return ruta.length > 0; }, pausa(si) { quieto = si; }, _: { pos, gl, escena, cuadro, mira: (g, h) => { giro = g; altura = h; }, fija: (x, y, z, g, h) => { pos.set(x, y, z); planta = z > 2 ? 1 : 0; ruta = []; alFinal = null; giro = g; altura = h; } } };
 }
 
 // Las pantallas del estudio: velas de mentira, solo para ambientar

@@ -422,6 +422,10 @@ async function syncAnastasiaCasa(casa) {
     return fsPatchDoc('anastasia_v1', 'casa', casa);
 }
 
+// Los recados entre las que viven en la casa (anastasia/hogar.js), aparte de la memoria de cada una
+async function loadHogar() { return isConfigured() ? fsGetDoc('anastasia_v1', 'hogar') : null; }
+async function syncHogar(hogar) { return isConfigured() && hogar ? fsPatchDoc('anastasia_v1', 'hogar', hogar) : false; }
+
 async function saveAnastasiaClosedTrade(trade) {
     if (!isConfigured() || !trade) return false;
     const rawId = (trade.real && trade.real.positionId) || trade.dealId || `${trade.casilla || 'op'}_${trade.cerrada || Date.now()}`;
@@ -478,6 +482,8 @@ module.exports = {
     syncAnastasiaState,
     loadAnastasiaCasa,
     syncAnastasiaCasa,
+    loadHogar,
+    syncHogar,
     saveAnastasiaClosedTrade,
     queryAnastasiaClosedTrades,
     _test: { toFsValue, fromFsValue }
