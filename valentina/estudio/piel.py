@@ -17,7 +17,7 @@ CEJAS = [[70, 63, 105, 66, 107, 55, 65, 52, 53, 46], [300, 293, 334, 296, 336, 2
 OJO = [[33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7], [263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249]]
 LABIO = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146]
 BOCA = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95]
-LUZ = .62                                                  # la luz del estudio aclara la piel: el color de verdad es más oscuro que el de la foto
+LUZ = .72                                                  # la luz del estudio aclara la piel: el color de verdad es más oscuro que el de la foto
 TONO = np.array([176, 131, 106]) / 255.                      # piel canela de la foto, sin la luz del restaurante
 
 

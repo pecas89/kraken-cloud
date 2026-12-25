@@ -1,5 +1,5 @@
 """Se ejecuta dentro de Unreal con tarjeta gráfica, igual que ue_foto.py, y después lo llama para sacar las fotos.
-   Acerca el color a su foto: ojos marrón oscuro, cejas llenas, pestañas, piel canela, maquillaje suave y cuerpo de mujer. Cada paso va por separado."""
+   Acerca el color a su foto: ojos verdes, cejas llenas, pestañas, piel clara, pelo castaño, maquillaje suave y cuerpo de mujer. Cada paso va por separado."""
 import json, traceback
 import unreal
 
@@ -36,7 +36,7 @@ def ojos():
     for lado in ('eye_left', 'eye_right'):
         o = a.get_editor_property(lado); i = o.get_editor_property('iris')
         antes[lado] = {n: str(i.get_editor_property(n)) for n in ('primary_color_u', 'primary_color_v', 'secondary_color_u', 'secondary_color_v', 'global_saturation', 'global_tint')}
-        pon(i, primary_color_u=.9, primary_color_v=.56, secondary_color_u=.98, secondary_color_v=.4, global_tint=C(.42, .25, .15, 1), global_saturation=1.1); pon(o, iris=i); pon(a, **{lado: o})      # el tinte multiplica: oscurece el ámbar hasta marrón
+        pon(i, primary_color_u=.9, primary_color_v=.56, secondary_color_u=.98, secondary_color_v=.4, global_tint=C(.42, .85, .55, 1), global_saturation=1.); pon(o, iris=i); pon(a, **{lado: o})      # el tinte multiplica: lleva el ámbar de Epic a verde
     s.commit_eyes_settings(p, a); return antes
 
 
@@ -51,7 +51,7 @@ def maquillaje():
     a = p.get_editor_property('makeup_settings')
     l = a.get_editor_property('lips'); tl = [n for n in dir(unreal.MetaHumanCharacterLipsMakeupType) if n.isupper()]; b = a.get_editor_property('blush'); tb = [n for n in dir(unreal.MetaHumanCharacterBlushMakeupType) if n.isupper()]
     tipo = lambda c, ns: getattr(c, next(n for n in ns if n != 'NONE'))
-    pon(l, type=tipo(unreal.MetaHumanCharacterLipsMakeupType, tl), color=C(.42, .13, .12, 1), opacity=.35, roughness=.45); pon(b, type=tipo(unreal.MetaHumanCharacterBlushMakeupType, tb), color=C(.6, .2, .15, 1), intensity=.15)
+    pon(l, type=tipo(unreal.MetaHumanCharacterLipsMakeupType, tl), color=C(.55, .22, .20, 1), opacity=.3, roughness=.45); pon(b, type=tipo(unreal.MetaHumanCharacterBlushMakeupType, tb), color=C(.6, .2, .15, 1), intensity=.15)
     pon(a, lips=l, blush=b); s.commit_makeup_settings(p, a); return {'labios': tl, 'colorete': tb}
 
 
@@ -78,7 +78,7 @@ def color_pelo():
     s.assemble_for_preview(character=p); col = s.get_preview_collection(p); d = col.default_instance; r = {}
     for ruta in d.get_instance_parameter_item_paths():
         ps = {str(x.name): x for x in d.get_instance_parameters(item_path=ruta)}; t = str(ruta.export_text()); ceja = 'yebrow' in t; r[t[-160:]] = sorted(ps)
-        for n, v in ({'Melanin': 1., 'Redness': .15, 'Lightness': 0., 'Whiteness': 0.} if ceja else {'Melanin': .84, 'Redness': .3}).items():
+        for n, v in ({'Melanin': .75, 'Redness': .25, 'Lightness': 0., 'Whiteness': 0.} if ceja else {'Melanin': .52, 'Redness': .38}).items():
             if n in ps: ps[n].set_float(value=v)
     s.on_edit_preview_collection(p); return r
 
