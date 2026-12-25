@@ -30,3 +30,6 @@ functions/valentina_memoria.json
 functions/lab_cache/
 functions/lab_noche_resultado.json
 __pycache__/
+
+valentina/directo/medios/
+valentina/retrato/cara_v.py

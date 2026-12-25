@@ -1,0 +1,10 @@
+{
+  "name": "valentina-directo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "La página donde Pedro habla con Valentina",
+  "main": "servidor.js",
+  "scripts": { "start": "node servidor.js", "test": "node --test" },
+  "dependencies": { "ws": "^8.18.0" },
+  "engines": { "node": ">=22" }
+}

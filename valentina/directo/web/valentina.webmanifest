@@ -1,0 +1,1 @@
+{ "name": "Valentina", "short_name": "Valentina", "start_url": "/", "display": "standalone", "background_color": "#1b130c", "theme_color": "#1b130c", "icons": [{ "src": "/medios/icono.jpg", "sizes": "512x512", "type": "image/jpeg" }] }
