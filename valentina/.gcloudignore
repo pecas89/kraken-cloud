@@ -1,0 +1,14 @@
+# Solo sube lo que usa el Dockerfile. Existe para que gcloud no siga el .gitignore, que deja fuera directo/medios
+*
+!Dockerfile
+!cabeza.js
+!caracter.js
+!memoria.js
+!directo/
+!directo/package.json
+!directo/package-lock.json
+!directo/servidor.js
+!directo/web/
+!directo/web/**
+!directo/medios/
+!directo/medios/**

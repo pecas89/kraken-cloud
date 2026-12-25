@@ -12,7 +12,7 @@ const { WebSocketServer } = require('ws');
 const { Cabeza } = require('../cabeza');
 
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.jpg': 'image/jpeg', '.webm': 'video/webm', '.webmanifest': 'application/manifest+json' };
-const WEB = path.join(__dirname, 'web'), CALLADOS = 45000, MAXIMO = 60 * 60000;
+const WEB = path.join(__dirname, 'web'), CALLADOS = 45000, MAXIMO = 55 * 60000;
 const igual = (a, b) => { const h = x => crypto.createHash('sha256').update(String(x)).digest(); return crypto.timingSafeEqual(h(a), h(b)); };
 
 function crear({ llave = process.env.VALENTINA_LLAVE, nueva = () => new Cabeza(), medios = process.env.VALENTINA_MEDIOS || path.join(__dirname, 'medios') } = {}) {
@@ -35,7 +35,7 @@ function crear({ llave = process.env.VALENTINA_LLAVE, nueva = () => new Cabeza()
         let cabeza = null, dentro = false, callados = null;
         const di = m => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
         const fuera = motivo => { di({ tipo: 'fuera', motivo }); ws.close(1000); };
-        const sinLlave = setTimeout(() => ws.close(1008), 10000), tope = setTimeout(() => fuera('Llevamos una hora. Vuelve a llamarme cuando quieras.'), MAXIMO);
+        const sinLlave = setTimeout(() => ws.close(1008), 10000), tope = setTimeout(() => fuera('Llevamos casi una hora. Vuelve a llamarme cuando quieras.'), MAXIMO);
         const cuenta = () => { clearTimeout(callados); callados = setTimeout(() => cabeza && cabeza.silencio(), CALLADOS); };
 
         async function entrar(m) {
@@ -65,8 +65,9 @@ function crear({ llave = process.env.VALENTINA_LLAVE, nueva = () => new Cabeza()
         ws.on('close', () => { [sinLlave, tope, callados].forEach(clearTimeout); if (actual === ws.suya) actual = null; if (cabeza) { const c = cabeza; cabeza = null; c.colgar(); } });
         ws.on('error', () => { });
     });
+    servidor.despedir = () => { if (actual) actual(); servidor.close(); };   // Google apaga la máquina: se cuelga bien, para que guarde el resumen
     return servidor;
 }
 
 module.exports = { crear };
-if (require.main === module) { const p = +(process.env.PORT || 8080); crear().listen(p, () => console.log('Valentina en directo en el puerto', p)); }
+if (require.main === module) { const p = +(process.env.PORT || 8080); const s = crear(); s.listen(p, () => console.log('Valentina en directo en el puerto', p)); process.on('SIGTERM', () => { s.despedir(); setTimeout(() => process.exit(0), 8000); }); }
