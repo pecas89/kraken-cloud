@@ -113,10 +113,11 @@ Pedro ha rechazado todas las caras rehechas, también la mejor: su foto girada d
 
 Lo que hay ahora es **su foto original sin tocar**: recortada (`retrato/silueta.png.enc`) y puesta delante de un cuarto vacío (`retrato/cuarto-vacio.png.enc`), en `retrato/en-cuarto.png.enc`. Para moverla, LivePortrait en la postura de la foto, sin girarla de frente: ahí conserva 0,97. Falta que Pedro la apruebe. Los `.enc` usan la misma clave que `estudio/foto.png.enc`.
 
-## Qué falta (25-12, 7:45)
+## Qué falta (25-12, 11:50)
 
-1. Que Pedro diga si le gusta cómo habla y si se publica. **No publicar sin su sí**: es un servicio nuevo en su Google Cloud y gasta.
-2. Publicar `directo/` (página para hablar con ella; ver su `README.md`) con https, su llave, una clave de Gemini y la memoria en un sitio que no se borre. Lo previsto es Cloud Run en `valentina-holding-p6`.
-3. Probarla con Gemini de verdad. El nombre del modelo (`VALENTINA_MODELO`) y los precios están sin confirmar en la web oficial.
-4. A gusto de Pedro: pelo marrón y ojos verdes (solo el color, a mano, y rehacer los clips), su cuarto de verdad de fondo, modo noche (voz más suave, luz baja, ropa elegante).
-5. Unreal queda para la casa 3D (rama de Anastasia, `deploy/estudio/casa3d`). Para la cara, como mucho una prueba más con su cuenta de Epic.
+Pedro ha visto el vídeo en el que habla (`retrato/habla.py`) y le gusta: **esa es la cara, no tocarla.**
+
+1. **Publicar `directo/`: parado por decisión suya.** En el portátil le preguntaron si se publicaba y eligió «No, todavía no» (25-12, 11:44). No publicar, ni crear claves o servicios, hasta que diga que sí. El paquete está listo: `Dockerfile`, `.gcloudignore` y `directo/prueba.js`, que la llama de verdad y dice si contesta. Lo previsto es Cloud Run en `valentina-holding-p6`, con la memoria en un cubo privado.
+2. Probarla con Gemini de verdad. El nombre del modelo (`VALENTINA_MODELO`) y los precios están sin confirmar en la web oficial.
+3. A gusto de Pedro: pelo marrón y ojos verdes (solo el color, a mano, y rehacer los clips), su cuarto de verdad de fondo, modo noche (voz más suave, luz baja, ropa elegante).
+4. Unreal queda para la casa 3D (rama de Anastasia, `deploy/estudio/casa3d`).
