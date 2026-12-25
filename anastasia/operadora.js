@@ -92,7 +92,8 @@ module.exports = function operadora(casa) {
         for (const k of claves) {
             try {
                 const sym = await mercado.resolver(k); if (!sym || sym.fuera) continue;
-                const l = await mercado.analizar(sym), i = interes(l), avisos = [];
+                const l = await mercado.analizar(sym); if (!l.abierto) continue;      // festivo: por la hora parece abierto, pero no se mueve
+                const i = interes(l), avisos = [];
                 for (const x of papel.filter(x => x.activo === k).slice(-3)) {
                     const v = mercado.cerradas(await mercado.velas(sym, x.regla.marco), x.regla.marco), s = taller.senalAhora(v, x.regla);
                     if (s) { avisos.push(`tu estrategia en papel «${x.regla.nombre}» da ${s} en ${x.regla.marco} (en papel lleva ${x.papel.n} operaciones, ${signo(x.papel.total || 0)} R)`); i.puntos += 2; }
@@ -126,7 +127,7 @@ module.exports = function operadora(casa) {
             if (d.impide) claves = mias.map(p => p.activo);
             if (!claves.length) return { hecho, texto: d.impide ? `hoy no puedes abrir: ${d.impide}` : 'no hay ningún mercado abierto de los vuestros' };
             const c = await criba(claves, d), miro = c.filter(x => x.mia || x.puntos >= CRIBA || activo).slice(0, 5 + mias.length);
-            if (!miro.length) { const x = apuntar('espera', `${c.length} mercados mirados y ninguno claro. Espero.`); return { hecho, texto: x.texto }; }
+            if (!miro.length) { const x = apuntar('espera', c.length ? `${c.length} mercados mirados y ninguno claro. Espero.` : 'Por la hora deberían estar abiertos, pero no se mueven: será festivo. Espero.'); return { hecho, texto: x.texto }; }
             const r = await pensar(`Es ${casa.cuando(new Date().toISOString())} en Italia.${motivo ? ` Miras ahora porque: ${motivo}.` : ''}\n${d.impide ? `Hoy no puedes abrir nada nuevo: ${d.impide}. Solo cuidas lo abierto; "nueva" es "esperar".` : 'Puedes abrir una como mucho en esta mirada, o ninguna.'}\n\n${libreta(d)}\n\nLO QUE TIENES ABIERTO:\n${mias.map(pos).join('\n') || 'nada'}\n\nLO QUE HAS ESCRITO HACE POCO:\n${T().diario.slice(-6).map(x => `${casa.cuando(x.a)}: ${x.texto}`).join('\n') || 'nada'}\n\nGRÁFICOS QUE MERECE LA PENA MIRAR:\n${miro.map(x => `${mercado.contar(x.l)}\nPor qué lo miras: ${x.por || 'lo tienes abierto'}.`).join('\n\n')}\n\nEL RESTO, SIN NADA ESPECIAL: ${c.filter(x => !miro.includes(x)).map(x => `${x.k} ${x.l.marcos['1H'] ? x.l.marcos['1H'].tendencia.split(',')[0] : ''}`).join(', ') || 'ninguno'}.\n\n"lectura": cómo ves el mercado en una o dos frases. "gestion": una línea por cada operación abierta. "nueva": lo que decides.`, DECIDE);
             for (const g of (r.gestion || []).filter(g => g.que !== 'dejar')) {
                 const p = mias.find(x => x.casilla === g.casilla); if (!p) continue;

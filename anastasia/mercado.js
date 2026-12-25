@@ -88,6 +88,8 @@ function leer(b, tf) {
     return { precio, tendencia: tendencia(c, e20, e50, e200, i), ema20: e20[i], ema50: e50[i], ema200: Number.isNaN(e200[i]) ? null : e200[i], rsi: calc.rsi(c, 14)[i], atr: a, atrPct: 100 * a / precio, banda, macd: mm.linea[i] - mm.senal[i], volumen: v ? q[i].v / v : null, vela: vela(q, i, a), cerrada: new Date(q[i].t + MARCOS[tf].ms).toISOString() };
 }
 
+/** En festivo el reloj dice «abierto», pero no salen velas nuevas. */
+const parado = m => !!m && Date.now() - Date.parse(m.cerrada) > 40 * 60e3;
 /** Los cinco marcos de una empresa, de una vez. */
 const lecturas = new Map(), recientes = new Map();
 /** La última lectura, si no es vieja, sin esperar a nadie. */
@@ -102,7 +104,7 @@ async function analizar(sym) {
         if (!Object.keys(marcos).length) throw Object.assign(new Error(bs[0].error || 'Sin velas.'), { codigo: 502 });
         const base = marcos['5m'] || marcos['15m'] || marcos['1H'] || marcos['4H'] || marcos['1D'], precio = base.precio, a = (marcos['1H'] || base).atr;
         const n = niveles([...(H ? giros(H.slice(-250)) : []), ...(H4 ? giros(H4.slice(-150)) : []), ...(D ? giros(D.slice(-120), 3) : [])], precio, (marcos['4H'] || marcos['1H'] || base).atr || a);
-        const r = { activo: sym.clave, nombre: sym.desc || sym.nombre, digitos: sym.digits == null ? 2 : sym.digits, precio, abierto: catalogo.enSesionActivo(sym), marcos, ...n, a: new Date().toISOString() };
+        const r = { activo: sym.clave, nombre: sym.desc || sym.nombre, digitos: sym.digits == null ? 2 : sym.digits, precio, abierto: catalogo.enSesionActivo(sym) && !parado(marcos['5m']), marcos, ...n, a: new Date().toISOString() };
         if (D && D.length > 1) {
             const u = D[D.length - 1], y = D[D.length - 2], año = D.slice(-252);
             Object.assign(r, { cambioDia: 100 * (u.c / y.c - 1), ayer: { alto: y.h, bajo: y.l, cierre: y.c }, año: { alto: Math.max(...año.map(x => x.h)), bajo: Math.min(...año.map(x => x.l)), velas: año.length } });

@@ -82,6 +82,10 @@ test('mira, decide y abre ella sola; después lo cuenta en su diario', async () 
     assert.match(o.contexto(), /operas tú sola[\s\S]*compra de NVDA[\s\S]*Abro compra/); const d = o.diario(); assert.equal(d.abiertas.length, 1); assert.match(d.nota.texto, /Aún no ha cerrado/);
 });
 test('esperar es una decisión: no se amontona ni gasta de más', async () => { const { e, o } = nueva(); ia = [espera, espera]; await o.ronda(); await o.ronda(); assert.equal(E.abiertas.length, 0); assert.equal(e.trading.diario.length, 1); assert.equal(e.trading.diario[0].tipo, 'espera'); assert.equal(dichos.length, 2); });
+test('en festivo no se cree que el mercado está abierto ni gasta en mirarlo', async () => {
+    const { e, o } = nueva(), h = broker.historia; broker.historia = async (id, tf, n) => { const r = await h(id, tf, n); return { bars: r.bars.map(x => ({ ...x, t: x.t - 18 * 36e5 })) }; };
+    try { ia = [abrir(), sigo()]; const r = await o.ronda(); assert.equal(dichos.length, 0); assert.equal(E.abiertas.length, 0); assert.match(r.texto, /será festivo/); assert.equal((await mercado.analizar(await mercado.resolver('NVDA'))).abierto, false); assert.equal(e.trading.diario.length, 1); } finally { broker.historia = h; }
+});
 test('una respuesta absurda de la IA no abre nada', async () => {
     for (const [a, b, por] of [[abrir({ seguridad: 5 })], [abrir({ activo: 'MSFT' }), null, /sin tener su gráfico/], [abrir({ lado: 'ninguno' })], [abrir(), sigo({ sigo: false }), /echado atrás/], [abrir(), sigo({ lado: 'venta', stop: 102, objetivo: 95 }), /echado atrás/], [abrir(), sigo({ stop: 101 }), /lado equivocado/], [abrir(), sigo({ stop: 0 }), /lado equivocado/], [abrir(), sigo({ objetivo: 101 }), /gana poco/], [abrir(), sigo({ stop: 99.95 }), /ruido/]]) { limpio(); const { o } = nueva(); ia = [a, b]; const r = await o.ronda(); assert.equal(E.abiertas.length, 0); if (por) assert.match(r.texto, por); }
     limpio(); const { o } = nueva(); ia = [null]; await assert.rejects(o.ronda(), /la IA no contesta/); ia = [espera]; assert.ok((await o.ronda()).texto, 'y puede volver a mirar');
