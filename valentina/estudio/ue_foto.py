@@ -5,7 +5,7 @@ import unreal
 
 B, RUTA, NIVEL = '/proyecto/base', '/Game/Valentina/Valentina', '/Game/Valentina/Estudio'
 ANCHO, ALTO = 1080, 1350
-MOMENTOS = [25, 90, 240]                                   # segundos desde que la escena está lista
+MOMENTOS = [25, 120]                                       # segundos desde que la escena está lista
 PELO = {'Hair': {'Melanin': .82, 'Redness': .3}, 'Eyebrows': {'Melanin': .85, 'Redness': .25}}
 info, V = {}, unreal.Vector
 s = unreal.get_editor_subsystem(unreal.MetaHumanCharacterEditorSubsystem); act = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
@@ -47,7 +47,7 @@ def camara(mundo, donde, hacia, campo):
     c.set_editor_property('texture_target', t); c.set_editor_property('capture_source', unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR); c.set_editor_property('fov_angle', campo)
     c.set_editor_property('capture_every_frame', False); c.set_editor_property('capture_on_movement', False); c.set_editor_property('always_persist_rendering_state', True)
     q = c.get_editor_property('post_process_settings')
-    for k, v in (('auto_exposure_method', unreal.AutoExposureMethod.AEM_HISTOGRAM), ('auto_exposure_bias', .3), ('auto_exposure_speed_up', 20.), ('auto_exposure_speed_down', 20.), ('motion_blur_amount', 0.), ('vignette_intensity', .25)):
+    for k, v in (('auto_exposure_method', unreal.AutoExposureMethod.AEM_HISTOGRAM), ('auto_exposure_bias', -.35), ('auto_exposure_speed_up', 20.), ('auto_exposure_speed_down', 20.), ('motion_blur_amount', 0.), ('vignette_intensity', .25)):
         q.set_editor_property('override_' + k, True); q.set_editor_property(k, v)
     c.set_editor_property('post_process_settings', q); return c, t
 
@@ -68,7 +68,7 @@ def monta():
     prueba('guardar', lambda: unreal.EditorAssetLibrary.save_asset(RUTA, only_if_is_dirty=False))
     r = [v for v in s.get_face_landmarks(p)]; c = V(*[sum(getattr(v, k) for v in r) / len(r) for k in 'xyz']); o, e = a.get_actor_bounds(False); y = 1 if c.y > 0 else -1
     anota('sitio', {'cara': [round(c.x, 1), round(c.y, 1), round(c.z, 1)], 'centro': [round(o.x), round(o.y), round(o.z)], 'medio tamaño': [round(e.x), round(e.y), round(e.z)], 'mallas': [f'{type(k).__name__} {k.get_name()}' for k in a.get_components_by_class(unreal.PrimitiveComponent)]})
-    luz(V(90, y * 150, c.z + 60), c, 60, 90, 120, 5200); luz(V(-130, y * 130, c.z + 5), c, 16, 150, 150, 5800); luz(V(-90, -y * 120, c.z + 70), c, 70, 40, 120, 4300)      # principal, relleno y contraluz
+    luz(V(90, y * 150, c.z + 60), c, 34, 120, 150, 5400); luz(V(-130, y * 130, c.z + 5), c, 20, 180, 180, 5800); luz(V(-90, -y * 120, c.z + 70), c, 45, 40, 120, 4600)      # principal, relleno y contraluz
     fondo(V(0, -y * 260, c.z), c)
     def pos(g, d, z=0.): g = math.radians(g); return V(c.x + d * math.sin(g), c.y + y * d * math.cos(g), c.z + z)
     return {'frente': camara(mundo, pos(0, 170, 2), c - V(0, 0, 6), 16), 'tres_cuartos': camara(mundo, pos(35, 170, 2), c - V(0, 0, 6), 16), 'cerca': camara(mundo, pos(0, 170, 0), c, 9.5)}, mundo
