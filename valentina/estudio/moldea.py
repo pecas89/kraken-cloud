@@ -1,8 +1,9 @@
 """Moldea la cara base de MetaHuman sobre la cabeza 3D de Valentina y conserva el orden de sus puntos, que es lo que pide Unreal.
 
-  python moldea.py BASE CABEZA.npz PUNTOS.task SALIDA
+  python moldea.py BASE CABEZA.npz PUNTOS.task SALIDA [PESO]
     BASE     prefijo de los .v y .i que saca ue_base.py (coordenadas de Unreal: X derecha, Y hacia la cámara, Z arriba, en cm)
     CABEZA   v (n×3: x derecha, y arriba, z hacia la cámara) y f (caras); si trae «foto» (478×3, los puntos de su foto), los rasgos salen de ahí
+    PESO     cuánto manda el volumen de la cabeza 3D: 1 es todo; con una base de mujer, 0.3 conserva su piel lisa y sus formas
     SALIDA   escribe SALIDA.v y SALIDA.png (antes, objetivo y después, de frente y de lado)
 """
 import json
@@ -115,7 +116,7 @@ def rasgos_foto(foto, pb, pt, dentro, visible):
     r[LABIOS, 2] = pb[LABIOS, 2] + np.nanmean((pt - pb)[alrededor, 2]); return r                                                  # los labios de la cabeza 3D son planos: se deja el relieve de la base
 
 
-def moldea(v0, f0, vt, ft, busca, dice=print, foto=None):
+def moldea(v0, f0, vt, ft, busca, dice=print, foto=None, manda=1.):
     cortes = piezas(f0, len(v0)); nc = cortes[1]; todo = v0; fc = f0[(f0 < nc).all(1)]; v0 = v0[:nc]        # se moldea solo la piel; ojos, dientes y pestañas la siguen después
     pb, pt = puntos3d(todo, f0, busca, 'la base'), puntos3d(vt, ft, busca, 'la cabeza')
     vale = ~(np.isnan(pb[:, 0]) | np.isnan(pt[:, 0])); dentro = vale.copy(); dentro[OVALO] = False
@@ -145,7 +146,7 @@ def moldea(v0, f0, vt, ft, busca, dice=print, foto=None):
             v = v0 + D; i = np.where(zona)[0]; dc, ic = arbol.query(v[i]); nv = normales(v, fc)[i]
             h = ((vb[ic] - v[i]) * nt[ic]).sum(1, keepdims=True) * nt[ic]; lado = np.linalg.norm(vb[ic] - v[i] - h, axis=1)      # solo a lo largo de la normal: que resbale
             ok = (dc < 1.2) & ((nv * nt[ic]).sum(1) > .6) & (lado < .2); i, ic, dc, h = i[ok], ic[ok], dc[ok], h[ok]               # si el vecino queda de lado, es que ahí ya no hay piel
-            w = wc * fuerza[i] / (1 + (dc / .4) ** 2)
+            w = manda * wc * fuerza[i] / (1 + (dc / .4) ** 2)
             C = sparse.csc_matrix((w, (i, i)), (n, n)); obj = np.zeros_like(v0); obj[i] = (D[i] + h) * w[:, None]; A = A + C; b = b + obj
         D = splu(A.tocsc()).solve(np.asarray(b)); v = v0 + D
         dice(f'  paso {paso}: rasgos a {np.linalg.norm((P @ D - dP) / peso[jj, None], axis=1).mean():.3f} cm' + (f', piel a {np.median(dc):.3f} cm en {len(i)} puntos' if wc else ''))
@@ -177,6 +178,6 @@ if __name__ == '__main__':
         if busca(dibuja(v0, f)[0]) is not None: break
     else:
         Image.fromarray(np.hstack([dibuja(v0, f)[0], dibuja(v0, f, 90)[0]])).save(salida + '.png'); sys.exit('No encuentro la cara en la base; mira ' + salida + '.png')
-    v1, vt = moldea(v0, f, vt, ft, busca, foto=z['foto'].astype(float) if 'foto' in z else None)
+    v1, vt = moldea(v0, f, vt, ft, busca, foto=z['foto'].astype(float) if 'foto' in z else None, manda=float(sys.argv[5]) if len(sys.argv) > 5 else 1.)
     (v1 * signo)[:, [0, 2, 1]].astype(np.float32).tofile(salida + '.v'); json.dump(piezas(f0, len(ue)), open(salida + '.json', 'w'))
     compara(v0, v1, f, vt, ft, salida + '.png'); print('piezas', np.diff(piezas(f0, len(ue))).tolist()); print('escrito', salida)
