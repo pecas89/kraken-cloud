@@ -1010,7 +1010,7 @@ function pintarTrading(t, aviso) {
   $('trading').replaceChildren(); $('p-trading').textContent = aviso || (!t ? 'Ahora no se puede leer.' : `${t.nota.n ? `${t.nota.n} operaciones cerradas, ${t.nota.eur > 0 ? '+' : ''}${t.nota.eur.toLocaleString('es-ES', { minimumFractionDigits: 2 })} €. ` : ''}${t.nota.texto} Solo toca la cuenta demo, nunca tu dinero.`);
   if (!t) return;
   const b = document.createElement('button'); b.className = 'boton'; b.type = 'button'; b.textContent = 'Que opere sola en la demo'; b.setAttribute('aria-pressed', t.activa);
-  b.onclick = async () => { b.disabled = true; try { const f = await pedir('/anastasia/casa/accion', { accion: 'operarSola', si: !t.activa }); pintarTrading(f.trading, f.trading.activa ? 'Encendido: mira el mercado cada media hora, de 8 a 22, y decide ella.' : 'Apagado: no abrirá nada sola. Lo que tenga abierto sigue con su stop.'); } catch (e) { pintarTrading(t, e.message); } };
+  b.onclick = async () => { b.disabled = true; try { const f = await pedir('/anastasia/casa/accion', { accion: 'operarSola', si: !t.activa }); pintarTrading(f.trading, f.trading.activa ? 'Encendido: mira el mercado de día y de noche, y decide ella.' : 'Apagado: no abrirá nada sola. Lo que tenga abierto sigue con su stop.'); } catch (e) { pintarTrading(t, e.message); } };
   $('trading').append(b);
 }
 function pintarLlamadas(l, aviso) {

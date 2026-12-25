@@ -1,6 +1,6 @@
 /**
  * EL RELOJ DE ANASTASIA — a qué hora abre y cierra cada bolsa en hora de Italia, qué días es fiesta y cuáles cierran antes.
- * Los festivos salen de las reglas de cada bolsa (NYSE, Xetra, BME, Euronext y Londres) y de los que manda Pepperstone para cada activo.
+ * Los festivos salen de las reglas de cada bolsa (NYSE, Xetra, BME, Euronext, Londres, Sídney, Tokio y Hong Kong) y de los que manda Pepperstone para cada activo.
  * Son cuentas, no IA. Con dos avisos de «cerrado» manda el más prudente.
  */
 'use strict';
@@ -16,6 +16,13 @@ function pascua(y) {      // domingo de Pascua (Meeus)
     const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, g = Math.floor((8 * b + 13) / 25), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114;
     return iso(y, Math.floor(n / 31), n % 31 + 1);
 }
+// Hong Kong: fiestas que van con la luna. [año nuevo, Buda, bote del dragón, medio otoño, Chung Yeung]. Node las calcula, pero falla un día en el año nuevo de 2027
+const LUNA = { 2026: ['02-17', '05-24', '06-19', '09-25', '10-18'], 2027: ['02-06', '05-13', '06-09', '09-15', '10-08'], 2028: ['01-26', '05-02', '05-28', '10-03', '10-26'], 2029: ['02-13', '05-20', '06-16', '09-22', '10-16'], 2030: ['02-03', '05-09', '06-05', '09-12', '10-05'] };
+/** Si una fiesta cae en domingo, o encima de otra, pasa al primer día libre. */
+function correr(l) { const r = new Map(), pendientes = []; for (const [f, n] of l) if (semana(f) === 0 || r.has(f)) pendientes.push([f, n]); else r.set(f, n); for (const [f, n] of pendientes) { let g = f; while (semana(g) === 0 || r.has(g)) g = mas(g, 1); r.set(g, n); } return [...r]; }
+const habilAntes = f => { while (semana(f) === 0 || semana(f) === 6) f = mas(f, -1); return f; };      // ese día o el laborable anterior
+const navidad = y => { const v = semana(iso(y, 12, 25)); return [[v === 6 || v === 0 ? iso(y, 12, 27) : iso(y, 12, 25), 'Navidad'], [v === 5 || v === 6 ? iso(y, 12, 28) : iso(y, 12, 26), 'Boxing Day']]; };
+const nuevo = y => { const n = semana(iso(y, 1, 1)); return [n === 6 ? iso(y, 1, 3) : n === 0 ? iso(y, 1, 2) : iso(y, 1, 1), 'Año Nuevo']; };
 // Estados Unidos: si cae en domingo se pasa al lunes y si cae en sábado al viernes, salvo Año Nuevo
 const usa = (f, nuevo) => semana(f) === 0 ? mas(f, 1) : semana(f) === 6 ? (nuevo ? null : mas(f, -1)) : f;
 const FIESTAS = {
@@ -24,16 +31,33 @@ const FIESTAS = {
         antes: [[mas(gracias, 1), 'día después de Acción de Gracias', '13:00'], ...(cuatro >= 2 && cuatro <= 5 ? [[iso(y, 7, 3), 'víspera de la Independencia', '13:00']] : []), ...(nochebuena >= 1 && nochebuena <= 4 ? [[iso(y, 12, 24), 'Nochebuena', '13:00']] : [])] }; },
     DE: y => ({ cierra: [[iso(y, 1, 1), 'Año Nuevo'], [mas(pascua(y), -2), 'Viernes Santo'], [mas(pascua(y), 1), 'Lunes de Pascua'], [iso(y, 5, 1), 'Primero de Mayo'], [iso(y, 12, 24), 'Nochebuena'], [iso(y, 12, 25), 'Navidad'], [iso(y, 12, 26), 'San Esteban'], [iso(y, 12, 31), 'Nochevieja']], antes: [] }),
     ES: y => ({ cierra: [[iso(y, 1, 1), 'Año Nuevo'], [mas(pascua(y), -2), 'Viernes Santo'], [mas(pascua(y), 1), 'Lunes de Pascua'], [iso(y, 5, 1), 'Primero de Mayo'], [iso(y, 12, 25), 'Navidad'], [iso(y, 12, 26), 'San Esteban']], antes: [[iso(y, 12, 24), 'Nochebuena', '14:00'], [iso(y, 12, 31), 'Nochevieja', '14:00']] }),
-    UK: y => { const n = semana(iso(y, 1, 1)), v = semana(iso(y, 12, 25)); return {
-        cierra: [[n === 6 ? iso(y, 1, 3) : n === 0 ? iso(y, 1, 2) : iso(y, 1, 1), 'Año Nuevo'], [mas(pascua(y), -2), 'Viernes Santo'], [mas(pascua(y), 1), 'Lunes de Pascua'], [lunes(y, 5, 1), 'fiesta de mayo'], [ultimoLunes(y, 5), 'fiesta de primavera'], [ultimoLunes(y, 8), 'fiesta de verano'], [v === 6 || v === 0 ? iso(y, 12, 27) : iso(y, 12, 25), 'Navidad'], [v === 5 || v === 6 ? iso(y, 12, 28) : v === 0 ? iso(y, 12, 26) : iso(y, 12, 26), 'Boxing Day']],
-        antes: [[iso(y, 12, 24), 'Nochebuena', '12:30'], [iso(y, 12, 31), 'Nochevieja', '12:30']] }; },
+    UK: y => ({
+        cierra: [nuevo(y), [mas(pascua(y), -2), 'Viernes Santo'], [mas(pascua(y), 1), 'Lunes de Pascua'], [lunes(y, 5, 1), 'fiesta de mayo'], [ultimoLunes(y, 5), 'fiesta de primavera'], [ultimoLunes(y, 8), 'fiesta de verano'], ...navidad(y)],
+        antes: [[iso(y, 12, 24), 'Nochebuena', '12:30'], [iso(y, 12, 31), 'Nochevieja', '12:30']] }),
+    AU: y => ({
+        cierra: [nuevo(y), [semana(iso(y, 1, 26)) === 6 ? iso(y, 1, 28) : semana(iso(y, 1, 26)) === 0 ? iso(y, 1, 27) : iso(y, 1, 26), 'Día de Australia'], [mas(pascua(y), -2), 'Viernes Santo'], [mas(pascua(y), 1), 'Lunes de Pascua'], [iso(y, 4, 25), 'Anzac Day'], [lunes(y, 6, 2), 'cumpleaños del rey'], ...navidad(y)],
+        antes: [[habilAntes(iso(y, 12, 24)), 'víspera de Navidad', '14:10'], [habilAntes(iso(y, 12, 31)), 'fin de año', '14:10']] }),
+    JP: y => {
+        const e = x => Math.floor(x + .242194 * (y - 1980) - Math.floor((y - 1980) / 4)), l = [[iso(y, 1, 1), 'Año Nuevo'], [lunes(y, 1, 2), 'mayoría de edad'], [iso(y, 2, 11), 'fundación de Japón'], [iso(y, 2, 23), 'cumpleaños del emperador'], [iso(y, 3, e(20.8431)), 'equinoccio'], [iso(y, 4, 29), 'día de Showa'], [iso(y, 5, 3), 'Golden Week'], [iso(y, 5, 4), 'Golden Week'], [iso(y, 5, 5), 'Golden Week'], [lunes(y, 7, 3), 'día del mar'], [iso(y, 8, 11), 'día de la montaña'], [lunes(y, 9, 3), 'día de los mayores'], [iso(y, 9, e(23.2488)), 'equinoccio'], [lunes(y, 10, 2), 'día del deporte'], [iso(y, 11, 3), 'día de la cultura'], [iso(y, 11, 23), 'día del trabajo']];
+        const r = correr(l), s = new Set(r.map(x => x[0])); for (const f of [...s]) if (s.has(mas(f, 2)) && !s.has(mas(f, 1)) && semana(mas(f, 1)) % 6) r.push([mas(f, 1), 'día entre dos fiestas']);
+        return { cierra: [...r, [iso(y, 1, 2), 'Año Nuevo'], [iso(y, 1, 3), 'Año Nuevo'], [iso(y, 12, 31), 'Nochevieja']], antes: [] };
+    },
+    HK: y => {
+        const L = (LUNA[y] || []).map(x => `${y}-${x}`), p = pascua(y), a = L[0];
+        return {
+            cierra: correr([[iso(y, 1, 1), 'Año Nuevo'], ...(a ? [0, 1, 2].map(i => [mas(a, i), 'Año Nuevo chino']) : []), [mas(p, -2), 'Viernes Santo'], [mas(p, -1), 'Sábado Santo'], [mas(p, 1), 'Lunes de Pascua'], [iso(y, 4, y % 4 < 2 ? 4 : 5), 'Ching Ming'], [iso(y, 5, 1), 'Primero de Mayo'], ...(a ? [[L[1], 'día de Buda'], [L[2], 'bote del dragón'], [mas(L[3], 1), 'medio otoño'], [L[4], 'Chung Yeung']] : []), [iso(y, 7, 1), 'día de Hong Kong'], [iso(y, 10, 1), 'fiesta nacional de China'], [iso(y, 12, 25), 'Navidad'], [iso(y, 12, 26), 'San Esteban']]),
+            antes: [...(a ? [[mas(a, -1), 'víspera del Año Nuevo chino', '12:00']] : []), [iso(y, 12, 24), 'Nochebuena', '12:00'], [iso(y, 12, 31), 'Nochevieja', '12:00']]
+        };
+    },
     ORO: y => ({ cierra: [[iso(y, 1, 1), 'Año Nuevo'], [mas(pascua(y), -2), 'Viernes Santo'], [iso(y, 12, 25), 'Navidad']], antes: [] })
 };
 const BOLSAS = {
+    AU: { nombre: 'Sídney', zona: 'Australia/Sydney', abre: '10:00', cierra: '16:00', region: 'AS' }, JP: { nombre: 'Tokio', zona: 'Asia/Tokyo', abre: '09:00', cierra: '15:30', region: 'AS' }, HK: { nombre: 'Hong Kong', zona: 'Asia/Hong_Kong', abre: '09:30', cierra: '16:00', region: 'AS' },
     DE: { nombre: 'Fráncfort', zona: 'Europe/Berlin', abre: '09:00', cierra: '17:30', region: 'EU' }, ES: { nombre: 'Madrid', zona: 'Europe/Madrid', abre: '09:00', cierra: '17:30', region: 'EU' }, FR: { nombre: 'París', zona: 'Europe/Paris', abre: '09:00', cierra: '17:30', region: 'EU', fiestas: 'ES' },
     UK: { nombre: 'Londres', zona: 'Europe/London', abre: '08:00', cierra: '16:30', region: 'EU' }, US: { nombre: 'Wall Street', zona: 'America/New_York', abre: '09:30', cierra: '16:00', region: 'US' }
 };
-const REGIONES = { EU: { nombre: 'Europa', bolsas: ['DE', 'ES', 'UK'] }, US: { nombre: 'Wall Street', bolsas: ['US'] } };
+const REGIONES = { AS: { nombre: 'Asia', bolsas: ['AU', 'JP', 'HK'], turnos: ['AU', 'JP', 'HK'] }, EU: { nombre: 'Europa', bolsas: ['DE', 'ES', 'UK'], turnos: ['EU'] }, US: { nombre: 'Wall Street', bolsas: ['US'], turnos: ['US'] } };
+const grupo = turno => Object.keys(REGIONES).find(r => REGIONES[r].turnos.includes(turno)) || turno;      // Sídney, Tokio y Hong Kong se mueven juntas
 const memo = new Map();
 function fiestas(k, y) { const c = k + y; if (!memo.has(c)) { const f = FIESTAS[(BOLSAS[k] || {}).fiestas || k](y); memo.set(c, { cierra: new Map(f.cierra.filter(x => x[0])), antes: new Map(f.antes.map(([a, b, h]) => [a, { nombre: b, hora: h }])) }); } return memo.get(c); }
 
@@ -62,7 +86,7 @@ function region(r, ahora = Date.now()) {
     const s = REGIONES[r].bolsas.map(k => sesion(k, fechaEn(ahora, BOLSAS[k].zona))).filter(x => !x.cerrada);
     return s.length ? { abre: Math.min(...s.map(x => x.abre)), cierra: Math.max(...s.map(x => x.cierra)) } : null;
 }
-const cual = sym => sym.turno === 'US' ? 'US' : sym.turno === 'EU' ? { 'Europe/London': 'UK', 'Europe/Madrid': 'ES', 'Europe/Paris': 'FR' }[sym.zona] || 'DE' : null;
+const cual = sym => ['US', 'AU', 'JP', 'HK'].includes(sym.turno) ? sym.turno : sym.turno === 'EU' ? { 'Europe/London': 'UK', 'Europe/Madrid': 'ES', 'Europe/Paris': 'FR' }[sym.zona] || 'DE' : null;
 
 /** Los festivos que manda Pepperstone para ese activo: días desde 1970 y, a veces, segundos del día. Solo sirven para cerrar, nunca para abrir. */
 function fiestaBroker(sym, ahora) {
@@ -99,11 +123,15 @@ function reloj(ahora = Date.now()) {
 }
 /** Fiestas y cierres tempranos de los próximos días. */
 function proximas(ahora = Date.now(), dias = 12) {
-    const r = new Map();
-    for (let i = 0; i < dias; i++) for (const k of ['DE', 'ES', 'UK', 'US']) { const f = mas(fechaEn(ahora, ROMA), i), s = sesion(k, f), t = s.cerrada && s.cerrada !== 'fin de semana' ? `cerrada (${s.cerrada})` : s.antes ? `cierra a las ${hora(s.cierra)} (${s.antes})` : null; if (t) r.set(f, [...(r.get(f) || []), `${BOLSAS[k].nombre} ${t}`]); }
-    return [...r].map(([f, x]) => ({ fecha: f, texto: `${larga(Date.parse(f) + 12 * 36e5)}: ${x.join('; ')}` }));
+    const r = [];
+    for (let i = 0; i < dias; i++) {
+        const f = mas(fechaEn(ahora, ROMA), i), g = new Map();
+        for (const k of ['AU', 'JP', 'HK', 'DE', 'ES', 'UK', 'US']) { const s = sesion(k, f), t = s.cerrada && s.cerrada !== 'fin de semana' ? 'no abre' : s.antes ? `cierra a las ${hora(s.cierra)}` : null; if (t) g.set(t, [...(g.get(t) || []), BOLSAS[k].nombre]); }
+        if (g.size) r.push({ fecha: f, texto: `${larga(Date.parse(f) + 12 * 36e5)}: ${[...g].map(([t, n]) => `${n.length > 1 ? `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}` : n[0]} ${n.length > 1 ? t.replace('no abre', 'no abren').replace('cierra', 'cierran') : t}`).join('; ')}` });
+    }
+    return r;
 }
 function contar(ahora = Date.now()) {
     const p = proximas(ahora); return `EL RELOJ: ${larga(ahora)}, ${hora(ahora)} en Italia.\n${reloj(ahora).map(x => `${x.nombre}: ${x.texto}.`).join('\n')}\nFIESTAS CERCA: ${p.map(x => x.texto).join('. ') || 'ninguna en doce días'}.`;
 }
-module.exports = { BOLSAS, REGIONES, pascua, sesion, bolsa, region, cual, impide, reloj, proximas, contar, hora, dentro, fechaEn, instante };
+module.exports = { BOLSAS, REGIONES, grupo, pascua, sesion, bolsa, region, cual, impide, reloj, proximas, contar, hora, dentro, fechaEn, instante };

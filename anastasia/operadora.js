@@ -1,5 +1,5 @@
 /**
- * ANASTASIA OPERA — mira el mercado cada media hora, o antes si pasa algo, y decide ella si abre, cierra, protege o espera. Solo en la DEMO.
+ * ANASTASIA OPERA — las 24 horas: de noche Asia, de día Europa y Wall Street. Mira el mercado cada media hora (cada hora de noche), o antes si pasa algo, y decide ella si abre, cierra, protege o espera. Solo en la DEMO.
  * Cómo decide: 1) una criba sin IA de los mercados abiertos; 2) Gemini elige entre los mejores, y casi siempre lo correcto es esperar; 3) antes de abrir
  * busca noticias y se lleva la contraria a sí misma; 4) el motor comprueba los límites (limites.js) y envía la orden con su stop. Lo escribe todo en su
  * diario y, al cerrarse cada operación, repasa qué hizo bien o mal. Su plan, sus niveles y sus estudios están en jornada.js, y las horas, en calendario.js. Las cuentas de verdad salen de Pepperstone, no de lo que ella diga.
@@ -13,7 +13,7 @@ const calendario = require('./calendario');
 const jornada = require('./jornada');
 const { LIMITES, hora, dia } = require('./limites');
 
-const CADA = 30 * 60e3, CADA_CRIPTO = 120 * 60e3, HUECO = 10 * 60e3, CRIBA = 2, SEGURA = 6;
+const CADA = 30 * 60e3, CADA_NOCHE = 60 * 60e3, CADA_CRIPTO = 120 * 60e3, HUECO = 10 * 60e3, CRIBA = 2, SEGURA = 6;
 const TOPE_DIA = +(process.env.OPERADORA_TOPE_DIA_USD || .35), TOPE_MES = +(process.env.OPERADORA_TOPE_MES_USD || 8);
 const signo = (x, d = 1) => x == null ? '?' : `${x > 0 ? '+' : ''}${mercado.es(x, d)}`;
 const corto = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -47,6 +47,7 @@ CÓMO DECIDES
 - Una operación buena tiene: una razón que se pueda decir en una frase, un nivel que la invalida, un objetivo antes del siguiente obstáculo y al menos ${LIMITES.ganaPorRiesgo[0]} de ganancia por cada 1 de riesgo ya pagados los costes. Si falta algo, esperas.
 - El stop va detrás del nivel que te quitaría la razón, no a la distancia que te conviene. Nunca a menos de una vela normal de 15 minutos.
 - No persigues un movimiento que ya se ha ido, no promedias a la baja, no abres por aburrimiento, por recuperar ni por llevar rato sin abrir.
+- De noche operas Asia: Australia, Japón y Hong Kong, que es tu ventana a China. Fíjate en cómo cerró Wall Street y en lo que hace el oro. Se mueven juntas: dos compras allí son casi la misma apuesta.
 - Las acciones y los índices se cierran solos al acabar su sesión: el objetivo tiene que caber en lo que queda. El oro y Solana pueden seguir abiertos.
 - Con lo que ya tienes abierto: lo dejas en paz casi siempre. Cierras si ha dejado de ser verdad la razón por la que entraste, no porque vaya un poco mal. El stop solo se mueve para proteger, y no antes de ganar alrededor de 1R.
 - Mira el reloj antes que el gráfico: cuánto queda de sesión, qué dato sale y a qué hora, si acaba de abrir y si mañana es fiesta. En sesiones cortas y vísperas de fiesta hay poco dinero moviéndose: sé más exigente.
@@ -73,10 +74,10 @@ module.exports = function operadora(casa) {
         const g = T().gasto, d = dia(Date.now()), m = d.slice(0, 7); if (g.dia !== d) Object.assign(g, { dia: d, usd: 0 }); if (g.mes !== m) Object.assign(g, { mes: m, usdMes: 0 });
         if (usd) { g.usd += usd; g.usdMes += usd; casa.sumarGasto(usd); } return g;
     }
-    /** Reparte el dinero: algo para cada día que queda del mes, y por la mañana guarda más de la mitad para cuando abra Wall Street. */
+    /** Reparte el dinero: algo para cada día que queda del mes. De noche gasta un tercio como mucho, y al abrir Wall Street tiene que quedar casi la mitad. */
     function hayDinero(para = 'plan') {
-        const g = gastar(0), hoy = dia(Date.now()), quedan = new Date(Date.UTC(+hoy.slice(0, 4), +hoy.slice(5, 7), 0)).getUTCDate() - +hoy.slice(8) + 1, tope = Math.min(TOPE_DIA, Math.max(0, TOPE_MES - g.usdMes + g.usd) / quedan * 1.8), us = calendario.region('US');
-        const parte = para === 'ronda' && us && Date.now() < us.abre ? .45 : para === 'estudio' ? .8 : 1;
+        const g = gastar(0), hoy = dia(Date.now()), quedan = new Date(Date.UTC(+hoy.slice(0, 4), +hoy.slice(5, 7), 0)).getUTCDate() - +hoy.slice(8) + 1, tope = Math.min(TOPE_DIA, Math.max(0, TOPE_MES - g.usdMes + g.usd) / quedan * 1.8), us = calendario.region('US'), eu = calendario.region('EU'), h = hora();
+        const parte = para === 'ronda' && h < 12 && eu && Date.now() < eu.abre ? .3 : para === 'ronda' && us && Date.now() < us.abre ? .55 : para === 'estudio' ? .8 : 1;
         return g.usd < tope * parte && g.usdMes < TOPE_MES && casa.hayDinero();
     }
     /** Una búsqueda en Google, con sus fuentes. */
@@ -175,7 +176,7 @@ module.exports = function operadora(casa) {
     /** Pedro se lo pide hablando. «Mira y decide» lo hace ella; si él dice qué comprar o vender, ella pone el stop y a él le sale el botón. */
     async function pedida({ que, activo, idea }) {
         if (que === 'norma') { const si = J.norma(idea); return { ver: { activo: '', ver: 'diario' }, nota: si ? `(Has apuntado su instrucción para operar: «${corto(idea, 240)}». La tendrás delante cada vez que decidas. Tus límites no cambian.)` : '(No has entendido la instrucción. Pídele que te la repita.)' }; }
-        if (que === 'preparar_sesion') { const r = calendario.region('US') && Date.now() > (calendario.region('EU') || { abre: 0 }).abre + 36e5 || !calendario.region('EU') ? 'US' : 'EU'; if (!calendario.region(r)) return { nota: `(Hoy no abre ninguna bolsa: es fiesta o fin de semana. ${calendario.contar()})` }; const p = await J.preparar(r); return { ver: { activo: '', ver: 'diario' }, fuentes: p.fuentes, nota: `(Has leído las noticias y has escrito tu plan.\n${J.contarPlan()}\nCuéntaselo en tres o cuatro frases.)` }; }
+        if (que === 'preparar_sesion') { const r = J.proxima(); if (!r) return { nota: `(Ahora no hay ninguna bolsa por abrir: es fiesta o fin de semana. ${calendario.contar()})` }; const p = await J.preparar(r); return { ver: { activo: '', ver: 'diario' }, fuentes: p.fuentes, nota: `(Has leído las noticias y has escrito tu plan.\n${J.contarPlan()}\nCuéntaselo en tres o cuatro frases.)` }; }
         const sym = activo ? await mercado.resolver(activo) : null;
         if (que === 'estudiar') { const r = await J.estudiar({ tema: idea, activo: sym && !sym.fuera ? sym.clave : '' }); return { ver: r.activo && { activo: r.activo, marco: r.x.regla.marco, ver: 'estrategias' }, fuentes: r.fuentes || [], nota: `(Has estudiado en internet. Resultado: ${r.texto} Cuéntale qué has leído y qué ha pasado al probarla, sin venderle humo.)` }; }
         if (activo && !sym) return { nota: `(Pepperstone no tiene nada que se llame «${corto(activo, 40)}».)` };
@@ -211,18 +212,17 @@ module.exports = function operadora(casa) {
     let llegan = [];      // avisos de los gráficos y de sus niveles, hasta que los mira
     /** Cada medio minuto. Mira el reloj y decide qué toca; casi siempre nada. Devuelve lo que merece contarle a Pedro. */
     async function latido(sucesos = []) {
-        const t = T(), dicho = (await repasar()).map(x => `se ha cerrado ${x.de === 'pedro' ? 'la' : 'tu'} ${x.lado} de ${x.activo}: ${signo(x.R, 2)} R, ${signo(x.eur, 2)} euros`), h = hora(), M = motor();
+        const t = T(), dicho = (await repasar()).map(x => `se ha cerrado ${x.de === 'pedro' ? 'la' : 'tu'} ${x.lado} de ${x.activo}: ${signo(x.R, 2)} R, ${signo(x.eur, 2)} euros`), M = motor();
         if (!t.activa || ocupada || !casa.hayDinero()) return dicho;
         const d = M.deElla(); if (!d.demo) return dicho;
         const k = M.resumen().pausaGeneral ? null : J.toca(Date.now(), hayDinero);
         if (k) { ocupada = true; try { await J.hacer(k); } finally { ocupada = false; casa.guardar(); } return dicho; }
-        if (h < LIMITES.horas[0] || h >= LIMITES.horas[1]) return dicho;
         const ultima = Date.parse(t.ultima) || 0, van = Date.now() - ultima;
         if (d.impide && !d.abiertas.some(p => p.de !== 'pedro')) return dicho;
         llegan = [...llegan, ...sucesos.filter(s => s.fuerte), ...(await J.tocados())].slice(-6);
         const abre = J.apertura(ultima); if (van < HUECO && !abre || !hayDinero('ronda')) return dicho;
         const a = []; for (const x of M.resumen().activos.filter(x => x.enEntrada && !x.pausado)) { const sym = await mercado.resolver(x.clave); if (sym && !calendario.impide(sym)) a.push(x); }
-        if (!a.length || !llegan.length && !abre && van < (a.every(x => x.turno === 'CRYPTO') ? CADA_CRIPTO : CADA)) return dicho;
+        if (!a.length || !llegan.length && !abre && van < (a.every(x => x.turno === 'CRYPTO') ? CADA_CRIPTO : a.some(x => ['US', 'EU'].includes(x.turno)) ? CADA : CADA_NOCHE)) return dicho;
         const motivo = [abre, ...llegan.map(s => s.texto)].filter(Boolean).join('; '); llegan = [];
         const r = await ronda({ motivo });
         if (r.abierta) dicho.push(`has abierto ${contarHecha(r.abierta)}`);

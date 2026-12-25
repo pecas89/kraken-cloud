@@ -69,7 +69,7 @@ export function crearMesa({ raiz, pedir, decir, alCambiar }) {
     const n = s.nota, r = [], b = boton(s.activa ? 'Opera sola en la demo: sí' : 'Opera sola en la demo: no', async () => { b.disabled = true; try { await pedir('/anastasia/casa/accion', { accion: 'operarSola', si: !s.activa }); await refrescar(); } catch (e) { b.disabled = false; b.textContent = e.message; } }, s.activa);
     r.push(b, el('p', 'mesa-cifra', `${signo(n.total, 1)} R`), el('p', '', n.n ? `${n.n} cerradas, ${n.ganadas} ganadas, ${signo(n.eur)} €. Por operación, ${signo(n.media)} R de media, con ${num(n.error)} de margen de error.` : 'Todavía no ha cerrado ninguna operación.'), el('p', 'mesa-tenue', n.texto), el('p', 'mesa-tenue', `Hoy: ${s.hoy.aperturas} de ${s.limites.dia} aperturas, ${signo(s.hoy.eur)} €, y ${num(s.hoy.enRiesgo, 0)} € en riesgo de ${s.limites.perderDiaEur} como mucho.${s.impide ? ` Ahora no puede abrir: ${s.impide}.` : ''}`));
     // El reloj y el plan de hoy
-    const hoy = t => new Date(t).toLocaleTimeString('es-ES', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }), R = { EU: 'Europa', US: 'Wall Street' };
+    const hoy = t => new Date(t).toLocaleTimeString('es-ES', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }), R = { AS: 'Asia', EU: 'Europa', US: 'Wall Street' };
     r.push(el('h3', 'mesa-apartado', 'Su reloj')); const l = el('ul', 'mesa-reloj'); for (const x of s.reloj || []) { const i = el('li', x.abierta ? 'si' : ''); i.append(el('b', '', x.nombre), ' ' + x.texto); l.append(i); } r.push(l);
     if ((s.fiestas || []).length) r.push(el('p', 'mesa-tenue', 'Fiestas cerca: ' + s.fiestas.map(x => x.texto.replace(/^./, y => y.toUpperCase())).join('. ') + '.'));
     r.push(el('h3', 'mesa-apartado', 'Su plan de hoy'));
@@ -82,10 +82,10 @@ export function crearMesa({ raiz, pedir, decir, alCambiar }) {
     if (s.abiertas.length) r.push(el('h3', 'mesa-apartado', 'Lo que tiene abierto'));
     for (const o of s.abiertas) { const a = el('article', 'mesa-estrategia'); a.append(el('h3', '', `${o.lado === 'compra' ? 'Compra' : 'Venta'} de ${o.activo} abierta${o.de === 'pedro' ? ', la pediste tú' : ''}: ${signo(o.R)} R`), el('p', 'mesa-dato', `Entrada ${num(o.entrada, 2)} · stop ${num(o.stop, 2)} · objetivo ${num(o.objetivo, 2)} · arriesga ${num(o.eur, 0)} €`), el('p', '', o.plan && o.plan.razon || o.razon || '')); if (o.plan && o.plan.invalida) a.append(el('p', 'mesa-tenue', 'Se equivoca si: ' + o.plan.invalida)); a.append(boton('Ver el gráfico', () => { parte = 'grafico'; fuera = 0; abrir({ activo: o.activo, marco: '1H' }); })); r.push(a); }
     if (s.lecciones.length) { r.push(el('h3', 'mesa-apartado', 'Lo que ha aprendido')); for (const l of s.lecciones) r.push(el('p', '', l.texto)); }
-    r.push(el('h3', 'mesa-apartado', 'Lo que ha estudiado')); if (!(s.estudios || []).length) r.push(el('p', '', 'Nada todavía. Estudia de noche, los fines de semana y los festivos.'));
+    r.push(el('h3', 'mesa-apartado', 'Lo que ha estudiado')); if (!(s.estudios || []).length) r.push(el('p', '', 'Nada todavía. Estudia al acabar el día, los fines de semana y los festivos.'));
     for (const x of s.estudios || []) { const a = el('article', 'mesa-apunte'); a.append(el('p', '', `${{ papel: '✓', no: '✕', pocas: '?', nada: '–' }[x.nota]} ${x.nombre || x.tema} (${x.activo})`), el('p', 'mesa-tenue', x.porque || 'No encontró reglas claras.')); const f = el('p'); for (const q of x.fuentes || []) if (/^https:\/\//.test(q.url)) f.append(Object.assign(el('a', '', q.titulo), { href: q.url, target: '_blank', rel: 'noopener noreferrer' })); if (f.childNodes.length) a.append(f); r.push(a); }
     r.push(el('h3', 'mesa-apartado', 'Su diario')); const T = { plan: 'Plan', repaso: 'Repaso del día', estudio: 'Estudio', abre: 'Abre', cierra: 'Cierra', mueve: 'Protege', resultado: 'Resultado', espera: 'Espera', fuera: 'Se echa atrás', ajuste: 'Cambio' };
-    if (!s.diario.length) r.push(el('p', '', 'Vacío. Escribe cada vez que mira el mercado, de 8 a 22.'));
+    if (!s.diario.length) r.push(el('p', '', 'Vacío. Escribe cada vez que mira el mercado, de día y de noche.'));
     for (const x of s.diario) { const a = el('article', 'mesa-apunte'); a.append(el('p', 'mesa-tenue', `${T[x.tipo] || ''} · ${hora(x.a, '1H')}`), el('p', '', x.texto)); r.push(a); }
     return r;
   }
