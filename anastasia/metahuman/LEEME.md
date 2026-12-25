@@ -17,6 +17,12 @@ bash ~/anastasia/anastasia/metahuman/todo.sh casa      # la casa, con ella junto
 - `todo.sh nube` pone huesos y músculos a la cara y texturas buenas. Lo hace un servicio de Epic: **Pedro tiene que haber iniciado sesión** con `valentina/maquina/epic.sh`.
 - Los archivos de Epic (`.v`, `.i`, `.uasset`) no salen de la máquina. Las fotos sí.
 
+## Si ya lo lanzaste antes del 25-12 a las 3:30
+
+`git -C ~/anastasia pull` y otra vez `todo.sh persona`. Aprovecha las copias que ya estén hechas; no hay que borrar nada.
+
+Si vuelve a pararse, deja un `informe.txt` sin archivos de Epic. Guardarlo en el proyecto, en `anastasia/metahuman/informes/`, para poder arreglarlo.
+
 ## Qué mirar al acabar
 
 | Archivo, en `/opt/valentina/anastasia` | Qué enseña |
@@ -30,13 +36,13 @@ bash ~/anastasia/anastasia/metahuman/todo.sh casa      # la casa, con ella junto
 
 | Lo que pasó | Aquí |
 |---|---|
-| La base era una cara neutra y no parecía mujer | se fotografían las mujeres de Epic y se parte de la que más se parece a ella (`cara.py elige`) |
+| La base era una cara neutra y no parecía mujer | se saca la forma de la cara de las mujeres de Epic y se parte de la que más se parece a ella (`cara.py elige`) |
 | El pelo de la foto se confundía con la piel | las fotos son con el pelo recogido y luz plana |
 | Salían arrugas al pegar la piel a una cabeza 3D con bultos | no hay cabeza 3D: a la base se le hacen las mismas fotos que a ella y se corrige la diferencia; además, Unreal solo acepta formas de cara suyas (`disable_high_frequency_delta`) |
 | El color se ponía a ojo | se prueban varios tonos con una tarjeta gris al lado y se elige midiendo (`cara.py colores`) |
 | El color del pelo no se guardaba | se cambia en la colección de la vista previa, después de montarla |
 | Unreal se caía al arrancar (Vulkan) | `todo.sh` pone el archivo corregido |
-| Las mujeres originales de Epic tumban Unreal si se abren con la tarjeta | primero se copian sin ella (paso `copias`) |
+| Las mujeres de Epic tumban Unreal con la tarjeta, también las copias: se cae al preparar su piel (visto el 25-12) | no se abren nunca con ella. Sin tarjeta se saca solo su forma (`caras`), y Anastasia es un personaje nuevo que no lleva nada de su piel (`base`) |
 
 ## Probado y sin probar
 

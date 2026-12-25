@@ -33,7 +33,7 @@ unreal() { # unreal <programa> <nombre del json> <minutos>
   local t0=$SECONDS modo=(-ExecutePythonScript="/proyecto/anastasia/$1" -RenderOffscreen) placa=() mas=()
   case $2 in      # con tarjeta solo lo que saca fotos; así trabaja también el otro chat, y sabemos que va
     copias) modo=(-run=pythonscript -script="/proyecto/anastasia/$1" -nullrhi);;
-    base|cara) modo+=(-nullrhi);;
+    caras|base|cara) modo+=(-nullrhi);;
     *) modo+=(-vulkan); placa=(--gpus all -e NVIDIA_DRIVER_CAPABILITIES=all -e VK_ICD_FILENAMES=$ICD -e VK_DRIVER_FILES=$ICD);;
   esac
   [[ $2 == nube && -d $P/epic_sesion ]] && mas=(--network host -v "$P/epic_sesion":/home/ue4/.config/Epic)      # la sesión de Epic que Pedro abrió con valentina/maquina/epic.sh; no sale de la máquina
@@ -51,17 +51,19 @@ python_cara() { # el programa que mide caras, fuera de Unreal
   [[ -s $PY/puntos.task ]] || curl -sSfL -o "$PY/puntos.task" https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task
   "$PY/bin/python" "$T/cara.py" "$@" 2>&1 | grep -v '^[WIE][0-9]\{4\}\|^INFO'; return "${PIPESTATUS[0]}"
 }
-para() { echo "Parado en: $1. Lo que pasó está en $T/$1.json y $T/$1.log" >&2; exit 1; }
+para() { # deja un informe corto que sí se puede guardar en el proyecto: sin archivos de Epic
+  { echo "# Parado en: $1 ($(date -u +%FT%TZ))"; fallos "$1"; grep -anE -A22 'Critical error|Assertion failed|Unhandled Exception|Fatal error' "$T/$1.log" 2>/dev/null | cut -c1-220 | head -60; } | tee "$T/informe.txt" >&2; echo "Informe: $T/informe.txt" >&2; exit 1
+}
 
 if [[ $QUE == persona ]]; then
   if [[ ! -s $T/elegida.txt ]]; then
-    # Si el otro chat ya fotografió a las mujeres de Epic, sirven las mismas fotos
-    if (( $(ls "$P"/base/mujeres/*.png 2>/dev/null | wc -l) >= 8 )); then mkdir -p "$T/mujeres"; cp -n "$P"/base/mujeres/*.png "$T/mujeres/"; else paso copias 15 || para copias; paso mujeres 25 3; fi
-    python_cara elige "$T/mujeres" "$T/frente.jpg" "$PY/puntos.task" || para elige
+    paso copias 15 || para copias
+    paso caras 25 6 || ls "$T"/mujeres/*.v >/dev/null 2>&1 || para caras      # si Unreal se cae con una, sigue con la siguiente
+    python_cara elige "$T/mujeres" "$T/frente.jpg" "$T/trescuartos.jpg" "$PY/puntos.task" || para elige
   fi
   echo "Parto de: $(cat "$T/elegida.txt")"
-  paso copias 15 || para copias
-  paso base 20 || [[ -s $T/mujer.v ]] || para base
+  E=$(cat "$T/elegida.txt"); cp "$T/mujeres/$E.v" "$T/mujer.v"; cp "$T/mujeres/$E.i" "$T/mujer.i"
+  paso base 20 || para base
   [[ -s $T/cara.v ]] || python_cara moldea "$T/mujer" "$T/frente.jpg" "$T/trescuartos.jpg" "$PY/puntos.task" "$T/cara" || para moldea
   paso cara 20 || para cara
   if [[ ! -s $T/colores.json ]]; then paso carta 30; python_cara colores "$T/carta" "$T/frente.jpg" "$T/melena.jpg" "$PY/puntos.task" || echo '   uso los colores de ficha.json'; fi

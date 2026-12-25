@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lleva la cara de una mujer de Epic a los rasgos de Anastasia. Se ejecuta fuera de Unreal y no necesita tarjeta gráfica.
 
-  python cara.py elige  CARPETA_FOTOS FRENTE.png PUNTOS.task            ordena las mujeres de Epic por parecido (fotos <Nombre>.png) y apunta la mejor en elegida.txt
+  python cara.py elige  CARPETA FRENTE.png TRESCUARTOS.png PUNTOS.task    ordena a las mujeres de Epic por parecido (<Nombre>.v y .i) y apunta la mejor en elegida.txt
   python cara.py moldea BASE FRENTE.png TRESCUARTOS.png PUNTOS.task SALIDA
      BASE     prefijo del .v y .i que saca ue_anastasia.py (X derecha, Y hacia la cámara, Z arriba, en cm)
      SALIDA   escribe SALIDA.v, SALIDA_piezas.json (dónde empieza cada una) y SALIDA.png (antes y después)
@@ -148,6 +148,15 @@ def moldea(todo, f0, frente, lado, busca, dice=print):
     fin = diferencia(act, f0, fotos, giros, busca, w)[3]; a, peor = arrugas(v0, v0 + total, fc, ar, (nb[:, 2] > .2)); return act, {'diferencia con las fotos (cm)': [round(x, 3) for x in fin], 'movimiento mayor (cm)': round(float(np.linalg.norm(total, axis=1).max()), 2)}
 
 
+def carga(base, busca):
+    """Lee una cabeza sacada de Unreal y la pone derecha, arriba y mirando a la cámara. Si está de espaldas, media vuelta."""
+    ue = np.fromfile(base + '.v', np.float32).reshape(-1, 3).astype(float); f0 = np.fromfile(base + '.i', np.int32).reshape(-1, 3)
+    for signo in ([1, 1, 1], [-1, 1, -1]):
+        v0 = ue[:, [0, 2, 1]] * signo; f = f0 if (normales(v0, f0) * (v0 - v0.mean(0))).sum() > 0 else f0[:, ::-1]
+        if busca(dibuja(v0, f)[0]) is not None: return v0, f, (signo, f0)
+    raise ValueError('No encuentro la cara en ' + base)
+
+
 def compara(v0, v1, f, salida, foto=None):
     alto = v0[:, 1].max(); c = np.array([0., alto - 13]); fs = []
     for g in (0, 40, 90):
@@ -194,20 +203,24 @@ def colores(carpeta, frente, melena, busca, dice=print):
 if __name__ == '__main__':
     if len(sys.argv) < 5: sys.exit(__doc__)
     if sys.argv[1] == 'elige':
-        carpeta, foto, modelo = sys.argv[2:5]; busca = buscador(modelo); ella = forma(busca(abre(foto))); r = []
-        for n in sorted(glob.glob(carpeta + '/*.png')):
-            p = busca(abre(n))
-            if p is not None: r.append((float(np.linalg.norm(forma(p) - ella, axis=1).mean()), os.path.basename(n)[:-4]))
-        if not r: sys.exit('No hay fotos con cara en ' + carpeta)
-        for d, n in sorted(r): print(f'{d:.4f}  {n}')
+        carpeta, frente, lado, modelo = sys.argv[2:6]; busca = buscador(modelo); a, b = (forma(busca(abre(n))) for n in (frente, lado)); r = []; w = np.ones(478); w[OVALO] = .5
+        for n in sorted(glob.glob(carpeta + '/*.v')):
+            try: v0, f, _ = carga(n[:-2], busca)
+            except ValueError: print('sin cara a la vista:', os.path.basename(n)); continue
+            m = v0[v0[:, 1] > v0[:, 1].max() - 24]; d = []
+            for foto, giros in ((a, [(0, 0), (0, 8), (0, -8)]), (b, [(s_ * g, 0) for g in (32, 42) for s_ in (1, -1)])):      # se queda con el giro que mejor encaja en cada foto
+                e = []
+                for g in giros: q = (m @ gira(*g).T)[:, :2]; p = busca(dibuja(v0, f, g, ((q.max(0) + q.min(0)) / 2, 13.5))[0]); e.append(1e9 if p is None else float((np.linalg.norm(forma(p) - foto, axis=1) * w).mean()))
+                d.append(min(e))
+            r.append((d[0] + .5 * d[1], os.path.basename(n)[:-2], d))
+        if not r: sys.exit('No hay ninguna cara que mirar en ' + carpeta)
+        for t, n, d in sorted(r): print(f'{t:.4f}  {n}   (de frente {d[0]:.4f}, de lado {d[1]:.4f})')
         open(os.path.join(os.path.dirname(os.path.abspath(carpeta.rstrip('/'))), 'elegida.txt'), 'w').write(min(r)[1])
     elif sys.argv[1] == 'moldea':
-        base, frente, lado, modelo, salida = sys.argv[2:7]; busca = buscador(modelo); ue = np.fromfile(base + '.v', np.float32).reshape(-1, 3).astype(float); f0 = np.fromfile(base + '.i', np.int32).reshape(-1, 3)
-        for signo in ([1, 1, 1], [-1, 1, -1]):      # de Unreal a derecha-arriba-cámara; si está de espaldas, media vuelta
-            v0 = ue[:, [0, 2, 1]] * signo; f = f0 if (normales(v0, f0) * (v0 - v0.mean(0))).sum() > 0 else f0[:, ::-1]
-            if busca(dibuja(v0, f)[0]) is not None: break
-        else: Image.fromarray(np.hstack([dibuja(v0, f, g)[0] for g in (0, 90, 180)])).save(salida + '.png'); sys.exit('No encuentro la cara en la base; mira ' + salida + '.png')
-        F = abre(frente); v1, info = moldea(v0, f, busca(F), busca(abre(lado)), busca); (v1 * signo)[:, [0, 2, 1]].astype(np.float32).tofile(salida + '.v'); json.dump(piezas(f0, len(ue)), open(salida + '_piezas.json', 'w')); compara(v0, v1, f, salida + '.png', F); print(json.dumps(info, ensure_ascii=False)); print('escrito', salida)
+        base, frente, lado, modelo, salida = sys.argv[2:7]; busca = buscador(modelo)
+        try: v0, f, (signo, f0) = carga(base, busca)
+        except ValueError as e: sys.exit(str(e))
+        F = abre(frente); v1, info = moldea(v0, f, busca(F), busca(abre(lado)), busca); (v1 * signo)[:, [0, 2, 1]].astype(np.float32).tofile(salida + '.v'); json.dump(piezas(f0, len(v0)), open(salida + '_piezas.json', 'w')); compara(v0, v1, f, salida + '.png', F); print(json.dumps(info, ensure_ascii=False)); print('escrito', salida)
     elif sys.argv[1] == 'colores':
         carpeta, frente, melena, modelo = sys.argv[2:6]; r = colores(carpeta, frente, melena, buscador(modelo)); f = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ficha.json')))['colores']; f.update(r); json.dump(f, open(os.path.join(os.path.dirname(os.path.abspath(carpeta.rstrip('/'))), 'colores.json'), 'w')); print(f)
     else: sys.exit(__doc__)

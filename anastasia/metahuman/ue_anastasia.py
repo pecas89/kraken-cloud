@@ -1,8 +1,8 @@
 """Se ejecuta dentro de Unreal 5.8 (editor completo, no el commandlet: export_geometry necesita ventanas). Hace a Anastasia con MetaHuman, paso a paso.
    Qué paso toca lo dice /proyecto/anastasia/paso.txt; todo.sh los lanza en orden:
      copias    copia las mujeres de Epic a /Game/Anastasia/Mujeres. SIN tarjeta y en el commandlet: las originales tumban Unreal si se abren con ella (lo descubrió el otro chat)
-     mujeres   foto de cada copia, para elegir la que más se le parece (con tarjeta)
-     base      copia la elegida a /Game/Anastasia/Anastasia, le pone cuerpo de mujer y saca su cara a mujer.v/.i
+     caras     la forma de la cara y las medidas de cada copia, a mujeres/<Nombre>.v/.i/.json. SIN tarjeta: con ella Unreal se cae al preparar su piel
+     base      un personaje NUEVO, /Game/Anastasia/Anastasia, con las medidas de la elegida. Nada de su piel, que es lo que tumba Unreal
      cara      le pone la cara que ha calculado cara.py (cara.v) y saca cómo queda a quedo.v/.i
      carta     fotos con varios tonos de piel, ojos y pelo, para acertar el color midiendo (con tarjeta)
      aspecto   pelo largo y rubio, cejas, pestañas, ojos azules, piel clara, maquillaje suave y ropa; y fotos (con tarjeta)
@@ -47,8 +47,8 @@ def lee(n): a = array.array('f'); a.frombytes(open(f'{B}/{n}.v', 'rb').read()); 
 
 def saca_malla(p, nombre):
     """La cara tal como está ahora, en puntos y triángulos."""
-    e = unreal.MetaHumanGeometryExportParams(); pon(e, head_skeletal_mesh=True, body_skeletal_mesh=False, full_body_skeletal_mesh=False, project_path='/Game/Anastasia/' + nombre, overwrite_existing_assets=True); unreal.MetaHumanCharacterExportBlueprintLibrary.export_geometry(p, e)
-    r = unreal.AssetRegistryHelpers.get_asset_registry(); hay = [str(a.package_name) for a in r.get_assets_by_path('/Game/Anastasia/' + nombre, True) or [] if str(a.asset_class_path.asset_name) == 'SkeletalMesh']
+    e = unreal.MetaHumanGeometryExportParams(); pon(e, head_skeletal_mesh=True, body_skeletal_mesh=False, full_body_skeletal_mesh=False, project_path='/Game/Anastasia/Mallas/' + nombre, overwrite_existing_assets=True); unreal.MetaHumanCharacterExportBlueprintLibrary.export_geometry(p, e)
+    r = unreal.AssetRegistryHelpers.get_asset_registry(); hay = [str(a.package_name) for a in r.get_assets_by_path('/Game/Anastasia/Mallas/' + nombre, True) or [] if str(a.asset_class_path.asset_name) == 'SkeletalMesh']
     if not hay: raise RuntimeError('no ha salido la malla')
     v, i = s.get_mesh_data_for_conforming(unreal.load_asset(hay[0]))[:2]; array.array('f', [c for q in v for c in (q.x, q.y, q.z)]).tofile(open(f'{B}/{nombre}.v', 'wb')); array.array('i', [int(x) for x in i]).tofile(open(f'{B}/{nombre}.i', 'wb')); return {'puntos': len(v), 'malla': hay[0]}
 
@@ -118,11 +118,12 @@ def despacio(tareas, espera):
 
 
 # ---------- su aspecto
-def cuerpo(p):
+def cuerpo(p, medidas=None):
+    medidas = medidas or FICHA['cuerpo']
     cs = s.get_body_constraints(p); r = {}
     for c in cs:
         n = str(c.name)
-        if n in FICHA['cuerpo']: v = min(max(FICHA['cuerpo'][n], c.min_measurement), c.max_measurement); r[n] = [round(c.target_measurement, 1), round(v, 1)]; c.is_active = True; c.target_measurement = v
+        if n in medidas: v = min(max(medidas[n], c.min_measurement), c.max_measurement); r[n] = [round(c.target_measurement, 1), round(v, 1)]; c.is_active = True; c.target_measurement = v
     s.set_body_constraints(p, cs); s.commit_body_state(p); return r
 
 
@@ -179,22 +180,23 @@ def paso_copias():
     anota('fin', any(r.values()))
 
 
-def paso_mujeres():
-    todas = [str(x).split('.')[0] for x in E.list_assets(MUJERES, False)]; ya = [n[:-4] for n in os.listdir(B + '/mujeres')] if os.path.isdir(B + '/mujeres') else []
-    lista = [x for x in todas if x.split('/')[-1] not in ya]; anota('lista', [x.split('/')[-1] for x in lista]); est = Estudio(); ahora = {}
-    def antes(x):
-        anota(x.split('/')[-1], 'abriendo'); p = abre(x); ahora.update(p=p, a=s.spawn_meta_human_actor(p, True)); s.assemble_for_preview(p)
-        if not est.vistas: est.prepara(p, ('cerca',), 540, 675)
-        else: c = [sum(getattr(v, k) for v in s.get_face_landmarks(p)) / len(s.get_face_landmarks(p)) for k in 'xyz']; o = est.vistas['cerca'][0].get_owner(); l = o.get_actor_location(); o.set_actor_location(V(l.x, l.y, c[2]), False, False)
-    def dispara(x): est.foto(x.split('/')[-1], 'mujeres'); act.destroy_actor(ahora['a']); s.remove_object_to_edit(ahora['p']); anota(x.split('/')[-1], 'foto')
-    despacio([(lambda x=x: antes(x), lambda x=x: dispara(x)) for x in lista], 8)
+def paso_caras():
+    """Con la tarjeta, Unreal se cae al preparar la piel de estas mujeres. Aquí no hace falta su piel: sin tarjeta, saca la forma de la cara y las medidas del cuerpo de cada una."""
+    os.makedirs(B + '/mujeres', exist_ok=True); intentos = json.load(open(B + '/mujeres/intentos.json')) if os.path.exists(B + '/mujeres/intentos.json') else {}
+    for x in sorted(str(q).split('.')[0] for q in E.list_assets(MUJERES, False)):
+        n = x.split('/')[-1]
+        if os.path.exists(f'{B}/mujeres/{n}.json') or intentos.get(n, 0) >= 2: continue      # ya está, o ya tumbó Unreal dos veces
+        intentos[n] = intentos.get(n, 0) + 1; json.dump(intentos, open(B + '/mujeres/intentos.json', 'w')); anota(n, 'abriendo')
+        try: p = abre(x); m = {str(c.name): round(float(c.target_measurement), 2) for c in s.get_body_constraints(p)}; r = saca_malla(p, 'mujeres/' + n); s.remove_object_to_edit(p); json.dump(m, open(f'{B}/mujeres/{n}.json', 'w')); anota(n, r)
+        except Exception: anota(n, {'error': traceback.format_exc()[-900:]})
+    hay = [n for n in os.listdir(B + '/mujeres') if n.endswith('.v')]; anota('listas', len(hay)); anota('fin', len(hay) >= 3)
 
 
 def paso_base():
-    origen = MUJERES + open(B + '/elegida.txt').read().strip()
-    if not E.does_asset_exist(origen): raise RuntimeError('no está la copia ' + origen)
-    if not E.does_asset_exist(RUTA): anota('copia', str(E.duplicate_asset(origen, RUTA)))
-    p = abre(); prueba('soltar huesos', lambda: s.remove_face_rig(p)); prueba('cuerpo', cuerpo, p); prueba('guardar', guarda); prueba('sacar cara', saca_malla, p, 'mujer'); anota('coeficientes', len(s.get_face_model_coefficients(p))); s.remove_object_to_edit(p); anota('fin', True)
+    """Un personaje nuevo, sin nada de la piel de la elegida; de ella toma las medidas del cuerpo. La cara llega en el paso siguiente."""
+    n = open(B + '/elegida.txt').read().strip(); m = json.load(open(f'{B}/mujeres/{n}.json')); anota('medidas de', n)
+    if not E.does_asset_exist(RUTA): anota('nuevo', str(unreal.AssetToolsHelpers.get_asset_tools().create_asset('Anastasia', '/Game/Anastasia', unreal.MetaHumanCharacter, unreal.new_object(type=unreal.MetaHumanCharacterFactoryNew))))
+    p = abre(); prueba('cuerpo', cuerpo, p, {**m, **FICHA['cuerpo']}); s.remove_object_to_edit(p); anota('fin', guarda())
 
 
 def paso_cara():
@@ -221,7 +223,7 @@ def paso_carta():
 
 
 def paso_aspecto():
-    p = abre(); col = json.load(open(B + '/colores.json')) if os.path.exists(B + '/colores.json') else FICHA['colores']; prueba('cuerpo', cuerpo, p)
+    p = abre(); col = json.load(open(B + '/colores.json')) if os.path.exists(B + '/colores.json') else FICHA['colores']; anota('cuerpo', 'el de base')
     for h, c, g in (('Hair', 'Grooms/Bindings/Hair', FICHA['pelo']['modelos']), ('Eyebrows', 'Grooms/Bindings/Eyebrows', FICHA['cejas']), ('Outfits', 'Clothing', FICHA['ropa'])): prueba('poner ' + h, viste, p, h, c, g)
     prueba('piel', piel, p, *col['piel']); prueba('ojos', ojos, p, *col['ojos']); prueba('maquillaje', maquillaje, p); est = Estudio(); s.spawn_meta_human_actor(p, True); s.assemble_for_preview(p); prueba('color del pelo', pelo, p, *col['pelo']); prueba('guardar', guarda); anota('estudio', est.prepara(p, ('cerca', 'frente', 'trescuartos', 'perfil', 'cuerpo'), 900, 1125))
     despacio([(lambda: None, lambda: est.foto('primera')), (lambda: None, lambda: (est.foto('anastasia'), guarda()))], 45)
