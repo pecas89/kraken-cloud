@@ -79,7 +79,7 @@ Desde el 25 de diciembre de 2026 el laboratorio deja de ser una prueba: la cuent
 
 - Las órdenes de esta llevan la etiqueta `ANASOLA_`. No toca ninguna posición sin ella, tampoco al recoger restos.
 - `functions/bloqueo_pepperstone.js` sigue cortando cualquier orden de este proceso que no sea de ella (decisión de Pedro del 15 y del 25 de diciembre de 2026).
-- El mando se lo da Pedro con `deploy/dar_el_mando.py` en Cloud Shell: la v3.1 deja de abrir, se copia el permiso de Pepperstone dentro de la máquina y se quita `ANASTASIA_OFF`. Con `--deshacer` vuelve a como estaba.
+- El mando se lo da Pedro con `deploy/dar_el_mando.py` en Cloud Shell: se pausan los mercados de la v3.1 con su propio mando, sin pararla ni tocar sus archivos; se copia el permiso de Pepperstone dentro de la máquina y se quita `ANASTASIA_OFF`. Con `--deshacer` vuelve a como estaba.
 - Aprende también de lo que ha operado la v3.1, que está a la vista en su panel.
 
 **Comprobar que está viva:** `/anastasia/estado` es público; hay que mirar `latido`, `cuentaPepperstone.ok` y `sola`. No basta con que las pruebas salgan bien.
