@@ -107,6 +107,16 @@ sudo docker run --rm --gpus all -e NVIDIA_DRIVER_CAPABILITIES=all -e VK_ICD_FILE
 - Las opciones «limpia» y «valentina» de `ue_cara.py` dan la misma cara.
 - `cabeza.npz.enc` está cifrado, pero no hace falta la clave: ya está descifrado en `/opt/valentina/estudio/cabeza.npz`.
 
+## El retrato que sí es ella (25-12, 4:10)
+
+`valentina/retrato/`: Valentina sentada en un cuarto, de cintura para arriba, con las manos en la mesa. Está hecho así:
+
+1. Su foto original, girada de frente, sonriendo y mirando a cámara con LivePortrait (giro 1,15; mirada px 6): `cara.png.enc`, 0,79 de parecido.
+2. El cuerpo y la habitación, con FLUX.2-klein a partir de esa cara: `cuerpo-crema.png.enc`. La cara que inventa no vale (0,57).
+3. `ponle_cara.py` pone la cara del paso 1 en el cuerpo del 2, sin estirarla, y opcionalmente los ojos verdes: `valentina-cuarto.png.enc`, **0,67**. Se queda algo por debajo del 0,70 que recomienda `quien.py`; a la vista es ella. Falta que Pedro lo apruebe.
+
+Los `.enc` usan la misma clave que `estudio/foto.png.enc`.
+
 ## Qué falta
 
 Pedro tiene que elegir camino (se le ha preguntado el 25-12 a las 4:00):
