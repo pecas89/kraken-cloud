@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Valentina</title>
+<meta name="claude:search" content="Videollamada con Valentina, una mujer virtual que escucha, contesta en voz alta y mueve la boca. Se toca Llamar y se habla con ella, o se le escribe. Sale en su cuarto, con luces cálidas de noche, a pantalla completa, como una llamada de vídeo en el móvil.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<style>
+  :root { color-scheme: dark; --crema: #f6e9d6; --miel: #e9a94a; --noche: #1b130c; --rojo: #c8452f }
+  * { box-sizing: border-box; margin: 0; min-width: 0 }
+  html, body { height: 100%; background: var(--noche); color: var(--crema); font: 17px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; overflow: hidden }
+  main { position: relative; height: 100dvh; max-width: 760px; margin: auto; overflow: hidden }
+  canvas, #foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30% }
+  #velo { pointer-events: none }
+  main::after { content: ""; position: absolute; inset: 52% 0 0; background: linear-gradient(transparent, rgba(20, 12, 6, .86) 60%); pointer-events: none }
+  #abajo { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; padding: 0 max(20px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px }
+  h1 { font-size: 32px; font-weight: 600; letter-spacing: -.01em; line-height: 1.05 }
+  #estado { min-height: 1.45em; opacity: .88 }
+  #yo { font-size: 15px; opacity: .75; max-height: 2.9em; overflow: hidden }
+  #dice { font-size: 19px; line-height: 1.4; max-height: 7em; overflow-y: auto; white-space: pre-line; text-wrap: pretty }
+  #yo:empty, #dice:empty { display: none }
+  #cabecera { display: flex; justify-content: space-between; align-items: end; gap: 12px }
+  #otra { height: 44px; padding: 0 16px; font-size: 15px }
+  form, .fila { display: flex; gap: 10px }
+  input { flex: 1; height: 50px; border-radius: 25px; border: 1px solid rgba(246, 233, 214, .35); background: rgba(27, 19, 12, .6); color: inherit; font: inherit; padding: 0 20px }
+  input::placeholder { color: rgba(246, 233, 214, .68) }
+  button { height: 50px; border: 0; border-radius: 25px; padding: 0 22px; font: inherit; font-weight: 600; background: rgba(246, 233, 214, .16); color: var(--crema); cursor: pointer; white-space: nowrap }
+  button.si { background: var(--miel); color: #2a1a06; flex: 1 }
+  button.no { background: var(--rojo); color: #fff }
+  button.oye { background: var(--crema); color: var(--noche); flex: 1 }
+  :focus-visible { outline: 3px solid var(--miel); outline-offset: 2px }
+  [hidden] { display: none !important }
+</style>
+</head>
+<body>
+<main>
+  <img id="foto" src="medios/foto.jpg" alt="Valentina, en su cuarto, sonriendo">
+  <canvas id="lienzo" hidden></canvas><canvas id="velo" hidden></canvas>
+  <div id="abajo">
+    <div id="cabecera"><div><h1>Valentina</h1><p id="estado" role="status">Un momento…</p></div><button id="otra" hidden>Otra voz</button></div>
+    <p id="yo"></p>
+    <p id="dice" aria-live="polite" tabindex="0"></p>
+    <form id="escribir" hidden><input id="texto" autocomplete="off" enterkeyhint="send" maxlength="2000" placeholder="Escríbele algo" aria-label="Escríbele algo"><button>Enviar</button></form>
+    <div class="fila"><button id="llamar" class="si" hidden>Llamar a Valentina</button><button id="hablar" class="oye" hidden>Hablar</button><button id="colgar" class="no" hidden>Colgar</button></div>
+  </div>
+</main>
+<script type="module" src="pagina.js"></script>
+</body>
+</html>

@@ -15,7 +15,8 @@ Segundo personaje de Pedro, separado de Anastasia: otro carácter, otra voz y ot
 - `pensar.js` — un modelo de texto más listo que la voz, para decisiones serias y para la reflexión.
 - `edificio.js` — la Mesa de Partes y el Reloj Nocturno, que ya existen en `valentina-holding-p6`. Regla Cero Mentiras: sin recibo no hay encargo. Entra con la llave de Valentina (`x-reina-key`).
 - `examen.js` — situaciones reales contra Gemini de verdad, por escrito. El Edificio ahí es de mentira.
-- `directo/` — la página para hablar con ella.
+- `directo/` — la página para hablar con ella, con la voz de Gemini. Sin publicar.
+- `enlace/` — otra página, como artefacto privado de Claude: oye con el navegador, piensa y habla con Claude, y guarda la memoria en la base privada del artefacto. No necesita ni servidor ni clave. `node valentina/enlace/construye.js SALIDA MEDIOS` la prepara; usa el mismo cerebro. Sus permisos: sample (con webSearch), tts, speech, dictation, db, user y ui. No llega a la Mesa de Partes.
 
 - `maquina/crear.sh` — crea la máquina con la L4 (cuesta dinero; pide `si-gastar`). Se apaga sola a las 4 horas o a los 30 minutos sin uso (`maquina/vigila.sh`). `maquina/instalar.sh` pone el controlador de NVIDIA y Docker.
 - `estudio/` — su cara. Orden: `ue_base.py` (en Unreal: crea el personaje y saca la cara base), `moldea.py` (la lleva a los rasgos de Valentina), `ue_cara.py` (en Unreal: se la pone y la guarda), `ensena.py` (imagen para comparar) `ue_aspecto.py` (en Unreal: melena, cejas, ropa y piel) y `ue_foto.py` (en Unreal, con tarjeta gráfica: fotos en color). `cabeza.npz.enc` es su cabeza en 3D, cifrada; la clave no está aquí.

@@ -117,6 +117,7 @@ Lo que hay ahora es **su foto original sin tocar**: recortada (`retrato/silueta.
 
 Pedro ha visto el vídeo en el que habla (`retrato/habla.py`) y le gusta: **esa es la cara, no tocarla.**
 
+0. **Ya hay una Valentina a la que llamar (25-12, 22:35):** `enlace/`, un artefacto privado de Claude en la cuenta de Pedro. Probada con un Claude de mentira; falta que él la use en su móvil (en Chrome: dentro de la app de Claude no hay voz) y diga qué tal la voz y la espera.
 1. **Publicar `directo/`: parado por decisión suya.** En el portátil le preguntaron si se publicaba y eligió «No, todavía no» (25-12, 11:44). No publicar, ni crear claves o servicios, hasta que diga que sí. El paquete está listo: `Dockerfile`, `.gcloudignore` y `directo/prueba.js`, que la llama de verdad y dice si contesta. Lo previsto es Cloud Run en `valentina-holding-p6`, con la memoria en un cubo privado.
 2. Probarla con Gemini de verdad. El nombre del modelo (`VALENTINA_MODELO`) y los precios están sin confirmar en la web oficial.
 3. A gusto de Pedro: pelo marrón y ojos verdes (solo el color, a mano, y rehacer los clips), su cuarto de verdad de fondo, modo noche (voz más suave, luz baja, ropa elegante).
