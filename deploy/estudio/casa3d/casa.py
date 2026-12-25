@@ -297,7 +297,7 @@ def pisable(suelo, x0, x1, y0, y1, paso=.2):
         f = ''
         for i in range(round((x1 - x0) / paso)):
             p = (x0 + (i + .5) * paso, y0 + (j + .5) * paso); ok, q, *_ = s.ray_cast(g, (*p, suelo + 1.72), (0, 0, -1), distance=2.4)
-            libre = ok and abs(q.z - suelo) < .14 and not any(s.ray_cast(g, (*p, suelo + z), d, distance=.28)[0] for z in (.3, 1.15) for d in dirs); f += '1' if libre else '0'
+            piscina = suelo == 0 and -5.5 < p[0] < 5.5 and -15.5 < p[1] < -5.9; libre = ok and not piscina and abs(q.z - suelo) < .14 and not any(s.ray_cast(g, (*p, suelo + z), d, distance=.28)[0] for z in (.3, 1.15) for d in dirs); f += '1' if libre else '0'
         filas.append(f)
     return dict(suelo=suelo, x=x0, y=y0, paso=paso, filas=filas)
 def exporta():

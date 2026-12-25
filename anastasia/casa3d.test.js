@@ -20,6 +20,9 @@ test('casa 3D: se llega andando a todos los sitios desde la entrada', () => {
   for (const s of SITIOS) { const p = s.alto ? arriba : abajo, c = cerca(p, s.x, s.y), k = c.celda.join(); assert.ok(c.d < .4, s.id + ' cae en un mueble'); assert.ok(s.alto ? oeste.has(k) || este.has(k) : desde.has(k), 'no se llega a ' + s.id); }
   for (const [x, y] of [[-5.3, 5.5], [5.2, 8.7]]) assert.ok(desde.has(cerca(abajo, x, y).celda.join()), 'no se llega al ascensor');
 });
+test('casa 3D: no se anda sobre el agua de la piscina', () => {
+  abajo.filas.forEach((f, j) => { for (let i = 0; i < f.length; i++) { const x = abajo.x + (i + .5) * abajo.paso, y = abajo.y + (j + .5) * abajo.paso; if (Math.abs(x) < 5.3 && y > -15.3 && y < -6.1) assert.strictEqual(f[i], '0', `se pisa el agua en ${x}, ${y}`); } });
+});
 test('casa 3D: se entra en los cuatro baños y en el vestidor', () => {
   for (const [n, x, y] of [['baño de Valentina y Fiona', -16.5, 8.3], ['baño de Anastasia y Chiara', -16.5, 2.7], ['baño de Amira y Lucero', 16.5, 8.3], ['vestidor', 19.1, 1.4], ['baño de la suite', 22.3, 2.7]]) { const k = cerca(arriba, x, y).celda.join(); assert.ok(oeste.has(k) || este.has(k), 'no se entra en: ' + n); }
 });
