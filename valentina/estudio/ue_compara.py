@@ -1,7 +1,6 @@
 """Se ejecuta dentro de Unreal sin pantalla ni tarjeta (commandlet, -nullrhi). Copia las mujeres de Epic a /Game/Valentina/Mujeres y mide cuánto se parecen
-   sus rasgos a los de Valentina: quita tamaño, giro y posición, y calcula la distancia media en cm. Deja base/compara.json, de más a menos parecida."""
+   sus rasgos a los de Valentina: quita tamaño y posición (todas miran igual), y calcula la distancia media en cm. Deja base/compara.json, de más a menos parecida."""
 import json, os, traceback
-import numpy as np
 import unreal
 
 B, VAL = '/proyecto/base', '/Game/Valentina/Valentina'
@@ -14,13 +13,13 @@ def guarda(): json.dump(r, open(f'{B}/compara.json', 'w'), indent=1, default=str
 
 def mide(p):
     if not s.try_add_object_to_edit(p): raise RuntimeError('no se deja abrir')
-    try: return np.array([[v.x, v.y, v.z] for v in s.get_face_landmarks(p)]), {str(c.name): round(c.target_measurement, 1) for c in s.get_body_constraints(p)}
+    try: return [(v.x, v.y, v.z) for v in s.get_face_landmarks(p)], {str(c.name): round(c.target_measurement, 1) for c in s.get_body_constraints(p)}
     finally: s.remove_object_to_edit(p)
 
 
 def distancia(a, b):
-    x, y = a - a.mean(0), b - b.mean(0); U, S, Vt = np.linalg.svd(y.T @ x); D = np.diag([1, 1, np.sign(np.linalg.det(U @ Vt))]); R = U @ D @ Vt; e = (S * np.diag(D)).sum() / (x ** 2).sum()
-    return float(np.linalg.norm(e * x @ R.T - y, axis=1).mean())
+    n = len(a); c = lambda q: [sum(v[k] for v in q) / n for k in range(3)]; ca, cb = c(a), c(b); x = [[v[k] - ca[k] for k in range(3)] for v in a]; y = [[v[k] - cb[k] for k in range(3)] for v in b]
+    e = sum(p * q for v, w in zip(x, y) for p, q in zip(v, w)) / sum(p * p for v in x for p in v); return sum(sum((e * p - q) ** 2 for p, q in zip(v, w)) ** .5 for v, w in zip(x, y)) / n
 
 
 val, _ = mide(unreal.load_asset(VAL)); r['rasgos'] = len(val)
