@@ -17,9 +17,8 @@ def anota(paso, dato=None):
 
 
 def lista():
-    r = unreal.AssetRegistryHelpers.get_asset_registry(); r.search_all_assets(True); t = []
-    for a in r.get_assets_by_class(unreal.TopLevelAssetPath('/Script/MetaHumanCharacter', 'MetaHumanCharacter'), True) or []: t.append(str(a.package_name))
-    return sorted(x for x in t if not x.startswith('/Game/'))
+    """Las copias que dejó ue_compara.py: las originales tumban Unreal al cargarlas con la tarjeta."""
+    return [str(x).split('.')[0] for x in unreal.EditorAssetLibrary.list_assets('/Game/Valentina/Mujeres', False)]
 
 
 def cuerpo(p):
@@ -56,7 +55,7 @@ def tic(_):
             if time.time() - ahora[4] < ESPERA: return
             x, ahora = ahora, None; acaba(x); return
         if pendientes: ahora = empieza(pendientes.pop(0)); return
-    except Exception: anota('error ' + str(len(datos)), traceback.format_exc()[-900:]); ahora = None; return
+    except Exception: anota((ahora or ['/' + str(list(datos)[-1])])[0].split('/')[-1], {'error': traceback.format_exc()[-900:]}); ahora = None; return
     unreal.unregister_slate_post_tick_callback(mano); anota('fin', True); unreal.EditorPythonScripting.set_keep_python_script_alive(False)
 
 
