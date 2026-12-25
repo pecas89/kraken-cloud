@@ -321,7 +321,8 @@ async function cargarEspecificaciones(symbolIds = []) {
                 tpDistance: +s.tpDistance || 0,
                 costes: { comisionTipo: s.commissionType, comision: s.preciseTradingCommissionRate, swapCompra: s.swapLong, swapVenta: s.swapShort, swapTipo: s.swapCalculationType, swapTriple: s.swapRollover3Days },   // tal como los da cTrader: los explica mercado.js
                 scheduleTimeZone: s.scheduleTimeZone || null,
-                schedule: Array.isArray(s.schedule) ? s.schedule : []
+                schedule: Array.isArray(s.schedule) ? s.schedule : [],
+                festivos: Array.isArray(s.holiday) ? s.holiday : []
             });
         }
     }
@@ -831,6 +832,7 @@ module.exports = {
     listaSimbolos,
     cargarEspecificaciones,
     obtenerSpec,
+    festivos: id => (specCache.get(+id) || {}).festivos || [],
     calcularVolumenRiesgo,
     refrescarTasasFX,
     tasaDivisaAEur,

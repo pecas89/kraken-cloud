@@ -81,6 +81,19 @@ Mira el mercado cada media hora, de 8 a 22, o antes si un gráfico que vigila da
 4. **Límites** (`limites.js`, cuentas y no IA): el motor los comprueba justo antes de enviar, con el precio de ese momento. Siempre con stop; si Pepperstone no lo acepta, cierra al instante. Unos 10 € por operación (15 como mucho), tres abiertas, dos en la misma dirección por mercado, cinco al día, unos 40 € en juego al día y parar tras tres pérdidas seguidas. El stop solo se mueve para proteger. Solo funciona con el servidor de demo.
 5. **Diario y repaso**: apunta cada decisión y, al cerrarse, qué hizo bien o mal. Los resultados salen de Pepperstone, no de lo que diga ella. Con menos de 30 cerradas no hay conclusión, y después se da el margen de error.
 
+### Su jornada
+
+La lleva ella sola, mirando el reloj (`calendario.js` y `jornada.js`):
+
+- **El reloj**: horas de Fráncfort, Madrid, Londres y Wall Street en hora de Italia, con cambios de hora, festivos y sesiones cortas. Salen de las reglas de cada bolsa; además se respetan los festivos que manda Pepperstone para cada activo, que solo sirven para cerrar. No abre en fiesta, en los primeros 15 minutos ni en los últimos 25.
+- **Antes de cada apertura** (50 minutos antes de Europa y de Wall Street): busca noticias y agenda, mira los gráficos y escribe su plan: qué espera, a qué precios miraría y qué no toca hoy. No abre desde 20 minutos antes hasta 15 después de un dato importante.
+- **Durante el día**: mira al asentarse cada apertura, cada media hora y cuando el precio llega a uno de sus niveles. Si nada ha cambiado, no paga por pensar lo mismo.
+- **Al cierre**: repasa el día, si ha hecho algo.
+- **De noche, en fin de semana y en festivo**: estudia. Busca una estrategia en internet, la escribe con las piezas de `estrategias.js` y la pone a examen. Solo la que aprueba pasa a papel; de lo leído no se fía.
+- **Instrucciones de Pedro**: se dan hablando o en «Memoria, ropa y voz», y las lee antes de cada decisión. No cambian los límites.
+
+El dinero se reparte: no gasta en un día lo que toca a los demás, y por la mañana guarda más de la mitad para Wall Street.
+
 Sus operaciones llevan la etiqueta `ana` y van aparte de las cuatro estrategias, para no ensuciar esa prueba. Sí cuentan en el freno diario del laboratorio. Si Pedro dice qué comprar, ella pone stop y objetivo y a él le sale un botón; esas no cuentan en la nota de ella.
 
 Se apaga diciéndoselo («no operes sola»), en «Memoria, ropa y voz», en su diario, con la pausa del laboratorio o con `OPERADORA_OFF=1`. Gasto propio: `OPERADORA_TOPE_DIA_USD` (0,35) y `OPERADORA_TOPE_MES_USD` (8), dentro de los topes de las llamadas. Pruebas: `anastasia/operadora.test.js`.

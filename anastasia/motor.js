@@ -25,6 +25,7 @@ const store = require('../functions/firestore_store');
 const pepCentinela = require('../functions/pepperstone_centinela');
 const catalogo = require('./catalogo');
 const limites = require('./limites');
+const calendario = require('./calendario');
 const turnos = require('./turnos');
 const vertex = require('./vertex');
 const broker = require('./pepperstone');
@@ -750,6 +751,7 @@ async function abrirElla(p) {
         const motivo = puedeElla(p.pedro); if (motivo) return no(motivo);
         if (sym.pausado) return no(`${p.activo} está en pausa`);
         if (!catalogo.enVentanaEntrada(sym, Date.now(), relojUS)) return no(`el mercado de ${p.activo} está cerrado o a punto de cerrar`);
+        const fiesta = calendario.impide(sym, Date.now(), p.pedro ? 0 : 15); if (fiesta) return no(fiesta);
         const d = await broker.diferencial(sym.id).catch(() => null), dir = p.lado === 'compra' ? 1 : p.lado === 'venta' ? -1 : 0;
         const v = limites.revisar({ activo: p.activo, turno: sym.turno, dir, stop: p.stop, objetivo: p.objetivo, pedro: p.pedro }, { ...(d || {}), atr15: p.atr15, atr4h: p.atr4h }, cuentaElla());
         if (!v.ok) return no(v.error);

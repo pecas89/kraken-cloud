@@ -100,6 +100,7 @@
   .mesa-precio { color:var(--ceniza); font-size:15px; } .mesa-precio b { color:var(--marfil); font-weight:600; font-variant-numeric:tabular-nums; } .mesa-precio .mas { color:#5fd0a8; } .mesa-precio .menos { color:#ff9c8b; }
   .mesa-x { flex:none; min-height:44px; margin:-6px -6px 0 0; padding:0 8px; border:0; background:none; color:var(--miel); font-weight:500; font-size:15px; }
   .mesa-marcos, .mesa-partes { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; } .mesa-partes { grid-auto-columns:auto; gap:5px; }
+  .mesa-reloj, .mesa-agenda { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; font-size:14px; line-height:1.4; color:var(--ceniza); } .mesa-reloj b, .mesa-agenda b { color:var(--marfil); font-weight:600; font-variant-numeric:tabular-nums; } .mesa-reloj .si b { color:#5fd0a8; }
   .mesa-cifra { font:500 34px/1.1 Fraunces,Georgia,serif; font-variant-numeric:tabular-nums; } .mesa-apartado { margin:6px 0 0; font-size:15px; font-weight:600; } .mesa-apunte { display:flex; flex-direction:column; gap:2px; } .mesa .boton { min-height:44px; padding:0 2px; font-size:13.5px; line-height:1.15; border-radius:11px; }
   .mesa-marcos small { display:block; font-weight:400; font-size:11.5px; color:var(--ceniza); } .mesa-marcos [aria-pressed=true] small { color:#5b4a3c; }
   .mesa-cuerpo { height:292px; display:flex; flex-direction:column; gap:6px; min-height:0; } .mesa-cuerpo > canvas { flex:1; min-height:0; width:100%; border-radius:8px; touch-action:pan-y; cursor:crosshair; }
@@ -219,6 +220,10 @@
   <h3>Su trading en la demo</h3>
   <p id="p-trading" aria-live="polite"></p>
   <div class="fila" id="trading"></div>
+  <h3><label for="t-norma">Tus instrucciones para operar</label></h3>
+  <p>Las lee antes de cada decisión. También puedes dárselas hablando. No cambian sus límites de riesgo.</p>
+  <ul class="recuerdos" id="normas"></ul>
+  <form class="escribir" id="f-norma"><input class="campo" id="t-norma" type="text" maxlength="240" autocomplete="off" placeholder="Por ejemplo: no compres Tesla los viernes"><button class="boton si" type="submit">Añadir</button></form>
   <h3>Que te llame ella</h3>
   <p id="p-llamadas" aria-live="polite"></p>
   <div class="fila" id="llamadas"></div>
@@ -782,7 +787,7 @@ $('teclado').onclick = () => {
   if (soloTexto) $('texto').focus();
   if (llamada && !llamada.ocupada) escuchar();
 };
-$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Analiza Nvidia conmigo', 'Mira el mercado y decide tú', '¿Cómo te va operando?', '¿Qué sabes hacer?', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
+$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Analiza Nvidia conmigo', 'Mira el mercado y decide tú', '¿Cómo te va operando?', '¿Qué plan tienes hoy?', 'Estudia una estrategia nueva', '¿Qué sabes hacer?', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
   const b = document.createElement('button');
   b.className = 'boton'; b.type = 'button'; b.textContent = t;
   b.onclick = () => { if (llamada && !llamada.ocupada && !oido.hablando) { linea('tuyo', t); turno({ tipo: 'texto', texto: t }); } };
@@ -1123,7 +1128,7 @@ function pintarMemoria(f) {
     return b;
   }));
   pintarCine(f); pintarCamara(f); if (f.camara.cara !== 'no') $('simli').open = true;
-  pintarLlamadas(f.llamadas); pintarTrading(f.trading);
+  pintarLlamadas(f.llamadas); pintarTrading(f.trading); pintarLista('normas', f.trading && f.trading.normas || [], 'Todavía no le has dado ninguna.', 'quitarNorma', 'Quitar');
   $('voces').replaceChildren(...Object.entries(f.voces).map(([id, nombre]) => {
     const b = document.createElement('button');
     b.className = 'boton'; b.type = 'button'; b.textContent = nombre; b.setAttribute('aria-pressed', id === f.voz);
@@ -1157,6 +1162,7 @@ async function hacer(j) {
   catch (e) { $('gasto').textContent = e.message; $('d-memoria').scrollTop = 0; return false; }
 }
 $('b-perfil').onclick = async () => { if (await hacer({ accion: 'perfil', texto: $('perfil').value })) { fichaSinGuardar = false; $('b-perfil').textContent = 'Ficha guardada'; } };
+$('f-norma').onsubmit = async e => { e.preventDefault(); const t = $('t-norma').value.trim(); if (t && await hacer({ accion: 'norma', texto: t })) $('t-norma').value = ''; };
 $('perfil').oninput = () => { fichaSinGuardar = true; $('b-perfil').textContent = 'Guardar ficha'; };
 $('b-memoria').onclick = async () => {
   if (!clave()) return pedirClave();
