@@ -780,6 +780,8 @@ const cuentaElla = () => limites.cuentaDelDia(estado.abiertas, estado.cerradas.s
 const suRiesgo = () => limites.riesgo(estado.cerradas.filter(x => limites.sola(x) && x.confirmada && !x.sinDato), broker.configRiesgo().riesgoEurObjetivo);
 function puedeElla(pedro = false, auto = false) {
     if (!broker.esDemo()) return 'esta cuenta no es la demo';
+    if (process.env.ANASTASIA_OFF === '1') return 'el motor de trading está apagado en el ordenador';
+    if (estado.latido && Date.now() - Date.parse(estado.latido) > 10 * 60e3) return `el motor de trading está parado desde el ${new Date(estado.latido).toLocaleString('es-ES', { timeZone: 'Europe/Rome', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`;
     if (estado.pausaGeneral) return 'Pedro tiene el laboratorio en pausa';
     if (estadoFrenoDiario().activo) return 'ha saltado el freno diario del laboratorio';
     return limites.puede(cuentaElla(), { pedro, auto, riesgo: suRiesgo().eur * (auto ? .5 : 1) });
@@ -859,8 +861,15 @@ function deElla() {
 
 /** Los avisos frescos de las cuatro estrategias: los de la última vela y media. */
 const avisosLab = () => (estado.sombras || []).filter(p => Date.now() - Date.parse(p.abierta) < 1.5 * TF[p.tf].ms).map(p => ({ casilla: p.casilla, est: p.est, tf: p.tf, activo: p.s, lado: p.dir < 0 ? 'venta' : 'compra', entrada: p.entrada, stop: p.sl, objetivo: p.tp, abierta: p.abierta }));
+/** Lo que ha hecho la Anastasia v3.1 (el otro servicio, en la misma máquina): está a la vista en su panel y ella también aprende de eso. */
+let v31 = { a: 0, cerradas: [], sombras: [] };
+async function traerV31() {
+    if (Date.now() - v31.a < 6 * 3600e3) return v31;
+    const r = await fetch(process.env.ANASTASIA_V31_ESTADO || 'https://anastasia.34-24-255-179.sslip.io/anastasia/estado', { signal: AbortSignal.timeout(20000) }), d = await r.json(), corta = l => (Array.isArray(l) ? l : []).filter(x => x && Number.isFinite(x.R) && x.est && x.s).map(x => ({ est: 'v31-' + x.est, tf: x.tf, s: x.s, dir: x.dir < 0 ? -1 : 1, R: x.R, euros: +x.euros || 0, abierta: x.abierta, cerrada: x.cerrada }));
+    return v31 = { a: Date.now(), cerradas: corta(d.cerradas), sombras: corta(d.sombraCerradas) };
+}
 /** Todo lo operado, para que saque sus conclusiones. */
-const paraMetodo = () => ({ cerradas: estado.cerradas.filter(x => x.confirmada && !x.sinDato && x.R != null && esOperacionLimpia(x)), sombras: estado.sombrasCerradas || [] });
+const paraMetodo = () => ({ cerradas: estado.cerradas.filter(x => x.confirmada && !x.sinDato && x.R != null && esOperacionLimpia(x)), sombras: estado.sombrasCerradas || [], v31: { cerradas: v31.cerradas, sombras: v31.sombras } });
 function mandar(quien) { estado.mando = quien === 'todos' ? 'todos' : 'ella'; nota(mandaElla() ? 'ANASTASIA AL MANDO: las cuatro estrategias solo avisan' : 'las cuatro estrategias también abren'); guardar(true); return { ok: true }; }
 
 // Lo mínimo para saber si ha pasado algo importante, sin calcular el resumen entero
@@ -1183,6 +1192,7 @@ module.exports = {
     vida,
     avisosLab,
     paraMetodo,
+    traerV31,
     mandar,
     novedades,
     paraMirar: () => ({ activosExtra: estado.activosExtra || {}, activosPausados: estado.activosPausados || [] }),   // solo lectura, para mercado.js

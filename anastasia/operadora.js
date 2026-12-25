@@ -326,7 +326,7 @@ module.exports = function operadora(casa) {
     /** Lo que tiene presente cuando habla con Pedro. */
     function contexto() {
         const d = motor().deElla(), t = T();
-        return `${calendario.contar()}\n\n${Met.contar()}\n\n${J.contarPlan()}\n\nINSTRUCCIONES DE PEDRO PARA OPERAR:\n${J.normas()}\n\n${J.contarEstudios()}\n${J.contarMejoras()}\n${J.contarVideos()}\n\n${A.contar()}\n\n${contarVara()}\n\nCÓMO ESTÁS: ${contarSalud()}\n\nTU OPERATIVA EN LA DEMO: ${t.activa ? 'operas tú sola' : 'Pedro tiene apagado que operes sola'}.${d.impide ? ` Ahora no puedes abrir: ${d.impide}.` : ''}\n${libreta(d)}\nABIERTAS:\n${d.abiertas.map(pos).join('\n') || 'ninguna'}\nTU DIARIO:\n${t.diario.slice(-8).map(x => `${casa.cuando(x.a)}: ${x.texto}`).join('\n') || 'vacío'}`;
+        return `${calendario.contar()}\n\n${Met.contar()}\n\n${J.contarPlan()}\n\nINSTRUCCIONES DE PEDRO PARA OPERAR:\n${J.normas()}\n\n${J.contarEstudios()}\n${J.contarMejoras()}\n${J.contarVideos()}\n\n${A.contar()}\n\n${contarVara()}\n\nCÓMO ESTÁS: ${contarSalud()}\n\nTU OPERATIVA EN LA DEMO: ${/motor de trading está/.test(d.impide || '') ? `AHORA MISMO NO ESTÁS OPERANDO: ${d.impide}. No miras el mercado sola ni estudias hasta que se encienda; si Pedro pregunta, se lo dices lo primero` : t.activa ? 'operas tú sola' : 'Pedro tiene apagado que operes sola'}.${d.impide ? ` Ahora no puedes abrir: ${d.impide}.` : ''}\n${libreta(d)}\nABIERTAS:\n${d.abiertas.map(pos).join('\n') || 'ninguna'}\nTU DIARIO:\n${t.diario.slice(-8).map(x => `${casa.cuando(x.a)}: ${x.texto}`).join('\n') || 'vacío'}`;
     }
     /** Lo que ve Pedro en pantalla. */
     function diario() {

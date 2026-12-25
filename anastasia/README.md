@@ -75,6 +75,15 @@ Pedro nombra una empresa y ella abre el gráfico, lo mira en cinco marcos de tie
 
 Desde el 25 de diciembre de 2026 el laboratorio deja de ser una prueba: la cuenta demo la lleva ella (`mando: 'ella'` en el estado del motor). Las cuatro estrategias ya no envían órdenes. Le avisan, y lo que habrían hecho se sigue **a la sombra**: vela a vela, con costes y sin dinero, para saber si valen. Lo que tenían abierto se cierra con sus reglas. En «Memoria, ropa y voz» se puede hacer que vuelvan a abrir.
 
+**Dos Anastasias en la misma máquina y la misma cuenta.** La v3.1 (`anastasia.service`, en `/opt/anastasia-cloud`, fuera de este repositorio) llevaba la cuenta desde el 10 de diciembre. Para no estorbarse:
+
+- Las órdenes de esta llevan la etiqueta `ANASOLA_`. No toca ninguna posición sin ella, tampoco al recoger restos.
+- `functions/bloqueo_pepperstone.js` sigue cortando cualquier orden de este proceso que no sea de ella (decisión de Pedro del 15 y del 25 de diciembre de 2026).
+- El mando se lo da Pedro con `deploy/dar_el_mando.py` en Cloud Shell: la v3.1 deja de abrir, se copia el permiso de Pepperstone dentro de la máquina y se quita `ANASTASIA_OFF`. Con `--deshacer` vuelve a como estaba.
+- Aprende también de lo que ha operado la v3.1, que está a la vista en su panel.
+
+**Comprobar que está viva:** `/anastasia/estado` es público; hay que mirar `latido`, `cuentaPepperstone.ok` y `sola`. No basta con que las pruebas salgan bien.
+
 **Su método** (`metodo.js`): repasa todo lo operado por estrategia, activo, lado y hora, con su margen de error, y escribe sus conclusiones, de dos a cuatro entradas, cómo sale, qué evita y qué avisos sigue, mira o ignora. Las cuentas las hace el programa, no la IA. Cada operación suya lleva el nombre de la entrada, así se ve cuál funciona en vivo; fuera de método solo abre si lo ve muy claro. Lo revisa cada semana si hay datos nuevos, o con 25 operaciones suyas más.
 
 **Lo que arriesga** (`limites.riesgo`): 10 € por operación. La mitad si cae 6 R desde su mejor momento, y 15 € solo cuando lleva 30 o más ganando por encima del margen de error.

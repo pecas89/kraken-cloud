@@ -12,6 +12,8 @@
 
 const pep = require('../functions/pepperstone_centinela');
 const catalogo = require('./catalogo');
+// Su etiqueta propia en cada orden. En la misma cuenta está la Anastasia v3.1 (otro servicio, etiqueta ANASTASIA_): lo que no lleve esta etiqueta no se toca
+const { ETIQUETA, esSuya } = require('../functions/bloqueo_pepperstone');
 
 const ON = () => process.env.ANASTASIA_PEP !== 'off';
 const MAX = () => parseInt(process.env.ANASTASIA_PEP_MAX || '80', 10);
@@ -418,7 +420,7 @@ async function estadoCuenta(forzar = false) {
             const t = tr.payload.trader;
             const md = Math.pow(10, t.moneyDigits || 2);
             const posList = (!rec.error && rec.payload && Array.isArray(rec.payload.position)) ? rec.payload.position : [];
-            const anaOpen = posList.filter(p => String(((p.tradeData || {}).comment) || '').startsWith('ANASTASIA_')).length;
+            const anaOpen = posList.filter(p => String(((p.tradeData || {}).comment) || '').startsWith(ETIQUETA)).length;
             const balanceEur = +(+(t.balance || 0) / md).toFixed(2);
             const margenUsadoEur = +(posList.reduce((acc, p) => {
                 const pmd = Math.pow(10, p.moneyDigits || t.moneyDigits || 2);
@@ -600,6 +602,7 @@ async function ejecutarOrdenMercado(symbolId, lado, volumen, comentario, posIdsI
 // Vincula o actualiza el Stop Loss y Take Profit PERSONALES de esa posición en el servidor de Pepperstone (2110)
 async function actualizarSLTP(pos, sym, nota) {
     if (!pos || !pos.real || !pos.real.positionId) return false;
+    if (!esSuya(pos.real.positionId, pos.etiqueta)) { if (nota) nota(`${pos.casilla} no lleva mi etiqueta: no la toco`); return false; }
     const { digits } = obtenerSpec(sym || { id: pos.real.symbolId, digits: 2 });
     const payload = { positionId: pos.real.positionId };
     const slRed = redondearPrecio(pos.sl, digits);
@@ -639,7 +642,8 @@ async function abrir(pos, estado, nota, symOverride = null) {
     }
     const { digits, vol } = sizing;
     const lado = pos.dir < 0 ? 'SELL' : 'BUY';
-    const comentario = ('ANASTASIA_' + pos.casilla).slice(0, 40);
+    const comentario = (ETIQUETA + pos.casilla).slice(0, 40);
+    pos.etiqueta = ETIQUETA;
 
     const posIdsIgnorar = new Set();
     for (const item of [...(estado.abiertas || []), ...((estado.cerradas || []).slice(0, 80))]) {
@@ -671,7 +675,7 @@ async function abrir(pos, estado, nota, symOverride = null) {
 
     if (!positionId || !(fill > 0)) {
         nota(`pepperstone NO abrió ${pos.casilla}: ${(r && (r.errorCode || r.error)) || (r && r.timeout ? 'timeout' : 'sin respuesta')} → descartada`);
-        if (positionId) { try { await pedir(2111, { positionId, volume: vol }, 10000); } catch (e) { } }
+        if (positionId && esSuya(positionId, comentario)) { try { await pedir(2111, { positionId, volume: vol }, 10000); } catch (e) { } }
         return false;
     }
 
@@ -718,6 +722,7 @@ async function abrir(pos, estado, nota, symOverride = null) {
 // Devuelve true si la posición queda cerrada en el broker.
 async function cerrar(pos, nota) {
     if (!pos || !pos.real || !pos.real.positionId) return false;
+    if (!esSuya(pos.real.positionId, pos.etiqueta)) { nota(`${pos.casilla} no lleva mi etiqueta: no la toco`); return false; }
     const r = await pedir(2111, { positionId: pos.real.positionId, volume: pos.real.volumen }, 12000);
     cacheCuentaMs = 0;
     const err = r && (r.errorCode || r.error);
@@ -777,7 +782,7 @@ async function cerradasPorBroker(estado) {
     return mias.filter(p => !vivas.has(String(p.real.positionId)));
 }
 
-// Barre posiciones ANASTASIA_ abiertas en Pepperstone que no estén en el estado del motor
+// Barre posiciones con su etiqueta abiertas en Pepperstone que no estén en el estado del motor
 async function barrerHuerfanas(estado, nota) {
     const r = await posicionesAbiertasBroker().catch(() => null);
     if (!r || r.error || !Array.isArray(r.positions)) return [];
@@ -787,12 +792,13 @@ async function barrerHuerfanas(estado, nota) {
         const td = x.tradeData || {};
         const com = String(td.comment || '');
         const edadMs = td.openTimestamp ? (Date.now() - (+td.openTimestamp)) : 999999;
-        return com.startsWith('ANASTASIA_') && !conocidas.has(String(x.positionId)) && edadMs > 120000;
+        return com.startsWith(ETIQUETA) && !conocidas.has(String(x.positionId)) && edadMs > 120000;
     });
     const out = [];
     for (const x of huer) {
         const td = x.tradeData || {};
-        const casilla = String(td.comment).slice('ANASTASIA_'.length);
+        if (!esSuya(x.positionId, String(td.comment))) continue;
+        const casilla = String(td.comment).slice(ETIQUETA.length);
         const s = Object.keys(mapa).find(k => mapa[k].id === +td.symbolId) || casilla.split('_')[2] || String(td.symbolId);
         const vol = +td.volume || (mapa[s] || {}).vol || 10;
         const c = await pedir(2111, { positionId: x.positionId, volume: vol }, 12000).catch(e => ({ error: e.message }));

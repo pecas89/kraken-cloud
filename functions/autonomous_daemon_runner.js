@@ -240,6 +240,7 @@ const server = http.createServer(async (req, res) => {
         try {
             const m = require('../anastasia/motor');
             const data = await m.resumenConCuenta();
+            try { data.sola = await require('../anastasia/casa').vistazo(); } catch (e) { data.sola = { error: e.message }; }
             if (esTokenValido(req, parsedUrl)) {
                 return sendJsonGzip(200, { ...data, chatBloqueado: false });
             }
@@ -668,8 +669,9 @@ server.listen(PORT, '0.0.0.0', () => {
 // [ANASTASIA v1] motor fantasma de la app nueva (solo papel: no envía órdenes). Se apaga con ANASTASIA_OFF=1.
 if (process.env.ANASTASIA_OFF !== '1') {
     try { require('../anastasia/motor').start(); } catch (e) { console.warn('[ANASTASIA] no arrancó:', e.message); }
-    try { if (!process.env.RENDER) require('../anastasia/casa').arrancar(); } catch (e) { console.warn('[CASA] no arrancó:', e.message); }
 }
+// Sus avisos y llamadas van aparte del motor: funcionan aunque el trading esté apagado (entonces no decide ni estudia)
+try { if (!process.env.RENDER) require('../anastasia/casa').arrancar(); } catch (e) { console.warn('[CASA] no arrancó:', e.message); }
 
 // ------------------------------------------------------------------------------
 // AUTO-DEPLOY A FIREBASE HOSTING CADA 5 MINUTOS (SI FIREBASE_TOKEN ESTÁ PRESENTE)

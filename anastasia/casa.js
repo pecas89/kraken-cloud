@@ -519,6 +519,11 @@ async function avisar(texto, cual) {
     const h = partesRoma(Date.now())[3]; if (h < 9 || h >= 22 || hablando()) { estado.llamarLuego = true; guardar(); return; }
     await llamarle();
 }
+/** Cómo va su trabajo, sin nada privado: se ve en /anastasia/estado, que es público. Sirve para comprobar desde fuera que está viva. */
+async function vistazo() {
+    await cargar(); const d = operadora.diario(), T = ['abre', 'cierra', 'mueve', 'espera', 'fuera', 'plan', 'metodo', 'auto', 'resultado', 'salud'];
+    return { encendida: process.env.ANASTASIA_OFF !== '1' && process.env.OPERADORA_OFF !== '1', operaSola: d.activa, impide: d.impide, ultimaMirada: (estado.trading || {}).ultima || null, metodo: d.metodo ? d.metodo.version : 0, estudios: d.estudios.length, videos: d.videos.length, automaticas: d.autos.lista.filter(x => x.sola).length, salud: d.salud, gastoHoyUsd: +(((estado.trading || {}).gasto || {}).usd || 0).toFixed(3), nota: d.nota, diario: d.diario.filter(x => T.includes(x.tipo)).slice(0, 8).map(x => ({ a: x.a, tipo: x.tipo, texto: String(x.texto).slice(0, 220) })) };
+}
 let latiendo = false;
 async function pulso() { if (latiendo) return; latiendo = true; try { await cargar(); for (const x of await operadora.pulso()) console.warn('[CASA] pulso:', x); } finally { latiendo = false; } }
 /** Un vídeo que le pasa Pedro en un archivo (por ejemplo, uno que se ha guardado de TikTok). Lo ve mientras seguís hablando; no se guarda. */
@@ -683,7 +688,7 @@ function arrancar() {
         ocupado = true;
         revelar();
         revisarLlamadas().catch(e => console.warn('[CASA] llamadas:', e.message)).finally(() => { ocupado = false; });
-        if (process.env.OPERADORA_OFF !== '1') { mirarYDecidir().catch(e => console.warn('[CASA] operar:', e.message)); pulso().catch(e => console.warn('[CASA] pulso:', e.message)); }
+        if (process.env.OPERADORA_OFF !== '1' && process.env.ANASTASIA_OFF !== '1') { mirarYDecidir().catch(e => console.warn('[CASA] operar:', e.message)); pulso().catch(e => console.warn('[CASA] pulso:', e.message)); }
     }, 30000).unref();
 }
 
@@ -930,4 +935,4 @@ async function accion(j) {
     return ficha();
 }
 
-module.exports = { turno, voz, vozViva, ficha, accion, orden, pantalla, tareas, suVideo, arrancar, video, retratoHd: ropero.leerHd, retratoCine: ropero.leerCine, clip: cine.ruta, _test: { mesa, operadora, mirarYDecidir, reiniciar() { pasa = []; mirando = false; operadora._test.reiniciar(); hechas = []; enMarcha = 0; enLlamada = false; mesa._test.reiniciar(); estado = fotoViva = null; ultimoIntimo = false; sinFlujo.charla = sinFlujo.voz = 0; miradaCara = 0; dichos.clear(); trabajo = { a: 0, dato: null }; }, enCurso: () => enCurso, acomodarse, partir, deRoma, revisarLlamadas, estado: () => estado } };
+module.exports = { turno, voz, vozViva, ficha, accion, orden, pantalla, tareas, suVideo, vistazo, arrancar, video, retratoHd: ropero.leerHd, retratoCine: ropero.leerCine, clip: cine.ruta, _test: { mesa, operadora, mirarYDecidir, reiniciar() { pasa = []; mirando = false; operadora._test.reiniciar(); hechas = []; enMarcha = 0; enLlamada = false; mesa._test.reiniciar(); estado = fotoViva = null; ultimoIntimo = false; sinFlujo.charla = sinFlujo.voz = 0; miradaCara = 0; dichos.clear(); trabajo = { a: 0, dato: null }; }, enCurso: () => enCurso, acomodarse, partir, deRoma, revisarLlamadas, estado: () => estado } };
