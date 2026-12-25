@@ -2,6 +2,8 @@
 
 Segundo personaje de Pedro, separado de Anastasia: otro carácter, otra voz y otra memoria. Va en 3D (MetaHuman, de Epic Games) en su cuarto, como si hiciera un directo, y Unreal se ejecuta en una máquina de Google Cloud con tarjeta gráfica.
 
+**Para continuar el trabajo, empieza por [`RELEVO.md`](RELEVO.md):** estado exacto, órdenes y lo que falta.
+
 ## Qué hay
 
 - `caracter.js` — quién es, cómo habla y qué puede hacer mientras habla (gestos, recuerdos, pendientes). El repositorio es público: aquí no va nada personal de Pedro.
