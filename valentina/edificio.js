@@ -3,7 +3,13 @@
  * Son servicios que ya existen en valentina-holding-p6; aquí no se guarda nada ni se inventa nada.
  *
  * Regla Cero Mentiras de Pedro: ella solo puede decir que algo está hecho si vuelve un recibo. Si falla, vuelve el error tal cual.
- * Entra con su propia llave (x-reina-key), en VALENTINA_REINA_KEY. Sin llave, contesta que no está conectada.
+ * Entra con su propia llave (x-reina-key), en VALENTINA_REINA_KEY. Esa llave abre casi todo: solo en el servidor, nunca en la página.
+ *
+ * Leído en el código de esas funciones (valentina-command-center/functions/index.js, 25-12-2026):
+ * - Los fallos también llegan con HTTP 200 y ok:false. Repetir un «crear» hace otro trámite: aquí no se reintenta nunca.
+ * - La lista se pide entera y se filtra aquí: con ?estado= la base de datos necesita un índice aparte.
+ * - Al Reloj solo se le pide fase=0800 con enviar=false, que solo lee. Las otras fases escriben, gastan o mandan Telegram.
+ * - Crear no gasta, pero cada media hora, de 8:00 a 22:30, las directoras contestan los pendientes con Gemini y avisan por Telegram.
  */
 'use strict';
 
@@ -36,9 +42,12 @@ class Edificio {
         return r.ok ? { ok: true, medido: new Date().toISOString(), parte: corto(r.d.despacho, 4000) || JSON.stringify(r.d.metricasReales || {}).slice(0, 4000) } : r;
     }
     async tramites(estado = 'TODOS') {
-        const r = await this.ir(`mesaDePartes?estado=${encodeURIComponent(estado)}&limite=25`);
+        const r = await this.ir('mesaDePartes?limite=50');
         if (!r.ok) return r;
-        const l = (r.d.tramites || []).map(t => ({ recibo: t.tramiteId || t.id, para: corto(t.receptor && t.receptor.nombre, 40), asunto: corto(t.asunto, 160), estado: t.estado, respuesta: corto(t.respuestaFactual, 400) || undefined, fuente: corto(t.fuenteVerificada, 120) || undefined }));
+        const l = (r.d.tramites || []).filter(t => estado === 'TODOS' || t.estado === estado).slice(0, 15).map(t => ({
+            recibo: t.tramiteId || t.id, para: corto(t.receptor && t.receptor.nombre, 40), asunto: corto(t.asunto, 160), estado: t.estado,
+            respuesta: corto(t.respuestaFactual, 400) || undefined, fuente: corto(t.fuenteVerificada, 120) || undefined, espera_a_pedro: t.requierePedro ? corto(t.notaReina, 300) || true : undefined
+        }));
         return { ok: true, cuantos: l.length, tramites: l };
     }
     /** Encargo formal a un piso. Vale solo si vuelve el recibo. */
@@ -48,7 +57,7 @@ class Edificio {
         if (!asunto) return { ok: false, error: 'Falta decir qué se encarga.' };
         const r = await this.ir('mesaDePartes', { accion: 'crear', reina: 'valentina', receptor, tipo: TIPOS.includes(tipo) ? tipo : 'ORDEN_OPERATIVA', prioridad: PRIORIDADES.includes(prioridad) ? prioridad : 'NORMAL', asunto, detalle: corto(detalle, 2000) });
         if (!r.ok) return r;
-        return r.d.tramiteId ? { ok: true, recibo: String(r.d.tramiteId), receptor, asunto, codigo: r.codigo } : { ok: false, codigo: r.codigo, error: 'La Mesa de Partes no ha dado recibo: no se puede dar por hecho.' };
+        return r.d.tramiteId ? { ok: true, recibo: String(r.d.tramiteId), receptor, asunto, codigo: r.codigo, cuando: 'Lo mirará en la próxima ronda: pasan cada media hora, de 8:00 a 22:30.' } : { ok: false, codigo: r.codigo, error: 'La Mesa de Partes no ha dado recibo: no se puede dar por hecho.' };
     }
 }
 

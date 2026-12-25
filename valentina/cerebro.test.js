@@ -32,6 +32,15 @@ test('sin llave, sin red o con una respuesta rota, lo dice y no se inventa nada'
     assert.match((await new Edificio({ llave: 'k', pide: async () => { throw new TypeError('fetch failed'); } }).tramites()).error, /Sin conexión/);
     assert.strictEqual((await new Edificio({ llave: 'k', pide: contesta(200, new Error('html')).pide }).parte()).ok, false);
 });
+test('un fallo que llega con HTTP 200 es un fallo, y no se repite el encargo', async () => {
+    const x = contesta(200, { ok: false, error: 'Firestore no responde' }), r = await new Edificio({ llave: 'k', pide: x.pide }).encargar({ receptor: 'fiona', asunto: 'Precio' });
+    assert.deepStrictEqual([r.ok, r.error, x.visto.length], [false, 'Firestore no responde', 1]);
+});
+test('la lista se filtra aquí y saca lo que espera a Pedro; el Reloj, solo de lectura', async () => {
+    const x = contesta(200, { ok: true, tramites: [{ id: 'a', receptor: { nombre: 'Fiona' }, asunto: 'Prensa', estado: 'PENDIENTE_CONTROL', respuestaFactual: null, requierePedro: true, notaReina: '¿Acero o fundición?' }, { tramiteId: 'b', receptor: { nombre: 'Lucero' }, asunto: 'Carta', estado: 'RESPONDIDO', respuestaFactual: 'Hecha' }] }), e = new Edificio({ llave: 'k', pide: x.pide });
+    const p = await e.tramites('PENDIENTE_CONTROL'); assert.strictEqual(p.cuantos, 1); assert.deepStrictEqual([p.tramites[0].recibo, p.tramites[0].espera_a_pedro], ['a', '¿Acero o fundición?']); assert.ok(!x.visto[0].url.includes('estado='));
+    await e.parte(); assert.ok(x.visto[1].url.endsWith('/relojNocturno?fase=0800&enviar=false')); assert.strictEqual(x.visto[1].method, 'GET');
+});
 test('al repasar, solo entra lo que cumple las reglas', async () => {
     const m = nueva(); m.usar('recordar', { texto: 'Trabaja los sábados' }); m.usar('seguir', { texto: '¿Llamó al gestor?' }); m.usar('apuntar', { texto: 'Comprar café' });
     const datos = { resumen: 'Hablaron del restaurante.', recuerdos: ['Prefiere reunirse por la tarde', 'La contraseña de la app es 1234', 7], corregir: [{ id: 'r1', texto: 'Ya no trabaja los sábados' }, { id: 'r99', texto: 'x' }], borrar: ['p3', 'y1', 'r55'], proyectos: [{ nombre: 'Carta nueva', siguiente: 'Pedir precios', fecha: '2027-01-15' }, 'raro'], hilos: ['¿Qué tal los precios?'], cerrar: ['h2', 'p3'] };
