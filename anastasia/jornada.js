@@ -8,6 +8,7 @@
 
 const mercado = require('./mercado');
 const calendario = require('./calendario');
+const videos = require('./videos');
 const { hora, dia } = require('./limites');
 
 const MIN = 60e3, ROMA = 'Europe/Rome', PLAN_ANTES = [50, -60], AGENDA = [20, 15];
@@ -17,6 +18,7 @@ const TEMAS = [
     ['impulso: comprar lo que más sube', 'acciones'], ['ruptura con volumen fuera de lo normal', 'acciones'], ['retroceso a la media dentro de una tendencia', 'oro'], ['MACD con filtro de tendencia larga', 'indices'], ['vender en corto rebotes dentro de una bajada', 'acciones'], ['rebote en la banda baja y salida en la media', 'indices'], ['cruce de medias en velas de 4 horas', 'cripto'],
     ['ruptura del máximo de los últimos días con salida por tiempo', 'oro'], ['cómo sigue Asia la sesión anterior de Wall Street', 'asia'], ['seguir la tendencia en el Nikkei', 'asia'], ['velas de mucho cuerpo que continúan al día siguiente', 'acciones']
 ];
+const VIDEOS = ['agentes de inteligencia artificial que hacen trading: qué funciona y qué no', 'un bot de trading con inteligencia artificial, con resultados reales y errores', 'cómo hacer un backtest sin engañarse a uno mismo', 'una estrategia de trading en índices con reglas y backtest', 'gestión del riesgo y tamaño de las operaciones en cuentas pequeñas', 'trading algorítmico explicado por un analista cuantitativo', 'estrategias en el oro con reglas claras', 'cómo salir de una operación: stops y objetivos, con datos', 'trading de criptomonedas con reglas, sin humo', 'operar la apertura de Wall Street con reglas'];
 const PARA = { indices: ['US500', 'NAS100', 'GER40', 'UK100'], acciones: ['NVDA', 'TSLA', 'AAPL', 'AMZN', 'GOOGL', 'PLTR', 'TSM', 'BABA'], asia: ['JPN225', 'HK50', 'AUS200'], oro: ['XAUUSD'], cripto: ['SOLUSD', 'ETHUSD'] };
 const S = t => ({ type: t }), LADO = { type: 'STRING', enum: ['compra', 'venta'] };
 const NIVELES = { type: 'ARRAY', items: { type: 'OBJECT', properties: { activo: S('STRING'), lado: LADO, nivel: S('NUMBER'), idea: S('STRING') }, required: ['activo', 'lado', 'nivel', 'idea'] } };
@@ -30,9 +32,9 @@ const MEJORA = { type: 'OBJECT', properties: { flojo: S('STRING'), idea: S('STRI
 const DIA_REPASO = { type: 'OBJECT', properties: { repaso: S('STRING'), manana: S('STRING') }, required: ['repaso', 'manana'] };
 const corto = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
-/** c: { T(), casa, apuntar(), pensar(texto, esquema), buscar(texto), interes(l), motor() } */
+/** c: { T(), casa, apuntar(), pensar(texto, esquema), buscar(texto), mirar(video), interes(l), motor() } */
 module.exports = function jornada(c) {
-    const T = () => { const t = c.T(); if (!t.normas) t.normas = NORMAS.map(texto => ({ id: c.casa.nuevoId(), texto })); t.plan = t.plan || {}; t.niveles = t.niveles || []; t.estudios = t.estudios || []; t.mejoras = t.mejoras || []; t.hecho = t.hecho || {}; return t; };
+    const T = () => { const t = c.T(); if (!t.normas) t.normas = NORMAS.map(texto => ({ id: c.casa.nuevoId(), texto })); t.plan = t.plan || {}; t.niveles = t.niveles || []; t.estudios = t.estudios || []; t.mejoras = t.mejoras || []; t.videos = t.videos || []; t.hecho = t.hecho || {}; return t; };
     const hoy = () => dia(Date.now()), planes = () => Object.values(T().plan).filter(p => Date.now() < p.hasta);      // el de Asia se escribe antes de medianoche y vale hasta que cierra Hong Kong
     const vivos = () => T().niveles.filter(x => Date.now() < x.hasta);
     const enLab = () => c.motor().resumen().activos.filter(a => !a.pausado);
@@ -98,11 +100,30 @@ module.exports = function jornada(c) {
         const w = await c.buscar(`Eres Anastasia, matemática y trader, y estás estudiando. Busca en internet, con dos búsquedas como mucho, una estrategia de trading con reglas concretas y documentadas sobre: ${que}. La probarás en ${sym.desc || sym.nombre}. Prefiere estudios, libros conocidos y blogs cuantitativos que enseñan sus pruebas con costes; descarta a quien vende cursos, señales o promete ganancias. Contesta en español, en menos de 200 palabras y sin formato: nombre y autor, por qué debería funcionar, reglas exactas de entrada y salida, en qué velas (15 minutos, 1 hora, 4 horas o diario) y qué dicen sus propios resultados y sus críticos. Solo sirven reglas que se escriban con precio, medias, RSI, bandas de Bollinger, MACD, máximos y mínimos anteriores, tamaño de la vela o volumen.${t.estudios.length ? ` Ya has estudiado: ${t.estudios.slice(-10).map(x => x.nombre || x.tema).join(', ')}.` : ''}`);
         const guarda = x => { t.estudios = [...t.estudios, { id: c.casa.nuevoId(), a: new Date().toISOString(), tema: que, activo: sym.clave, ...x }].slice(-40); };
         if (!w.texto) { guarda({ nota: 'nada' }); c.apuntar('estudio', `He buscado sobre ${que} y no he encontrado reglas claras.`); return { texto: 'no has encontrado reglas claras sobre eso' }; }
-        const x = await c.casa.crear(sym, w.texto), v = { papel: 'aprueba y la dejo en papel', no: 'suspende', pocas: 'no se puede saber' }[x.examen.nota];
+        const r = await ensayar(sym, w.texto, que, w.fuentes, 'He estudiado'); return { ...r, fuentes: w.fuentes };
+    }
+    /** Lo leído o lo visto, escrito como reglas y puesto a examen: primero en un mercado y luego en los que se le parecen. */
+    async function ensayar(sym, leido, que, fuentes, como) {
+        const t = T(), activos = enLab(), guarda = x => { t.estudios = [...t.estudios, { id: c.casa.nuevoId(), a: new Date().toISOString(), tema: que, activo: sym.clave, ...x }].slice(-40); };
+        const x = await c.casa.crear(sym, leido), v = { papel: 'aprueba y la dejo en papel', no: 'suspende', pocas: 'no se puede saber' }[x.examen.nota];
         const grupo = Object.values(PARA).find(l => l.includes(sym.clave)) || [], otros = c.casa.probarEn ? await c.casa.probarEn(grupo.filter(k => k !== sym.clave && activos.some(a => a.clave === k)).slice(0, 3), x.regla) : [], buenos = otros.filter(y => y.nota === 'papel').map(y => y.activo);
-        guarda({ nombre: x.regla.nombre, nota: buenos.length ? 'papel' : x.examen.nota, porque: x.examen.porque, otros, fuentes: w.fuentes.slice(0, 3) });
-        const texto = `He estudiado ${que}. La he escrito como «${x.regla.nombre}» y la he probado en ${sym.clave}: ${v}. ${x.examen.porque}.${otros.length ? ` También en ${otros.map(y => y.activo).join(', ')}: ${buenos.length ? `aprueba en ${buenos.join(' y ')} y la dejo en papel` : 'no aprueba en ninguno'}.` : ''}`; c.apuntar('estudio', texto, { activo: sym.clave });
-        return { texto, x, fuentes: w.fuentes, activo: sym.clave };
+        guarda({ nombre: x.regla.nombre, nota: buenos.length ? 'papel' : x.examen.nota, porque: x.examen.porque, otros, fuentes: fuentes.slice(0, 3) });
+        const texto = `${como} ${que}. La he escrito como «${x.regla.nombre}» y la he probado en ${sym.clave}: ${v}. ${x.examen.porque}.${otros.length ? ` También en ${otros.map(y => y.activo).join(', ')}: ${buenos.length ? `aprueba en ${buenos.join(' y ')} y la dejo en papel` : 'no aprueba en ninguno'}.` : ''}`; c.apuntar('estudio', texto, { activo: sym.clave });
+        return { texto, x, activo: sym.clave };
+    }
+    /** Ver un vídeo: el que le pasa Pedro, o uno que busca ella en YouTube. Si enseña reglas, a examen; si trae una idea, a la lista de sin demostrar. */
+    async function verVideo({ tema = '', enlace = '', archivo = null, activo = '' } = {}) {
+        const t = T(), que = corto(tema, 160) || VIDEOS[t.videos.filter(x => x.sola).length % VIDEOS.length], suyo = enlace && videos.id(enlace);
+        const f = archivo ? { id: '', url: '', titulo: 'Un vídeo que me pasaste', canal: '' } : suyo ? await videos.ficha(suyo) : await videos.encontrar(que, c.buscar, t.videos.map(x => x.id));
+        if (!f) { if (!suyo) c.apuntar('video', `He buscado en YouTube sobre ${que} y no he encontrado ninguno que merezca la pena.`); return { vacio: true, texto: suyo ? 'ese vídeo no se puede ver desde fuera: es privado, tiene límite de edad o ya no está' : `has buscado en YouTube sobre ${que} y no has encontrado ninguno serio` }; }
+        const v = await c.mirar(archivo || { url: f.url }), nombre = f.url ? `«${f.titulo}»${f.canal ? `, de ${f.canal}` : ''}` : 'el vídeo que me has pasado', fuentes = f.url ? [{ titulo: f.titulo || 'YouTube', url: f.url }] : [];
+        const x = { id: f.id, a: new Date().toISOString(), titulo: f.titulo, canal: f.canal, url: f.url, ensena: v.ensena, pruebas: v.pruebas, humo: v.humo, porque: v.porque, sola: !suyo && !archivo }; t.videos = [...t.videos, x].slice(-60);
+        c.apuntar('video', `He visto ${nombre}. ${v.ensena} ${v.humo >= 7 ? `Huele a humo: ${v.porque}` : v.pruebas}`);
+        let r = null, sym = null;
+        if (v.reglas.length > 40 && v.humo < 8) { const e = elegirTema(enLab()); sym = await mercado.resolver(activo || e.activo); if (sym && !sym.fuera) { r = await ensayar(sym, v.reglas, `lo que enseña ${nombre}`, fuentes, 'He probado'); x.resultado = r.texto; } }
+        if (v.mejora.length > 8 && v.humo < 7) t.mejoras = [...t.mejoras, { id: c.casa.nuevoId(), a: x.a, flojo: `lo vi en ${nombre}.`, idea: v.mejora, comoSabre: v.comoSabre, tipo: 'metodo', video: true, fuentes }].slice(-12);
+        c.casa.guardar();
+        return { texto: `Has visto ${nombre}. Enseña: ${v.ensena} Pruebas: ${v.pruebas || 'ninguna'}. Humo, de 0 a 10: ${v.humo} (${v.porque}).${r ? ` ${r.texto}` : v.reglas ? '' : ' No da reglas que se puedan probar.'}${v.mejora && v.humo < 7 ? ` Idea que te llevas, sin demostrar: ${v.mejora}` : ''}`, fuentes, activo: r && r.activo, x: r && r.x };
     }
 
     // --- Mejorar ella: busca en internet cómo resolver lo que peor le va
@@ -133,7 +154,8 @@ module.exports = function jornada(c) {
     }
     async function hacer(k) {
         const u = una(k); u.marcar(u.veces + 1);      // si falla, lo intenta una vez más y no insiste
-        if (k.startsWith('plan:')) await preparar(k.slice(5)); else if (k === 'repaso') await repasarDia(); else if (k === 'estudio2' && !(Date.now() - Date.parse((T().mejoras.slice(-1)[0] || {}).a) < 5 * 864e5)) await mejorar(); else await estudiar();
+        if (k.startsWith('plan:')) await preparar(k.slice(5)); else if (k === 'repaso') await repasarDia(); else if (k === 'estudio2' && !(Date.now() - Date.parse((T().mejoras.filter(x => !x.video).slice(-1)[0] || {}).a) < 5 * 864e5)) await mejorar();
+        else { const t = T(); t.tocaVideo = !t.tocaVideo; if (!t.tocaVideo || (await verVideo()).vacio) await estudiar(); }      // un día vídeo y otro lectura; si no hay vídeo que valga, lee
         u.marcar(9);
     }
     /** Si una bolsa acaba de asentarse tras abrir, toca mirar aunque no haya pasado media hora. */
@@ -155,6 +177,7 @@ module.exports = function jornada(c) {
     function proxima(ahora = Date.now()) { const l = Object.keys(calendario.REGIONES).map(r => ({ r, s: calendario.region(r, ahora) })).filter(x => x.s && ahora < x.s.cierra); return (l.find(x => x.s.abre <= ahora && x.s.cierra - ahora > 90 * MIN && !planes().some(p => p.region === x.r)) || l.filter(x => x.s.abre > ahora - 60 * MIN).sort((a, b) => a.s.abre - b.s.abre)[0] || l.sort((a, b) => b.s.abre - a.s.abre)[0] || {}).r || null; }
     /** Dos intentos al día para lo que falle. */
     const intentar = async (k, f) => { const u = una(k); if (u.veces >= 2) return false; u.marcar(u.veces + 1); await f(); u.marcar(9); return true; }, puedeIntentar = k => una(k).veces < 2;
-    return { mejorar, contarMejoras, proxima, intentar, puedeIntentar, preparar, tocados, ponerNiveles, limpiarNiveles, frena, repasarDia, estudiar, toca, hacer, apertura, normas, norma, quitarNorma, contarPlan, contarEstudios, pantalla: () => { const t = T(); return { planes: planes(), niveles: vivos(), estudios: t.estudios.slice(-8).reverse(), mejoras: t.mejoras.slice(-4).reverse(), normas: t.normas, reloj: calendario.reloj(), fiestas: calendario.proximas(Date.now(), 10) }; }, reiniciar: () => { mirados = 0; } };
+    const contarVideos = () => { const l = T().videos.slice(-4); return `VÍDEOS QUE HAS VISTO: ${l.map(x => `«${x.titulo}»: ${x.ensena}${x.humo >= 7 ? ' (humo)' : ''}`).join(' | ') || 'ninguno'}.`; };
+    return { verVideo, contarVideos, mejorar, contarMejoras, proxima, intentar, puedeIntentar, preparar, tocados, ponerNiveles, limpiarNiveles, frena, repasarDia, estudiar, toca, hacer, apertura, normas, norma, quitarNorma, contarPlan, contarEstudios, pantalla: () => { const t = T(); return { planes: planes(), niveles: vivos(), estudios: t.estudios.slice(-8).reverse(), mejoras: t.mejoras.slice(-4).reverse(), videos: t.videos.slice(-6).reverse(), normas: t.normas, reloj: calendario.reloj(), fiestas: calendario.proximas(Date.now(), 10) }; }, reiniciar: () => { mirados = 0; } };
 };
 Object.assign(module.exports, { NIVELES, NORMAS, TEMAS });

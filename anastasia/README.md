@@ -97,6 +97,7 @@ La lleva ella sola, mirando el reloj (`calendario.js` y `jornada.js`):
 - **Durante el día**: mira al asentarse cada apertura, cada media hora (cada hora de noche) y cuando el precio llega a uno de sus niveles. Si nada ha cambiado, no paga por pensar lo mismo.
 - **Al cierre**: repasa el día, si ha hecho algo.
 - **Al acabar el día, en fin de semana y en festivo**: estudia. Busca una estrategia en internet, la escribe con las piezas de `estrategias.js` y la pone a examen. La prueba también en hasta tres mercados parecidos, con el listón más alto. Solo la que aprueba pasa a papel; de lo leído no se fía.
+- **Ve vídeos** (`videos.js`): un día estudia leyendo y otro con un vídeo de YouTube, que busca con Google, comprueba que existe y ve con Gemini (15 minutos como mucho, una imagen cada 5 segundos y el sonido). Apunta qué enseña, qué demuestra y cuánto humo tiene. Las reglas van a examen y las ideas quedan sin demostrar. Pedro puede pasarle un enlace de YouTube o un vídeo guardado, con «Enseñar» (14 MB). TikTok e Instagram no permiten que un programa busque ni vea sus vídeos.
 - **Una vez por semana busca cómo mejorar**: mira sus resultados, elige lo que peor le va y lee cómo lo resuelven otros. Se queda con una idea como mucho, sin demostrar, para la próxima revisión de su método. Si necesita algo que no tiene, lo pide en «Lo que aún no sabe hacer». No puede tocar sus límites.
 - **Instrucciones de Pedro**: se dan hablando o en «Memoria, ropa y voz», y las lee antes de cada decisión. No cambian los límites.
 

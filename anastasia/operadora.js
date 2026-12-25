@@ -13,6 +13,7 @@ const taller = require('./estrategias');
 const calendario = require('./calendario');
 const jornada = require('./jornada');
 const metodo = require('./metodo');
+const videos = require('./videos');
 const { LIMITES, hora, dia } = require('./limites');
 
 const CADA = 30 * 60e3, CADA_NOCHE = 60 * 60e3, CADA_CRIPTO = 120 * 60e3, HUECO = 10 * 60e3, CRIBA = 2, SEGURA = 6;
@@ -101,7 +102,8 @@ module.exports = function operadora(casa) {
         gastar(r.usd || 0); if (!r.ok) throw Object.assign(new Error('ahora mismo no puedes pensar con claridad: la IA no contesta'), { codigo: 502 });
         return JSON.parse(r.partes.filter(p => !p.thought).map(p => p.text || '').join(''));
     }
-    let Met; const J = jornada({ T, casa, apuntar, pensar, buscar, interes, motor, resultados: () => metodo.contarDatos(Met.datos()), metodo: () => Met.contar() });
+    const mirar = async que => { const v = await videos.ver(que, { modelos: casa.modelos, precio: casa.precio }); gastar(v.usd); return v; };
+    let Met; const J = jornada({ T, casa, apuntar, pensar, buscar, mirar, interes, motor, resultados: () => metodo.contarDatos(Met.datos()), metodo: () => Met.contar() });
     Met = metodo({ T, casa, apuntar, pensar, normas: J.normas, mejoras: J.contarMejoras, motor });
     /** ¿Ha cambiado algo desde la última mirada? Si no, no se gasta en pensar lo mismo otra vez. */
     const firma = (miro, mias) => JSON.stringify([miro.map(x => { const m = x.l.marcos, t = k => m[k] ? m[k].tendencia.slice(0, 3) : ''; return [x.k, t('1D'), t('4H'), t('1H'), t('15m'), Math.round(m['1H'].rsi / 7), x.por]; }), mias.map(p => [p.casilla, Math.round(2 * (p.R || 0))])]);
@@ -182,7 +184,13 @@ module.exports = function operadora(casa) {
     const preparar = (o, q) => ({ texto: `${o.lado === 'compra' ? 'Comprar' : 'Vender en corto'} ${o.activo} en la demo, con stop en ${coma(o.stop)} y objetivo en ${coma(o.objetivo)}, arriesgando unos ${mercado.es(q.riesgoEur, 0)} € para ganar unos ${mercado.es(q.riesgoEur * q.gana, 0)}`, hacer: async () => { const q = await motor().abrirElla({ ...o, pedro: true }); if (q.ok) apuntar('abre', `Abierta con la confirmación de Pedro: ${contarHecha(q)}.`, { activo: o.activo, casilla: q.casilla, de: 'pedro' }); return q; } });
 
     /** Pedro se lo pide hablando. «Mira y decide» lo hace ella; si él dice qué comprar o vender, ella pone el stop y a él le sale el botón. */
-    async function pedida({ que, activo, idea }) {
+    async function pedida({ que, activo, idea, dicho = '', archivo = null }) {
+        if (que === 'ver_video') {
+            const enlace = [dicho, idea].find(x => videos.id(x)) || '', red = !archivo && !enlace && videos.otraRed(`${dicho} ${idea}`);
+            if (red) return { nota: `(${red[0].toUpperCase() + red.slice(1)} no deja que un programa vea sus vídeos. Dile que lo guarde en el móvil y te lo pase con el botón «Enseñar» de la llamada, o que te diga el tema y lo buscas tú en YouTube.)` };
+            const sym = activo ? await mercado.resolver(activo) : null, r = await J.verVideo({ tema: enlace || archivo ? '' : idea, enlace, archivo, activo: sym && !sym.fuera ? sym.clave : '' });
+            return { ver: { activo: r.activo || '', ver: 'diario' }, fuentes: r.fuentes || [], nota: `(Has terminado con el vídeo. ${r.texto} Cuéntale en tres o cuatro frases qué enseña, si te lo crees y qué has hecho con ello.)` };
+        }
         if (que === 'norma') { const si = J.norma(idea); return { ver: { activo: '', ver: 'diario' }, nota: si ? `(Has apuntado su instrucción para operar: «${corto(idea, 240)}». La tendrás delante cada vez que decidas. Tus límites no cambian.)` : '(No has entendido la instrucción. Pídele que te la repita.)' }; }
         if (que === 'metodo') { const m = await Met.escribir(corto(idea, 200) || 'te lo pide Pedro'); return { ver: { activo: '', ver: 'diario' }, nota: `(Has repasado todo lo operado y has escrito tu método, versión ${m.version}.\n${Met.texto(m)}\nDe dónde sale: ${m.cambio}\nCuéntaselo en tres o cuatro frases: qué has aprendido, cómo vas a trabajar y qué no está demostrado.)` }; }
         if (que === 'preparar_sesion') { const r = J.proxima(); if (!r) return { nota: `(Ahora no hay ninguna bolsa por abrir: es fiesta o fin de semana. ${calendario.contar()})` }; const p = await J.preparar(r); return { ver: { activo: '', ver: 'diario' }, fuentes: p.fuentes, nota: `(Has leído las noticias y has escrito tu plan.\n${J.contarPlan()}\nCuéntaselo en tres o cuatro frases.)` }; }
@@ -246,7 +254,7 @@ module.exports = function operadora(casa) {
     /** Lo que tiene presente cuando habla con Pedro. */
     function contexto() {
         const d = motor().deElla(), t = T();
-        return `${calendario.contar()}\n\n${Met.contar()}\n\n${J.contarPlan()}\n\nINSTRUCCIONES DE PEDRO PARA OPERAR:\n${J.normas()}\n\n${J.contarEstudios()}\n${J.contarMejoras()}\n\nTU OPERATIVA EN LA DEMO: ${t.activa ? 'operas tú sola' : 'Pedro tiene apagado que operes sola'}.${d.impide ? ` Ahora no puedes abrir: ${d.impide}.` : ''}\n${libreta(d)}\nABIERTAS:\n${d.abiertas.map(pos).join('\n') || 'ninguna'}\nTU DIARIO:\n${t.diario.slice(-8).map(x => `${casa.cuando(x.a)}: ${x.texto}`).join('\n') || 'vacío'}`;
+        return `${calendario.contar()}\n\n${Met.contar()}\n\n${J.contarPlan()}\n\nINSTRUCCIONES DE PEDRO PARA OPERAR:\n${J.normas()}\n\n${J.contarEstudios()}\n${J.contarMejoras()}\n${J.contarVideos()}\n\nTU OPERATIVA EN LA DEMO: ${t.activa ? 'operas tú sola' : 'Pedro tiene apagado que operes sola'}.${d.impide ? ` Ahora no puedes abrir: ${d.impide}.` : ''}\n${libreta(d)}\nABIERTAS:\n${d.abiertas.map(pos).join('\n') || 'ninguna'}\nTU DIARIO:\n${t.diario.slice(-8).map(x => `${casa.cuando(x.a)}: ${x.texto}`).join('\n') || 'vacío'}`;
     }
     /** Lo que ve Pedro en pantalla. */
     function diario() {

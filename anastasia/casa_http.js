@@ -11,6 +11,7 @@
  *   GET  /anastasia/casa/ropa?id=&hd=1 su retrato para los vídeos de pago (Simli; con &cine=1, Veo)
  *   GET  /anastasia/casa/clip?id=&n= uno de los vídeos de Veo
  *   GET  /anastasia/casa/mesa       ?activo&marco -> gráfico, niveles, noticias, bróker y estrategias de la empresa que analizan
+ *   POST /anastasia/casa/su-video   un vídeo que le enseña Pedro (el archivo tal cual, 14 MB) -> lo ve mientras habláis
  *   GET  /anastasia/casa/tareas     ¿ha terminado algo que hacía mientras hablabais?
  *   POST /anastasia/casa/video      -> { sesion } pase para el vídeo en directo (null: usar la foto animada)
  *   POST /anastasia/casa/accion     { accion, ... }
@@ -58,6 +59,9 @@ const HORA = 60 * 60 * 1000;
 
 const esRuta = ruta => Object.hasOwn(ESTATICOS, ruta) || ruta === '/anastasia/entrada' || ruta === '/anastasia/casa' || ruta.startsWith('/anastasia/casa/');
 
+function leerVideo(req, tope) {
+    return new Promise((ok, mal) => { const t = []; let n = 0; req.on('data', c => { n += c.length; if (n <= tope) t.push(c); else t.length = 0; }); req.on('end', () => n > tope ? mal(Object.assign(new Error('Ese vídeo pesa demasiado: 14 MB como mucho. Recórtalo o pásale uno más corto.'), { codigo: 413 })) : ok(Buffer.concat(t))); req.on('error', mal); });
+}
 function leerJson(req) {
     return new Promise((ok, mal) => {
         const trozos = [];
@@ -115,6 +119,7 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
         }
         if (op === 'POST /anastasia/casa/orden') return json(200, { ok: true, ...await casa.orden(await leerJson(req)) });
         if (op === 'GET /anastasia/casa/mesa') return json(200, { ok: true, ...await casa.pantalla(url.searchParams.get('activo') || '', url.searchParams.get('marco') || '') });
+        if (op === 'POST /anastasia/casa/su-video') return json(200, { ok: true, ...await casa.suVideo(await leerVideo(req, require('./videos').MAX_ARCHIVO), String(req.headers['content-type'] || '').split(';')[0]) });
         if (op === 'GET /anastasia/casa/tareas') return json(200, { ok: true, ...await casa.tareas() });
         if (op === 'POST /anastasia/casa/video') return json(200, { ok: true, sesion: await casa.video() });
         if (op === 'POST /anastasia/casa/accion') return json(200, { ok: true, ...await casa.accion(await leerJson(req)) });

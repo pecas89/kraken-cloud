@@ -148,7 +148,7 @@
   <button class="retrato" id="retrato" type="button" aria-label="Interrumpir a Anastasia" disabled><img id="foto" src="/assets/anastasia-pc.jpg" alt="Anastasia"><canvas id="viva" aria-hidden="true" hidden></canvas><canvas id="velo" aria-hidden="true"></canvas><span id="cine" aria-hidden="true"></span><video id="video" aria-hidden="true" playsinline autoplay muted></video></button>
   <audio id="sonido" autoplay></audio>
   <button class="tuya" id="tuya" type="button" aria-label="Tu cámara. Toca para cambiar entre la de delante y la de atrás" hidden><video id="tuya-video" playsinline muted autoplay></video></button>
-  <input type="file" id="f-foto" accept="image/*" hidden>
+  <input type="file" id="f-foto" accept="image/*,video/mp4,video/quicktime,video/webm" hidden>
   <div class="arriba">
     <span class="reloj" id="reloj" role="timer"></span>
     <a class="plano" id="a-casa" href="/casa">Entrar en la casa</a>
@@ -175,7 +175,7 @@
     </button>
     <div class="mandos" id="mandos" hidden>
       <button class="mando" id="camara-mia" type="button" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM16 10.5l5-3v9l-5-3"/></svg></i>Que me vea</button>
-      <button class="mando" id="ensenar" type="button"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v13H4zM4 15l4.5-4 4 3.5 3-2.5L20 16M15.5 9.5h.01"/></svg></i>Foto</button>
+      <button class="mando" id="ensenar" type="button"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v13H4zM4 15l4.5-4 4 3.5 3-2.5L20 16M15.5 9.5h.01"/></svg></i>Enseñar</button>
       <button class="mando" id="silencio" type="button" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/></svg></i>Silenciar</button>
       <button class="mando" id="teclado" type="button" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM7 9h.01M12 9h.01M17 9h.01M7 12.5h.01M12 12.5h.01M17 12.5h.01M8 16h8"/></svg></i>Escribir</button>
       <button class="mando rojo" id="colgar" type="button"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14.5c0-1.5 3.5-5 9-5s9 3.5 9 5V17l-5 .8-1-3.3a12 12 0 0 0-6 0l-1 3.3L3 17z"/></svg></i>Colgar</button>
@@ -665,6 +665,15 @@ $('f-foto').onchange = async () => {
   const f = $('f-foto').files[0], yo = llamada;
   $('f-foto').value = '';
   if (!f || !yo) return;
+  if (f.type.startsWith('video/')) {      // un vídeo guardado, por ejemplo de TikTok: lo ve mientras habláis
+    if (f.size > 14 * 1024 * 1024) return avisar('Ese vídeo pesa demasiado: 14 MB como mucho. Recórtalo o pásale uno más corto.');
+    linea('nota', 'Le estás pasando el vídeo…');
+    try {
+      await leer(await fetch(API + '/anastasia/casa/su-video', { method: 'POST', headers: { 'x-kraken-token': clave(), 'Content-Type': f.type }, body: f }));
+      if (llamada === yo) { linea('nota', 'Lo está viendo. Podéis seguir hablando: te cuenta al acabar.'); esperarTarea(yo); }
+    } catch (e) { if (llamada === yo) avisar(e.message); }
+    return;
+  }
   try {
     const im = await createImageBitmap(f, { imageOrientation: 'from-image' }), url = reducir(im, im.width, im.height, 1400, .85);
     callar();
@@ -788,7 +797,7 @@ $('teclado').onclick = () => {
   if (soloTexto) $('texto').focus();
   if (llamada && !llamada.ocupada) escuchar();
 };
-$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Analiza Nvidia conmigo', 'Mira el mercado y decide tú', '¿Cómo te va operando?', '¿Qué plan tienes hoy?', 'Enséñame tu método', 'Estudia una estrategia nueva', 'Busca cómo puedes mejorar', '¿Qué sabes hacer?', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
+$('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Analiza Nvidia conmigo', 'Mira el mercado y decide tú', '¿Cómo te va operando?', '¿Qué plan tienes hoy?', 'Enséñame tu método', 'Estudia una estrategia nueva', 'Busca cómo puedes mejorar', 'Busca en YouTube agentes de IA que hacen trading', '¿Qué sabes hacer?', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
   const b = document.createElement('button');
   b.className = 'boton'; b.type = 'button'; b.textContent = t;
   b.onclick = () => { if (llamada && !llamada.ocupada && !oido.hablando) { linea('tuyo', t); turno({ tipo: 'texto', texto: t }); } };
