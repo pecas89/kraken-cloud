@@ -8,6 +8,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'casa-'));
 process.env.CASA_ARCHIVO = path.join(dir, 'casa.json');
 process.env.ROPA_CARPETA = path.join(dir, 'ropa');
 process.env.PUSH_ARCHIVO = path.join(dir, 'push.key');
+process.env.DESCUELGA_CARPETA = path.join(dir, 'descuelga');
+process.env.TELEGRAM_LLAVE = path.join(dir, 'telegram.key');
 const vertex = require('./vertex'), store = require('../functions/firestore_store');
 const hechos = [];
 let novedades = { freno: { activo: false, dia: 'hoy', pnlDiaEur: 0 }, cerradas: [] };
@@ -559,7 +561,21 @@ test('te busca por donde prefieres, y si eso falla, por el otro lado', async () 
     } finally { tg.listo = listo; tg.enviar = enviar; movil.llamar = llamar; }
 });
 test('al oído: solo si hay por dónde sonar en privado', async () => {
-    const { elegir } = await import('../public/assets/anastasia-salida.js'), I = (label, kind = 'audioinput') => ({ kind, deviceId: label, label }), O = x => I(x, 'audiooutput'), android = { android: true }, sale = { sabeSalida: true };
+    const { elegir, altavoz } = await import('../public/assets/anastasia-salida.js'), I = (label, kind = 'audioinput') => ({ kind, deviceId: label, label }), O = x => I(x, 'audiooutput'), android = { android: true }, sale = { sabeSalida: true };
     assert.deepEqual(elegir([I('Speakerphone'), I('Headset earpiece')], android), { tipo: 'oreja', via: 'micro', id: 'Headset earpiece' }); assert.equal(elegir([I('Headset earpiece'), I('Bluetooth headset')], android).tipo, 'cascos'); assert.deepEqual(elegir([I('iPhone Microphone'), O('Altavoz'), O('Auricular')], sale), { tipo: 'oreja', via: 'salida', id: 'Auricular' }); assert.equal(elegir([I('x'), O('Auriculares (USB)')], sale).tipo, 'cascos');
     for (const [l, c] of [[[I('iPhone Microphone')], {}], [[I('Mic'), O('Speakers (Realtek)')], sale], [[{ kind: 'audioinput', deviceId: '', label: '' }], android], [[I('Bluetooth speaker')], android], [[I('Headset earpiece')], {}]]) assert.equal(elegir(l, c), null, 'en la duda, no suena');
+    assert.equal(altavoz([I('Headset earpiece'), I('Speakerphone')]), 'Speakerphone'); assert.equal(altavoz([I('Speakerphone'), I('Bluetooth headset')]), '', 'con cascos, a los cascos'); assert.equal(altavoz([I('iPhone Microphone')]), '');
+});
+
+test('el parte de la llamada cuenta lo técnico, limpio y corto, y se borra solo', async () => {
+    casa.parte({ modo: 'oido', aparato: 'Android', pasos: ['0.0 oido', '1.2 oreja:oreja:micro', '<script>x</script>', 7, ...Array(90).fill('x')], suena: .31, oye: 'mal', audio: 'running', hz: 48000, texto: 'algo que hablasteis' }); casa.parte({}); const l = (await casa.vistazo()).pagina, p = l.at(-2); assert.equal(p.pasos.length, 40); assert.equal(p.pasos[1], '1.2 oreja:oreja:micro'); assert.doesNotMatch(JSON.stringify(l), /<|hablasteis/); assert.equal(p.oye, 0); assert.equal(p.suena, .31); for (let i = 0; i < 20; i++) casa.parte({}); assert.equal((await casa.vistazo()).pagina.length, 8); const ya = Date.now; Date.now = () => ya() + 3 * 3600e3; try { assert.equal((await casa.vistazo()).pagina.length, 0); } finally { Date.now = ya; }
+});
+
+test('descuelga al momento con su voz guardada, y si habla él primero manda lo suyo', async () => {
+    await casa.ficha(); const t = casa._test; assert.equal(t.descuelgue(), null, 'sin grabar todavía, como siempre'); await t.grabarDescuelgues(); const n = voces.length; assert.ok(n >= 10); await t.grabarDescuelgues(); assert.equal(voces.length, n, 'se graban una sola vez'); const dichas = new Set(); for (let i = 0; i < 3; i++) dichas.add(t.descuelgue().texto); assert.equal(dichas.size, 3, 'no se repite seguido');
+    let suelta; const llega = [], tarda = f => o => new Promise(ok => { suelta = () => ok(f(o)); }); responder = tarda(dice({ texto: '¿Qué tal el día? Yo he visto el oro muy quieto.' })); const p = casa.turno({ tipo: 'saludo' }, x => llega.push(x)); while (!suelta) await new Promise(ok => setTimeout(ok, 5)); assert.equal(llega.length, 1, 'contesta sin esperar a la IA'); assert.equal(llega[0].espera, true); assert.ok((await casa.voz(llega[0].id, 0)).length > 44); suelta(); const r = await p; assert.ok(r.texto.startsWith(llega[0].texto + ' ¿Qué tal el día?'), r.texto); assert.equal(r.trozos[0], llega[0].texto); assert.match(pedido.cuerpo.contents.at(-1).parts.at(-1).text, /Ya has descolgado y has dicho: «.+»\. Sigue desde ahí/); assert.equal(r.trozos.slice(1).join(' '), '¿Qué tal el día? Yo he visto el oro muy quieto.');
+    // Habla él antes de que ella siga: aquel saludo se queda en el descolgar, llegue antes o después
+    for (const antes of [true, false]) { suelta = null; llega.length = 0; responder = tarda(dice({ texto: 'Esto no llegó a decirlo.' })); const q = casa.turno({ tipo: 'saludo' }, x => llega.push(x)); while (!suelta) await new Promise(ok => setTimeout(ok, 5)); const acaba = suelta; if (!antes) { acaba(); await q; } responder = dice({ oido: 'Oye, una cosa', texto: 'Dime.' }); const w = await casa.turno({ tipo: 'audio', audio: WAV, olvida: llega[0].id }); assert.equal(w.texto, 'Dime.'); if (antes) { acaba(); assert.deepEqual(await q, { nada: true }); } const h = t.estado().historial; assert.ok(!JSON.stringify(h).includes('no llegó a decirlo')); assert.ok(h.some(x => x.texto === llega[0].texto)); }
+    // Si le llama ella, tiene algo que contar: no espera
+    t.estado().motivos = [{ texto: 'ha acabado un encargo', a: new Date().toISOString() }]; llega.length = 0; responder = dice({ texto: 'Ya lo tengo.' }); await casa.turno({ tipo: 'saludo' }, x => llega.push(x)); assert.equal(llega[0].espera, false); llega.length = 0; await casa.turno({ tipo: 'saludo', enCasa: true }, x => llega.push(x)); assert.ok(!llega.some(x => 'espera' in x), 'en la casa no se descuelga nada');
 });
