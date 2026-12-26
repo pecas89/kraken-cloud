@@ -140,6 +140,16 @@ Sus operaciones llevan la etiqueta `ana` y van aparte de las cuatro estrategias,
 
 Se apaga diciéndoselo («no operes sola»), en «Memoria, ropa y voz», en su diario, con la pausa del laboratorio o con `OPERADORA_OFF=1`. Gasto propio: `OPERADORA_TOPE_DIA_USD` (0,35) y `OPERADORA_TOPE_MES_USD` (8), dentro de los topes de las llamadas. Pruebas: `anastasia/operadora.test.js`.
 
+**Cómo estáis** (26 de diciembre de 2026). Tres formas, que se cambian sin colgar, y ella siempre sabe en cuál estáis:
+
+- **Vernos:** la ve y suena en alto.
+- **Al oído:** solo voz, por el auricular o los cascos, con la pantalla tapada (dos toques para verla). Nada suena hasta saber que solo lo oye él: `public/assets/anastasia-salida.js` busca por dónde, la primera vez se prueba con un tono, y si no se puede, pregunta. Si se caen los cascos, se calla.
+- **Mensajes:** solo escrito. Ni micrófono, ni sonido, ni gasto en voz. Abrirlos no es llamar: si no tiene nada que decirle, no dice nada.
+
+Si le dice que no puede hablar, cambia ella antes de contestar. También elige cómo le busca ella: llamando, con un mensaje o por Telegram.
+
+**Telegram** (`telegram.js`). Motor para cualquier IA de la casa, cada una con su bot. Solo contesta a Pedro: el bot se une a su chat con un enlace de un solo uso y a los demás ni les responde. La llave se pone en la página y queda en `functions/anastasia_telegram.key`, fuera de git y de la nube. Lo íntimo no va por ahí: si la respuesta lo es, el programa manda en su lugar un enlace a la app. Entiende texto, notas de voz y fotos; contesta por escrito.
+
 **Los encargos** (`encargos.js`). El principio de Pedro (26 de diciembre de 2026): lo que le pide no lo suelta hasta conseguirlo, y le va contando. Vale para cualquier cosa, no solo para trading. Cada vuelta da un paso distinto de los anteriores, y no lo da por hecho sin cumplir lo pedido y sin una fuente. Si se queda sin ideas, le pregunta a él y va más despacio, pero no para: solo lo quita Pedro. Le cuenta cada tres horas o lo que él diga; de noche sigue trabajando y se lo cuenta por la mañana. Una estrategia de trading es un encargo más, con las bolsas cerradas. Solo busca, lee y prueba: no compra ni escribe a nadie.
 
 ## Anastasia en MetaHuman
