@@ -23,6 +23,7 @@ functions/anastasia_estado.json
 functions/anastasia_vertex_gasto.json
 functions/anastasia_casa.json
 functions/hogar.json
+functions/molde_*.json
 functions/anastasia_sesion.key
 functions/anastasia_ropa/
 functions/anastasia_push.key

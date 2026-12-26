@@ -1,0 +1,37 @@
+# El molde
+
+Lo que aprendimos con Anastasia y vale para todas, hecho una sola vez. Cada IA es una **ficha** (quién es y qué hace) y un **oficio** (las cuentas de su trabajo). No está en ningún servidor todavía.
+
+| Archivo | Qué hace |
+|---|---|
+| `ficha.js` | Comprueba la ficha: piso, proyecto de Google, trabajo, carácter, qué es un acierto y qué un fallo, agenda y tope de gasto. |
+| `cabeza.js` | Con qué piensa: Gemini o Claude, las dos por Vertex y con el proyecto de esa IA. |
+| `memoria.js` | Su memoria, en su archivo. No guarda conversaciones ni nada que parezca una clave. |
+| `ella.js` | Cómo trabaja: contesta a lo que se le sugiere, mira sus datos, propone, aprende de lo que sale mal, sus hábitos, su noche y su agenda. |
+| `oficios/restaurante.js` | Las cuentas de un restaurante, sin IA. |
+| `fichas/lucero.js` | Lucero, piso 1. El carácter es un borrador. |
+
+Pruebas: `node --test molde/molde.test.js`.
+
+## Las reglas
+
+- **Propone y no toca nada.** Aceptar una propuesta no ejecuta nada: queda apuntada, y luego se pregunta cómo acabó.
+- **Sin un dato detrás no hay propuesta.** Si la IA se inventa una, el programa la tira.
+- **No repite durante 30 días** lo que Pedro ha rechazado.
+- **Si nada ha cambiado, no gasta.** Fuera de su agenda, duerme. Al llegar a su tope, para.
+- **Un caso suelto es una sospecha; tres, un patrón.** Con menos de diez propuestas terminadas no presume.
+- La casa solo ve si está trabajando y su agenda.
+
+## Para añadir a otra
+
+1. Una ficha en `fichas/`. El repositorio es público: ni datos de Pedro, ni del negocio, ni claves.
+2. Un oficio en `oficios/` con `revisar(datos)`, que devuelve `[{ clave, texto, cifra, grave }]`.
+3. Su `datos()`: de dónde los lee, con una llave que **solo lea** y solo de su proyecto.
+
+Con `cabeza: { quien: 'claude' }` hace falta `npm install @anthropic-ai/vertex-sdk` y activar Claude en Vertex en ese proyecto. Su modelo por defecto, `claude-opus-5-6`, pide aceptar que los datos se retengan 30 días. Los precios de `ficha.js` son para calcular el tope, no la factura: los de Vertex pueden ser otros.
+
+## Lo que falta para que Lucero trabaje
+
+- Conectarla con los datos de verdad de su aplicación, solo de lectura.
+- Que Pedro dé por bueno su carácter, y su cara y su voz.
+- Dónde vive: dormida hasta que la llamen o le toque su agenda.
