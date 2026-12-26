@@ -28,7 +28,7 @@ Pruebas: `node --test molde/molde.test.js`.
 
 1. Una ficha en `fichas/`. El repositorio es público: ni datos de Pedro, ni del negocio, ni claves.
 2. Un oficio en `oficios/` con `revisar(datos)`, que devuelve `[{ clave, texto, cifra, grave }]`.
-3. Los encargos: `buscar: cabeza.buscador(ficha)`. En su conversación, `ella.CAMPO` es el hueco donde contesta y `ella.dice()` cómo se le explica; lo que conteste va a `encargo(...)`. Gastan como mucho la mitad de su tope del día.
+3. Los encargos: `buscar: cabeza.buscador(ficha)`. En su conversación, `ella.CAMPO` es el hueco donde contesta y `ella.dice()` cómo se le explica; lo que conteste va a `encargo(...)`. Gastan como mucho la mitad de su tope del día. Si no usa este molde, basta con `anastasia/encargos.js`: no depende de ningún otro archivo. **Ojo con Valentina:** su memoria ya tiene un `encargos`, que son los que ella manda a los pisos con recibo. Los de Pedro van aparte: `estado: () => memoria.d.dePedro` (un objeto propio), y al hablar se distinguen.
 4. Su `datos()`: de dónde los lee, con una llave que **solo lea** y solo de su proyecto.
 
 Con `cabeza: { quien: 'claude' }` hace falta `npm install @anthropic-ai/vertex-sdk` y activar Claude en Vertex en ese proyecto. Su modelo por defecto, `claude-opus-5-6`, pide aceptar que los datos se retengan 30 días. Los precios de `ficha.js` son para calcular el tope, no la factura: los de Vertex pueden ser otros.
