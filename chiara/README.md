@@ -6,7 +6,7 @@ Vive dentro del artefacto privado «Radar de clientes» de Pedro y piensa con Cl
 
 | Archivo | Qué hace |
 |---|---|
-| `../molde/fichas/chiara.js` | Quién es. El carácter es un borrador: lo tiene que dar por bueno Pedro. |
+| `../molde/fichas/chiara.js` | Quién es. El carácter se lo dio Pedro el 26-12-2026. |
 | `../molde/oficios/ventas.js` | Las cuentas de vender, sin IA: qué toca hoy, a quién estudiar, quién contesta. |
 | `../molde/ella.js` y `../anastasia/encargos.js` | Lo común a todas: propone, aprende de lo que sale mal, repasa el día y no suelta los encargos. |
 | `caracter.js` | Cómo conversa, sus 14 herramientas, su memoria y lo que se comprueba antes de enseñar un mensaje. |
@@ -24,6 +24,7 @@ Pruebas: `node --test chiara/chiara.test.js`.
 
 ## Las reglas
 
+- **Primero, qué necesitan.** No prepara un mensaje sin decir qué necesita esa empresa y en qué se nota; sale encima del correo y queda en su ficha.
 - **Nada sale sin un botón de Pedro:** un correo se queda en borradores de Gmail, una cita la confirma él y una empresa nueva la añade él. Un borrador no cuenta como contactada.
 - **A nadie se le escribe sin estudiarlo:** ficha de 5 partes y score de 70, salvo gremios, familia o quien ya está en conversación. Lo comprueba el programa, igual que las marcas y los precios.
 - **Con menos de diez contactadas no se dice quién contesta.** Un fallo suelto es una sospecha; tres, un patrón.
@@ -42,5 +43,5 @@ Pruebas: `node --test chiara/chiara.test.js`.
 ## Lo que falta
 
 - Probarla con Claude, Gmail y Calendar de verdad: aquí se ha probado con las empresas reales, pero con esos tres servicios de mentira.
-- Una foto suya de frente y otra de cuerpo entero, para los vídeos y la casa. La de su cara, que Pedro hizo en Google Flow, está solo en el artefacto (`chiara/cara.jpg`).
-- Su piso, y que Pedro dé por bueno su carácter.
+- Una foto de cuerpo entero para la casa y los vídeos. Pedro paró aquí con la imagen el 26-12-2026. Su foto, que hizo en Google Flow, está solo en el artefacto (`chiara/cara.jpg`).
+- Su piso.

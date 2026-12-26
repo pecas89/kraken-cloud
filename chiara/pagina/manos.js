@@ -13,7 +13,7 @@ export function manos(con) {
     buscar_empresas(a) { const r = ventas.buscar(R.filas(), a); r.empresas.slice(0, 5).forEach(e => con.nombra(e.id)); return { hay: r.hay, empresas: r.empresas.map(breve) }; },
     ver_empresa(a) {
       const e = de(a.id), l = e.crudo; if (a.abrir === true) R.abrir(e.id);
-      return { ...breve(e), ficha_escrita: Object.fromEntries(R.FICHA.map(([k, t]) => [t, corto(l[k], 700) || '(vacío)'])), que_le_vendemos: R.limpia(l.maquina), personas: e.personas, email: e.email, telefono: e.tel, web: e.web, proximo_paso: e.proximo, ultimo_contacto: e.ultimo || 'ninguno', por_que_ese_score: String(l.score_porque || '').slice(0, 1200), notas: String(l.notas || '').slice(0, 900), se_le_puede_escribir: e.listo || e.etapa > 1 };
+      return { ...breve(e), ficha_escrita: Object.fromEntries(R.FICHA.map(([k, t]) => [t, corto(l[k], 700) || '(vacío)'])), que_necesita: corto(l.necesita, 400) || '(no se sabe todavía)', que_le_vendemos: R.limpia(l.maquina), personas: e.personas, email: e.email, telefono: e.tel, web: e.web, proximo_paso: e.proximo, ultimo_contacto: e.ultimo || 'ninguno', por_que_ese_score: String(l.score_porque || '').slice(0, 1200), notas: String(l.notas || '').slice(0, 900), se_le_puede_escribir: e.listo || e.etapa > 1 };
     },
     async estudiar_empresa(a) {
       const e = de(a.id); con.estado(`Estudiando ${e.nombre}`);
@@ -29,13 +29,13 @@ export function manos(con) {
       if (l.length) con.tarjeta('nuevas', l); return { encontradas: l.length, empresas: l.map(x => ({ nombre: x.empresa, ciudad: x.ciudad, senal: corto(x.senal, 160), score_estimado: x.total, tiene_fuente: /^https:/.test(x.fuente || '') })), aviso: l.length ? 'Están en pantalla. Él decide cuáles entran.' : 'No ha salido ninguna con ese criterio.' };
     },
     preparar_mensaje(a) {
-      const e = de(a.id), no = caracter.revisarMensaje(e, a, R.marca); if (no) throw new Error(no);
-      con.tarjeta('mensaje', { id: e.id, asunto: corto(a.asunto, 140), cuerpo: String(a.cuerpo).trim() }); return { en_pantalla: true, para: correoDe(e) || 'no hay correo en la ficha: hay que buscarlo', aviso: 'No se ha enviado nada. Él lo revisa y lo deja en su Gmail con un botón. No se lo leas entero.' };
+      const e = de(a.id), no = caracter.revisarMensaje(e, a, R.marca); if (no) throw new Error(no); const necesita = corto(a.necesita, 300); if (necesita.length < 15) throw new Error('Antes de escribirle, di qué necesita esa empresa y en qué se nota. Si no lo sabes, averígualo o pregúntaselo a él.');
+      con.tarjeta('mensaje', { id: e.id, necesita, asunto: corto(a.asunto, 140), cuerpo: String(a.cuerpo).trim() }); return { en_pantalla: true, para: correoDe(e) || 'no hay correo en la ficha: hay que buscarlo', aviso: 'No se ha enviado nada. Él lo revisa y lo deja en su Gmail con un botón. No se lo leas entero.' };
     },
     apuntar_en_ficha(a) {
       const e = de(a.id), l = e.crudo, pon = {}, hoy = R.hoy(), t = corto(a.nota, 400);
       if (a.fecha && !DIA.test(a.fecha)) throw new Error('La fecha no se entiende. Pregúntasela.');
-      for (const k of ['proximo', 'fecha', 'personas', 'decide', 'tel']) if (corto(a[k], 300)) pon[k] = corto(a[k], 300);
+      for (const k of ['proximo', 'fecha', 'personas', 'decide', 'tel', 'necesita']) if (corto(a[k], 300)) pon[k] = corto(a[k], 300);
       if (a.email) { const c = (CORREO.exec(a.email) || [])[0]; if (!c) throw new Error('Ese correo no es válido.'); pon.email = c; }
       if (a.etapa) { if (!ETAPA[a.etapa]) throw new Error('Esa etapa no existe.'); pon.etapa = ETAPA[a.etapa]; }
       if (a.contactado === true) { pon.ultimo = hoy; if (e.etapa === 1 && !pon.etapa) pon.etapa = ETAPA.Contactado; }

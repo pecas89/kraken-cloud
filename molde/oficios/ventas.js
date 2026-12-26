@@ -59,4 +59,9 @@ function resumen(E) {
     const N = E.filter(normal), n = f => N.filter(f).length, por = k => Object.entries(N.reduce((m, e) => { m[e[k]] = (m[e[k]] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([a, b]) => `${a} ${b}`).join(', ');
     return `${N.length} empresas (${n(e => e.tienda)} parecen tiendas). Calientes ${n(e => e.temp === 'A')}, tibias ${n(e => e.temp === 'B')}. Con la ficha hecha ${n(e => e.ficha >= 5)}; listas para escribirles ${n(e => e.listo && e.etapa === 1)}; en conversación ${n(viva)}; ganadas ${n(e => e.etapa === 7 && !e.perdido)}.\nPor país: ${por('pais')}.\nPor línea: ${por('linea')}.`;
 }
-module.exports = { revisar, porEstudiar, contestan, buscar, resumen, _test: { meses, dias } };
+/** Su meta: el mundo hispano y portugués, país a país. Un país cuenta cuando se ha escrito a alguien, no por tener empresas apuntadas. */
+function meta(E, paises = []) {
+    const N = E.filter(normal), van = p => N.filter(e => e.pais === p && e.etapa >= 2), abiertos = paises.filter(p => van(p).length), ganados = paises.filter(p => van(p).some(e => e.etapa === 7 && !e.perdido)), mejor = paises.filter(p => !van(p).length).map(p => ({ p, n: N.filter(e => e.pais === p && e.listo).length })).sort((a, b) => b.n - a.n)[0];
+    return { abiertos, ganados, texto: `Vender en todo el mundo hispano y portugués. Países con alguna empresa contactada: ${abiertos.length} de ${paises.length}. Con una venta: ${ganados.length}.${mejor && mejor.n ? ` El más cerca de abrirse es ${mejor.p}, con ${cosas(mejor.n, 'empresa lista', 'empresas listas')} para escribirle.` : ''}` };
+}
+module.exports = { revisar, porEstudiar, contestan, buscar, resumen, meta, _test: { meses, dias } };
