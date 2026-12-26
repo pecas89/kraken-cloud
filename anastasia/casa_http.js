@@ -4,7 +4,7 @@
  *   GET  /anastasia/entrada         ¿se puede entrar con Google? (configuración pública)
  *   POST /anastasia/entrada         { idToken } -> { sesion }
  *   GET  /anastasia/casa            memoria y ajustes
- *   POST /anastasia/casa/hablar     { tipo: 'saludo'|'texto'|'audio'|'foto'|'sigue'|'silencio', texto?, audio? (WAV en base64), foto?, camara? (JPEG), vivo? }
+ *   POST /anastasia/casa/hablar     { tipo: 'saludo'|'texto'|'audio'|'foto'|'sigue'|'silencio', texto?, audio? (WAV en base64), foto?, camara? (JPEG), vivo?, modo?: 'oido'|'mensajes' }
  *                                   con vivo, una línea JSON por trozo en cuanto se puede decir y al final { fin }
  *   POST /anastasia/casa/orden      { id, si } confirma o descarta la orden que ella ha preparado
  *   GET  /anastasia/casa/voz?id=&n= WAV de un trozo de una respuesta (con &vivo=1, PCM según llega)
@@ -36,6 +36,7 @@ const ESTATICOS = {
     '/assets/anastasia-cine.js': ['assets/anastasia-cine.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-cara.js': ['assets/anastasia-cara.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-mesa.js': ['assets/anastasia-mesa.js', 'text/javascript; charset=utf-8'],
+    '/assets/anastasia-salida.js': ['assets/anastasia-salida.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-voz.js': ['assets/anastasia-voz.js', 'text/javascript; charset=utf-8'],
     '/assets/anastasia-gestos.json': ['assets/anastasia-gestos.json', 'application/json; charset=utf-8'],
     '/assets/anastasia-cuerpo.js': ['assets/anastasia-cuerpo.js', 'text/javascript; charset=utf-8'],
@@ -121,6 +122,7 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
             return res.end();
         }
         if (op === 'GET /anastasia/casa/hogar') return json(200, { ok: true, ...await casa.suCasa() });
+        if (op === 'GET /anastasia/casa/mensajes') return json(200, { ok: true, ...await casa.mensajes() });
         if (op === 'POST /anastasia/casa/orden') return json(200, { ok: true, ...await casa.orden(await leerJson(req)) });
         if (op === 'GET /anastasia/casa/mesa') return json(200, { ok: true, ...await casa.pantalla(url.searchParams.get('activo') || '', url.searchParams.get('marco') || '') });
         if (op === 'POST /anastasia/casa/su-video') return json(200, { ok: true, ...await casa.suVideo(await leerVideo(req, require('./videos').MAX_ARCHIVO), String(req.headers['content-type'] || '').split(';')[0]) });

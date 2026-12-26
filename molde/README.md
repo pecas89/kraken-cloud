@@ -9,6 +9,7 @@ Lo que aprendimos con Anastasia y vale para todas, hecho una sola vez. Cada IA e
 | `memoria.js` | Su memoria, en su archivo. No guarda conversaciones ni nada que parezca una clave. |
 | `ella.js` | Cómo trabaja: contesta a lo que se le sugiere, mira sus datos, propone, aprende de lo que sale mal, sus hábitos, su noche y su agenda. |
 | `../anastasia/encargos.js` | Los encargos: el mismo motor para todas, sin nada de trading. |
+| `../anastasia/telegram.js` | Telegram, para la que lo quiera: un bot y una llave por IA. Solo contesta a Pedro. |
 | `oficios/restaurante.js` | Las cuentas de un restaurante, sin IA. |
 | `fichas/lucero.js` | Lucero, piso 1. El carácter es un borrador. |
 
@@ -20,6 +21,7 @@ Pruebas: `node --test molde/molde.test.js`.
 - **Sin un dato detrás no hay propuesta.** Si la IA se inventa una, el programa la tira.
 - **No repite durante 30 días** lo que Pedro ha rechazado.
 - **Lo que Pedro le pide no lo suelta hasta conseguirlo** (26 de diciembre de 2026, para todas). Vale para cualquier cosa: es un principio, no una lista de casos. Prueba un camino distinto cada vez, pregunta lo que solo sabe él, le cuenta cada tres horas o lo que él diga, y no dice que lo tiene sin una fuente. Solo lo quita él.
+- **Pedro elige cómo está con ella y cómo le busca:** viéndose, solo voz al oído o solo mensajes. Ella siempre sabe en cuál están, y cambia sola si él dice que no puede hablar. Por Telegram no va nada íntimo ni datos del negocio que no hagan falta.
 - **Si nada ha cambiado, no gasta.** Fuera de su agenda, duerme, salvo que tenga un encargo. Al llegar a su tope, para.
 - **Un caso suelto es una sospecha; tres, un patrón.** Con menos de diez propuestas terminadas no presume.
 - La casa solo ve si está trabajando y su agenda.

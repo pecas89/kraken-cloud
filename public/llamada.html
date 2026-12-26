@@ -81,7 +81,7 @@
   .campo { flex:1; min-width:0; min-height:48px; padding:0 16px; border-radius:14px; border:1px solid var(--borde); background:var(--cuero); font-size:16px; }
   .campo::placeholder { color:var(--ceniza); }
   .mandos { display:flex; justify-content:space-between; gap:6px; margin-top:18px; }
-  .tuya { position:absolute; z-index:5; top:calc(env(safe-area-inset-top) + 16px); right:16px; width:92px; height:122px; padding:0; border:2px solid #f3e9dc99; border-radius:16px; overflow:hidden; background:var(--noche); }
+  .tuya { position:absolute; z-index:5; top:calc(env(safe-area-inset-top) + 70px); right:16px; width:92px; height:122px; padding:0; border:2px solid #f3e9dc99; border-radius:16px; overflow:hidden; background:var(--noche); }
   .tuya video { width:100%; height:100%; object-fit:cover; display:block; }
   .tuya.delante video { transform:scaleX(-1); }
   .dialogo .foto { display:block; max-width:110px; max-height:82px; border-radius:12px; margin:4px 0; }
@@ -120,6 +120,29 @@
     .movil[data-mesa] .retrato :is(img,canvas,video) { inset:0; left:0; top:0; width:100%; height:100%; } .movil[data-mesa] .arriba { grid-column:2; grid-row:1; } .movil[data-mesa] .mesa { grid-column:1; grid-row:1 / 3; margin:20px 0 20px 20px; } .movil[data-mesa] .mesa-cuerpo { flex:1; height:auto; } .movil[data-mesa] .abajo { grid-column:2; grid-row:2; } .movil[data-mesa] .dialogo { flex:none; max-height:230px; }
   }
 
+  /* Cómo estáis: vernos, al oído o por mensajes */
+  .modos { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin-top:16px; padding:4px; border:1px solid var(--borde); border-radius:16px; background:#15110ecc; }
+  .modos button { min-height:44px; border:0; border-radius:12px; background:none; font-weight:500; font-size:15px; }
+  .modos button[aria-pressed=true] { background:var(--marfil); color:var(--noche); }
+  .que-modo { margin:8px 2px 0; color:#e2d6c8; font-size:14px; text-shadow:0 1px 3px #15110e,0 0 16px #15110e; }
+  .modos + .que-modo + .grande { margin-top:12px; } .grande .i-msj, [data-elige=mensajes] .grande .i-tel { display:none; } [data-elige=mensajes] .grande .i-msj { display:block; }
+  .movil:is(:not([data-estado=inicio]),[data-modo]) :is(.modos,.que-modo) { display:none; }
+  .en-llamada { display:flex; gap:8px; margin-left:auto; } .plano[aria-pressed=true] { background:var(--marfil); color:var(--noche); }
+  #a-voz, #cerrar-chat, #foto-chat, #quien { display:none; }
+  .movil[data-modo=mensajes] { background:var(--noche); } .movil[data-modo=mensajes] :is(h1,#hilo,.ideas,.mandos,.reloj,#b-oido,#b-mensajes) { display:none !important; }
+  .movil[data-modo=mensajes] :is(#a-voz,#cerrar-chat,#quien) { display:block; } .movil[data-modo=mensajes] #foto-chat { display:grid; place-items:center; }
+  .movil[data-modo=mensajes] .retrato { inset:auto; top:calc(env(safe-area-inset-top) + 12px); left:16px; width:48px; height:48px; border-radius:50%; } .movil[data-modo=mensajes] .retrato::after { display:none; }
+  .movil[data-modo=mensajes] .retrato :is(img,canvas,video) { inset:auto; position:absolute; left:-35px; top:-44px; width:117px; height:203px; transform:none; filter:none; }
+  .movil[data-modo=mensajes] .arriba { min-height:73px; padding:calc(env(safe-area-inset-top) + 12px) 12px 12px 76px; border-bottom:1px solid var(--borde); } #quien { font:500 21px/1.2 Fraunces,Georgia,serif; }
+  .movil[data-modo=mensajes] .abajo { pointer-events:auto; flex:1; min-height:0; margin:0; padding-inline:16px; padding-bottom:calc(env(safe-area-inset-bottom) + 12px); } .movil[data-modo=mensajes] .dialogo { order:-1; flex:1; height:auto; min-height:0; padding:14px 0; }
+  .movil[data-modo=mensajes] :is(.estado,.tuyo,.suyo,.nota) { text-shadow:none; } .movil[data-modo=mensajes] .estado { min-height:22px; font-size:14px; color:var(--ceniza); }
+  .movil[data-modo=mensajes] :is(.suyo,.tuyo) { align-self:flex-start; max-width:84%; padding:9px 13px; border-radius:16px 16px 16px 5px; background:var(--cuero); color:var(--marfil); font:400 16px/1.42 Inter,system-ui,sans-serif; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .movil[data-modo=mensajes] .tuyo { align-self:flex-end; border-radius:16px 16px 5px 16px; background:#3f3225; } .movil[data-modo=mensajes] :is(.suyo,.tuyo)[data-hora]::after { content:attr(data-hora); display:block; margin-top:3px; font-size:12px; color:var(--ceniza); }
+  .movil[data-modo=mensajes] .nota { align-self:center; text-align:center; font-size:13.5px; } .movil[data-modo=mensajes] .escribir { margin-top:6px; } #foto-chat { flex:none; width:48px; height:48px; border:1px solid var(--borde); border-radius:14px; background:var(--cuero); } #foto-chat svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  #sin-oreja .boton { min-height:50px; } #sin-oreja .boton.si { flex:1 0 100%; }
+  .tapa { position:fixed; inset:0; z-index:30; display:flex; flex-direction:column; align-items:center; justify-content:space-between; padding:calc(env(safe-area-inset-top) + 48px) 24px calc(env(safe-area-inset-bottom) + 32px); background:#000; color:#b8a898; text-align:center; touch-action:none; user-select:none; -webkit-user-select:none; }
+  .tapa b { display:block; font:500 28px/1.2 Fraunces,Georgia,serif; color:#d9cdbf; } .tapa p { margin:8px 0 0; font-size:15px; } .tapa .fila { justify-content:center; } .tapa .boton { min-height:56px; background:#0d0b09; } .tapa .boton.peligro { color:#ff9c8b; }
+
   dialog { width:min(100%,480px); max-width:none; max-height:86dvh; margin:auto auto 0; border:0; border-radius:22px 22px 0 0; padding:22px 22px calc(env(safe-area-inset-bottom) + 22px); background:var(--cuero); color:var(--marfil); }
   dialog::backdrop { background:#0a0807b3; }
   dialog h2 { margin:0 0 6px; font:500 24px/1.2 Fraunces,Georgia,serif; }
@@ -154,6 +177,13 @@
     <span class="reloj" id="reloj" role="timer"></span>
     <a class="plano" id="a-casa" href="/casa">Entrar en la casa</a>
     <button class="plano" id="b-memoria" type="button">Memoria, ropa y voz</button>
+    <span id="quien">Anastasia</span>
+    <span class="en-llamada" id="en-llamada" hidden>
+      <button class="plano" id="b-oido" type="button" aria-pressed="false">Al oído</button>
+      <button class="plano" id="b-mensajes" type="button">Mensajes</button>
+      <button class="plano" id="a-voz" type="button">Llamar</button>
+      <button class="plano" id="cerrar-chat" type="button">Cerrar</button>
+    </span>
   </div>
   <section class="mesa" id="mesa" aria-label="Análisis de mercado" hidden></section>
   <div class="abajo">
@@ -167,12 +197,16 @@
       <div class="fila"><button class="boton si" id="orden-si" type="button">Confirmar</button><button class="boton" id="orden-no" type="button">No</button></div>
     </div>
     <p class="aviso" id="aviso" role="alert" hidden></p>
+    <div class="orden" id="sin-oreja" role="alertdialog" aria-labelledby="t-oreja" hidden><p id="t-oreja"></p><div class="fila" id="b-oreja"></div></div>
     <form class="escribir" id="escribir" hidden>
+      <button id="foto-chat" type="button" aria-label="Enseñarle una foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v13H4zM4 15l4.5-4 4 3.5 3-2.5L20 16M15.5 9.5h.01"/></svg></button>
       <input class="campo" id="texto" type="text" autocomplete="off" enterkeyhint="send" placeholder="Escríbele…" aria-label="Mensaje para Anastasia">
       <button class="boton si" type="submit">Enviar</button>
     </form>
+    <div class="modos" id="modos" role="group" aria-label="Cómo quieres estar con ella"><button type="button" data-modo="voz">Vernos</button><button type="button" data-modo="oido">Al oído</button><button type="button" data-modo="mensajes">Mensajes</button></div>
+    <p class="que-modo" id="que-modo"></p>
     <button class="grande" id="llamar" type="button">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg><span id="t-llamar">Llamar</span>
+      <svg class="i-msj" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-4.5 4V16H4zM8 9.5h8M8 12.5h5"/></svg><svg class="i-tel" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg><span id="t-llamar">Llamar</span>
     </button>
     <div class="mandos" id="mandos" hidden>
       <button class="mando" id="camara-mia" type="button" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM16 10.5l5-3v9l-5-3"/></svg></i>Que me vea</button>
@@ -183,6 +217,12 @@
     </div>
   </div>
 </main>
+<div class="tapa" id="tapa" hidden>
+  <div><b>Anastasia</b><p id="tapa-estado"></p></div>
+  <p id="tapa-dice">Pantalla tapada para que no toques nada con la cara.</p>
+  <div><p style="margin:0 0 12px">Toca dos veces seguidas:</p><div class="fila"><button class="boton" id="destapar" type="button">Ver la pantalla</button><button class="boton peligro" id="tapa-colgar" type="button">Colgar</button></div></div>
+</div>
+<audio id="oreja" playsinline></audio>
 
 <dialog id="d-clave" aria-labelledby="t-clave">
   <h2 id="t-clave">Entrar</h2>
@@ -226,10 +266,16 @@
   <p>Ella lo analiza, te dice si está de acuerdo y decide. También puedes sugerírselo hablando. Lo único fijo es el stop y el dinero que puede poner en juego.</p>
   <ul class="recuerdos" id="normas"></ul>
   <form class="escribir" id="f-norma"><input class="campo" id="t-norma" type="text" maxlength="240" autocomplete="off" placeholder="Por ejemplo: no compres Tesla los viernes"><button class="boton si" type="submit">Añadir</button></form>
-  <h3>Que te llame ella</h3>
+  <h3>Que te busque ella</h3>
+  <div class="fila" id="busca" role="group" aria-label="Cómo prefieres que te busque" style="margin-bottom:12px"></div>
   <p id="p-llamadas" aria-live="polite"></p>
   <div class="fila" id="llamadas"></div>
   <ul class="recuerdos" id="avisos" style="margin-top:12px"></ul>
+  <h3>Telegram</h3>
+  <p id="p-telegram" aria-live="polite"></p>
+  <ol id="pasos-telegram" hidden style="margin:0 0 14px;padding-left:22px;color:var(--ceniza);font-size:15px"><li>En Telegram, abre <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer" style="color:var(--miel)">@BotFather</a> y escríbele /newbot.</li><li>Ponle un nombre y un usuario que acabe en «bot».</li><li>Te dará una llave larga. Cópiala y pégala aquí, solo aquí.</li></ol>
+  <form class="escribir" id="f-telegram" hidden><input class="campo" id="t-telegram" type="password" autocomplete="off" aria-label="Llave del bot de Telegram" placeholder="La llave de BotFather"><button class="boton si" type="submit">Conectar</button></form>
+  <div class="fila" id="b-telegram"></div>
   <h3>Sus encargos</h3>
   <p>Lo que le has pedido y no suelta hasta conseguirlo. Dale pistas hablando.</p>
   <ul class="recuerdos" id="encargos"></ul>
@@ -277,6 +323,15 @@ const aLaCasa = x => { if (CASA) parent.postMessage(x, location.origin); };
 
 let llamada = null;      // { n, corta: AbortController, desde }
 let numero = 0, estado = 'inicio', silenciado = false, soloTexto = false;
+// 'voz': se ven y suena en alto. 'oido': solo voz, por el auricular y con la pantalla tapada. 'mensajes': solo escrito, sin sonido ni micrófono.
+let modo = CASA ? 'voz' : ['oido', 'mensajes'].includes(localStorage.getItem('anastasia_modo')) ? localStorage.getItem('anastasia_modo') : 'voz', ultimaVoz = modo === 'oido' ? 'oido' : 'voz', salida = null, sonido = null;
+const QUE_MODO = { voz: ['Llamar', 'La ves y la oyes en alto.'], oido: ['Llamar al oído', 'Solo voz, por el auricular, como una llamada normal.'], mensajes: ['Escribirle', 'Solo escribir. No suena nada ni se enciende el micrófono.'] };
+function pintarModo() {
+  const m = $('movil'); m.dataset.elige = modo; if (llamada) m.dataset.modo = modo; else delete m.dataset.modo;
+  for (const b of $('modos').children) b.setAttribute('aria-pressed', b.dataset.modo === modo);
+  $('que-modo').textContent = QUE_MODO[modo][1]; if ($('t-llamar').textContent !== 'Contestar') $('t-llamar').textContent = QUE_MODO[modo][0];
+  $('b-oido').setAttribute('aria-pressed', modo === 'oido'); $('en-llamada').hidden = !llamada || !!CASA; $('modos').hidden = $('que-modo').hidden = !!CASA;
+}
 let cine = null, cineDe = '', viva = null, cuerpo = null, puesta = '', video = null, analisisVideo = null, camaraApagada = false;
 let ctx = null, analisisVoz = null, analisisMicro = null, micro = null, origenMicro = null, nodoMicro = null, oidoListo = null, bloqueoPantalla = null;
 
@@ -287,12 +342,12 @@ function poner(e, rotulo) {
   if (viva) viva.estado(e);
   if (cuerpo && e === 'habla') cuerpo.parar();   // para hablar vuelve a la postura de siempre
   if (cine) cine.estado(e);
-  $('estado').textContent = rotulo ?? ROTULOS[e] ?? '';
+  $('estado').textContent = modo === 'mensajes' && llamada ? (e === 'piensa' ? 'Escribiendo…' : '') : rotulo ?? ROTULOS[e] ?? ''; $('tapa-estado').textContent = $('estado').textContent;
   $('retrato').disabled = e !== 'habla' && e !== 'hace';
 }
 function entrante(si) {   // te está llamando ella
   if (llamada) return;
-  $('t-llamar').textContent = si ? 'Contestar' : 'Llamar';
+  $('t-llamar').textContent = si ? 'Contestar' : QUE_MODO[modo][0];
   if (si) { poner('inicio', 'Te está llamando…'); if (navigator.vibrate) navigator.vibrate([500, 300, 500]); }
 }
 function avisar(t) { $('aviso').textContent = t || ''; $('aviso').hidden = !t; }
@@ -300,7 +355,8 @@ function linea(clase, t) {
   const p = document.createElement('p');
   p.className = clase; p.textContent = t;
   $('dialogo').append(p);
-  while ($('dialogo').children.length > 12) $('dialogo').firstChild.remove();
+  if (modo === 'mensajes' && clase !== 'nota') p.dataset.hora = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  while ($('dialogo').children.length > (modo === 'mensajes' ? 120 : 12)) $('dialogo').firstChild.remove();
   $('dialogo').scrollTop = 1e6;
   return p;
 }
@@ -354,12 +410,25 @@ function nuevaCola() {
 }
 let sonando = null, hablaElMovil = false, voz = null;
 const vozLista = import('/assets/anastasia-voz.js').then(m => { voz = m; });
+// Por mensajes: lo que escribe, según llega. Sin voz, sin gestos y sin tono
+async function decirEscrito(cola, charla, yo, n = 0) {
+  let p = null;
+  for (; ; n++) {
+    const t = await cola.dame(n);
+    if (llamada !== yo || !t) break;
+    if (p) p.textContent += ' ' + t.texto; else { p = linea('suyo', t.texto); charla.then(d => { if (llamada === yo) { p.textContent = d.texto; apuntes(d); } }, () => { }); }
+    $('dialogo').scrollTop = 1e6;
+  }
+}
 async function decir(cola, charla, yo) {
   yo.callada = false;
+  if (modo === 'mensajes') return decirEscrito(cola, charla, yo);
   let parrafo = null;
   for (let n = 0; ; n++) {
     const t = await cola.dame(n);
     if (llamada !== yo || !t) break;
+    if (n === 0 && t.modo && t.modo !== modo && !CASA) { await cambiarModo(t.modo, false); if (llamada !== yo) return; }      // «no puedo hablar»: se calla antes de contestar
+    if (n === 0 && modo === 'mensajes') return decirEscrito(cola, charla, yo);
     const hayVoz = await t.voz.hay;
     if (llamada !== yo) return;
     if (n === 0) {
@@ -394,6 +463,7 @@ async function decir(cola, charla, yo) {
   }
   if (video) await video.fin();
   oido.vigila = false;
+  if (modo === 'mensajes' && parrafo) charla.then(d => { if (llamada === yo) parrafo.textContent = d.texto; }, () => { });      // ha pasado a mensajes a media frase: la lee entera
 }
 // Cuánto tarda en contestar, desde que callas hasta que suena su voz
 function medirEspera(yo) {
@@ -436,7 +506,7 @@ function apuntes(d) {
   if (d.cambio) linea('nota', 'Desde ahora: ' + d.cambio);
   for (const a of d.avisos || []) {
     linea('nota', a.fallo ? 'Ese aviso no se ha apuntado. Dile otra vez el día y la hora.' : `Te llamará el ${a.cuando}: ${a.texto}`);
-    if (a.sinMovil) avisar('Para que tu móvil suene, actívalo en «Memoria, ropa y voz», en «Que te llame ella».');
+    if (a.sinMovil) avisar('Para que tu móvil suene, actívalo en «Memoria, ropa y voz», en «Que te busque ella».');
   }
   if (d.fuentes) {
     const p = document.createElement('p'); p.className = 'nota'; p.append('Fuentes: ');
@@ -481,11 +551,12 @@ function pedirConfirmacion(o) {
     if (!yo.ocupada && !oido.hablando) turno({ tipo: 'sigue' });
   };
   $('orden-si').onclick = responder(true); $('orden-no').onclick = responder(false);
-  $('orden').hidden = false;
+  $('orden').hidden = false; if (!$('tapa').hidden) { $('tapa-dice').textContent = 'Mira la pantalla: tienes que confirmar una cosa.'; if (navigator.vibrate) navigator.vibrate([200, 120, 200]); }
   $('dialogo').scrollTop = 1e6;
   clearTimeout(caducaOrden); caducaOrden = setTimeout(quitarOrden, 110000);
 }
 function vozDelMovil(t) {
+  if (modo !== 'voz') { avisar('Ahora no me sale la voz. Te lo dejo escrito.'); return pausa(1500 + t.length * 45); }      // esa voz sale siempre por el altavoz
   hablaElMovil = true;
   return new Promise(fin => {
     if (!window.speechSynthesis) return fin();
@@ -507,7 +578,7 @@ function callar() {
   if (window.speechSynthesis) speechSynthesis.cancel();
 }
 function tono(yo) {   // tono de llamada mientras contesta
-  const g = ctx.createGain(); g.gain.value = 0; g.connect(ctx.destination);
+  const g = ctx.createGain(); g.gain.value = 0; g.connect(salida.nodo);
   const o = ctx.createOscillator(); o.frequency.value = 425; o.connect(g); o.start();
   const suena = () => { const t = ctx.currentTime; g.gain.setTargetAtTime(.05, t, .02); g.gain.setTargetAtTime(0, t + 1, .03); };
   suena();
@@ -531,8 +602,8 @@ function prepararOido() {   // una sola vez por página: un procesador no se pue
     } });`], { type: 'text/javascript' }));
   return ctx.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
 }
-async function abrirMicro() {
-  micro = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+async function abrirMicro(cual) {
+  micro = await navigator.mediaDevices.getUserMedia({ audio: { ...(cual ? { deviceId: { exact: cual } } : {}), echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
   await (oidoListo = oidoListo || prepararOido());
   origenMicro = ctx.createMediaStreamSource(micro);
   nodoMicro = new AudioWorkletNode(ctx, 'oido', { numberOfOutputs: 0 });
@@ -611,7 +682,7 @@ function escuchar() {
 // Mientras escucha, de vez en cuando hace algo con las manos
 let proximoGesto = 0;
 setInterval(() => {
-  if (!cuerpo || cuerpo.ocupado || document.hidden || video || (cine && cine.visible) || estado !== 'escucha') { if (estado !== 'escucha') proximoGesto = 0; return; }
+  if (!cuerpo || cuerpo.ocupado || document.hidden || modo !== 'voz' || video || (cine && cine.visible) || estado !== 'escucha') { if (estado !== 'escucha') proximoGesto = 0; return; }
   if (!proximoGesto) { proximoGesto = Date.now() + 5000 + Math.random() * 9000; return; }
   if (Date.now() < proximoGesto) return;
   proximoGesto = Date.now() + 14000 + Math.random() * 16000;
@@ -704,10 +775,10 @@ async function turno(peticion) {
     const cola = nuevaCola(), meter = t => {
       if (llamada !== yo) return;
       if (t.oido) linea('tuyo', t.oido);
-      cola.meter({ ...t, voz: voz.vozQueLlega(enviar(`/anastasia/casa/voz?vivo=1&id=${t.id}&n=${t.n}`, null, yo.corta.signal)) });
+      cola.meter(modo === 'mensajes' ? t : { ...t, voz: voz.vozQueLlega(enviar(`/anastasia/casa/voz?vivo=1&id=${t.id}&n=${t.n}`, null, yo.corta.signal)) });
     };
     const { rotulo, ...lleva } = peticion;
-    const charla = conversar({ ...lleva, camara: loQueVe(peticion.tipo) }, yo.corta.signal, meter).then(d => {
+    const charla = conversar({ ...lleva, modo, camara: loQueVe(peticion.tipo) }, yo.corta.signal, meter).then(d => {
       for (let n = cola.trozos.length; !d.nada && n < d.trozos.length; n++) meter({ ...d, n, texto: d.trozos[n], oido: n ? '' : d.oido });
       return d;
     }).finally(cola.cerrar);
@@ -716,70 +787,170 @@ async function turno(peticion) {
     const d = await charla;
     if (llamada !== yo) return;
     if (d.nada && veniaDeCorte) yo.falsas++;
+    if (d.sigue) yo.sigue = true;
     if (!d.nada) {
       if (/^(audio|texto|foto)$/.test(peticion.tipo)) yo.sola = 0;
       if (d.pasa && CASA) { colgar(d.pasa); return; }      // «que venga Valentina»: se despide y viene la otra
-      if (d.sigue) yo.sigue = true;
-      if (d.hace && !yo.callada) await hacerGesto(yo, d.hace);
+      if (d.modo && d.modo !== modo && !CASA) { await cambiarModo(d.modo, false); if (llamada !== yo) return; }
+      if (d.hace && !yo.callada && modo === 'voz') await hacerGesto(yo, d.hace);
       if (llamada !== yo) return;
       if (!yo.cortada) await pausa(250);
     }
   } catch (e) {
     if (e.name === 'AbortError' || llamada !== yo) return;
     if (e.codigo === 401) { colgar(false); return pedirClave(e.message); }
-    if (peticion.tipo === 'saludo') { colgar(false); return avisar(e.message); }
+    if (peticion.tipo === 'saludo' && modo !== 'mensajes') { colgar(false); return avisar(e.message); }
     avisar(e.message);
   } finally {
     yo.ocupada = false;
     if (yo.finTono) { yo.finTono(); yo.finTono = null; }
   }
+  if (llamada === yo && !yo.sigue && yo.pendientes.length) return turno({ tipo: 'texto', texto: yo.pendientes.splice(0).join('\n') });      // lo que ha escrito mientras ella pensaba
   if (llamada === yo && !yo.cortada && yo.sigue) return turno({ tipo: 'sigue', rotulo: 'Lo está mirando…' });
   if (llamada === yo && !yo.cortada) escuchar();   // si la has cortado, ya te está escuchando
 }
 
-async function llamar() {
-  if (llamada) return;
-  if (!clave()) return pedirClave();
-  const yo = llamada = { n: ++numero, corta: new AbortController(), desde: 0, falsas: 0, sola: 0, callados: Date.now(), video: 0, intentosVideo: 0 }; camaraApagada = false;
-  avisar(''); quitarOrden(); $('t-llamar').textContent = 'Llamar'; $('dialogo').replaceChildren(); $('dialogo').hidden = false;
-  $('llamar').hidden = true; $('mandos').hidden = false; $('b-memoria').hidden = true;
-  silenciado = soloTexto = false; pintarMandos();
-  poner('llamando');
+// ---- Al oído: nada suena hasta saber que solo lo oye él ----
+const salidaLista = import('/assets/anastasia-salida.js').then(m => { sonido = m; });
+salidaLista.catch(() => { });
+const nombresDeSalida = () => navigator.mediaDevices && navigator.mediaDevices.enumerateDevices ? navigator.mediaDevices.enumerateDevices().catch(() => []) : Promise.resolve([]);
+const buscarOreja = async () => sonido.elegir(await nombresDeSalida(), { sabeSalida: 'setSinkId' in HTMLMediaElement.prototype, android: /Android/i.test(navigator.userAgent) });
+let contestaOreja = null;
+const preguntarOreja = (texto, botones) => new Promise(ok => {
+  $('t-oreja').textContent = texto; contestaOreja = x => { contestaOreja = null; $('sin-oreja').hidden = true; ok(x); };
+  $('b-oreja').replaceChildren(...botones.map(([t, x], n) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'boton' + (n ? '' : ' si'); b.textContent = t; b.dataset.oreja = x; b.onclick = () => contestaOreja && contestaOreja(x); return b; })); $('sin-oreja').hidden = false;
+});
+// El navegador dice que suena en el auricular, pero solo lo sabe él: la primera vez se prueba con un tono flojito, antes de que ella hable
+async function suenaEnLaOreja(yo) {
+  const sabe = localStorage.getItem('anastasia_oreja'); if (sabe) return sabe === 'si';
+  salida.callar(false); const fin = tono(yo), q = await preguntarOreja('Acércate el móvil a la oreja: está sonando un tono muy flojo. ¿Por dónde lo oyes? Ella no habla hasta que me lo digas.', [['Solo en el oído', 'si'], ['Por el altavoz', 'no'], ['No lo oigo', 'nada']]); fin(); salida.callar(true);
+  if (q === 'si' || q === 'no') localStorage.setItem('anastasia_oreja', q); return q === 'si';
+}
+async function alOido(yo) {
+  yo.buscaOreja = true; salida.callar(true); destaparYa();
+  try {
+    const e = await buscarOreja().catch(() => null);
+    if (llamada !== yo || modo !== 'oido') return;
+    if (e) try {
+      if (e.via === 'micro') { soltarMicro(); await abrirMicro(e.id); }
+      await salida.privada(e); if (llamada !== yo || modo !== 'oido') return;
+      if (e.tipo === 'oreja' && !await suenaEnLaOreja(yo)) throw new Error('no suena en el oído'); if (llamada !== yo || modo !== 'oido') return;
+      yo.oreja = e.tipo; salida.callar(false); return tapar();
+    } catch (x) { console.warn('Sin auricular:', x.message); }
+    if (yo.finTono) { yo.finTono(); yo.finTono = null; }
+    salida.callar(true); const q = await preguntarOreja('Este móvil no me deja poner su voz en el auricular. Ponte unos auriculares o seguid por escrito. Hasta que elijas, no suena nada.', [['Ya tengo auriculares', 'cascos'], ['Por escrito', 'mensajes'], ['En alto', 'alto']]);
+    if (llamada !== yo || modo !== 'oido') return;
+    if (q === 'mensajes') return await cambiarModo('mensajes', false);
+    salida.alto(); if (!micro) await abrirMicro().catch(() => { });
+    if (q === 'cascos') { yo.oreja = 'dice'; tapar(); } else { modo = 'voz'; pintarModo(); }
+    salida.callar(false);
+  } finally { setTimeout(() => { yo.buscaOreja = false; }, 1500); }      // abrir el micrófono también avisa de cambios
+}
+// Si se le caen los auriculares, se calla en el acto y vuelve a mirar por dónde puede sonar
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', async () => {
+  const yo = llamada; if (!yo || modo !== 'oido' || !yo.oreja || yo.buscaOreja) return;
+  const e = await buscarOreja().catch(() => null); if (llamada !== yo || modo !== 'oido' || (e && e.tipo === yo.oreja)) return;
+  salida.callar(true); alOido(yo);
+});
+// La pantalla, tapada mientras tiene el móvil en la oreja. Se destapa con dos toques; si la deja quieta, se vuelve a tapar
+let volverATapar = 0;
+function tapar() { clearTimeout(volverATapar); if (!llamada || modo !== 'oido') return; $('tapa').hidden = false; $('movil').inert = true; $('tapa-dice').textContent = 'Pantalla tapada para que no toques nada con la cara.'; }
+function destaparYa() { clearTimeout(volverATapar); $('tapa').hidden = true; $('movil').inert = false; }
+function esperarYTapar() { clearTimeout(volverATapar); if (modo === 'oido' && llamada) volverATapar = setTimeout(() => { if (!$('orden').hidden || !$('sin-oreja').hidden || $('texto').value || $('movil').dataset.mesa !== undefined) return esperarYTapar(); tapar(); }, 20000); }
+const dosToques = (b, f) => { let a = 0; b.onclick = () => { const t = performance.now(); if (t - a < 700) { a = 0; f(); } else a = t; }; };
+dosToques($('destapar'), () => { destaparYa(); esperarYTapar(); }); dosToques($('tapa-colgar'), () => colgar());
+addEventListener('pointerdown', () => { if (modo === 'oido' && llamada && $('tapa').hidden) esperarYTapar(); }, true);
+
+/** Enciende el sonido y el micrófono. Devuelve por qué no hay micrófono, si no lo hay. */
+async function prepararVoz(yo) {
   ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-  await ctx.resume();
-  if (!analisisVoz) { analisisVoz = ctx.createAnalyser(); analisisVoz.fftSize = 512; analisisVoz.connect(ctx.destination); }
+  await ctx.resume(); await salidaLista;
+  if (!analisisVoz) { analisisVoz = ctx.createAnalyser(); analisisVoz.fftSize = 512; salida = sonido.crearSalida(ctx, analisisVoz, $('oreja')); }
+  salida.callar(modo === 'oido');
   let sinMicro = '';
+  soltarMicro();
   try { await abrirMicro(); }
   catch (e) {
     soltarMicro();
     sinMicro = e.name === 'NotAllowedError' ? 'No tengo permiso para usar el micrófono. Actívalo en los ajustes del navegador para hablar; mientras tanto, puedes escribirle.' : 'No encuentro un micrófono. Puedes escribirle.';
   }
-  if (llamada !== yo) return soltarMicro();
-  if (sinMicro) { soloTexto = true; pintarMandos(); }
+  if (llamada !== yo) { soltarMicro(); return ''; }
+  if (modo === 'oido') await alOido(yo); else { salida.alto(); salida.callar(false); }
+  return sinMicro;
+}
+/** Cambia sobre la marcha, sin colgar. guarda: si lo ha elegido él, se recuerda para la próxima vez. */
+async function cambiarModo(m, guarda = true) {
+  if (m === modo || !QUE_MODO[m]) return;
+  const yo = llamada; modo = m; if (m !== 'mensajes') ultimaVoz = m;
+  if (guarda) localStorage.setItem('anastasia_modo', m);
+  if (!yo) return pintarModo();
+  if (contestaOreja) contestaOreja('');
+  destaparYa(); pintarModo();
+  if (m !== 'voz') { apagarCamara(); quitarVideo(yo); if (cuerpo) cuerpo.parar(); }
+  if (m === 'mensajes') {
+    if (yo.finTono) { yo.finTono(); yo.finTono = null; }
+    callar(); soltarMicro(); vaciarOido(); if (ctx) ctx.suspend(); soloTexto = true; silenciado = false; pintarMandos();
+    if (!yo.ocupada) escuchar();
+    return;
+  }
+  const sinMicro = await prepararVoz(yo);
+  if (llamada !== yo || modo === 'mensajes') return;
+  soloTexto = !micro; pintarMandos(); if (sinMicro) avisar(sinMicro);
+  if (modo === 'voz') { yo.sinVideo = false; ponerVideo(yo); }
+  if (!yo.ocupada) escuchar();
+}
+for (const b of $('modos').children) b.onclick = () => cambiarModo(b.dataset.modo);
+$('b-oido').onclick = () => cambiarModo(modo === 'oido' ? 'voz' : 'oido');
+$('b-mensajes').onclick = () => cambiarModo('mensajes'); $('a-voz').onclick = () => cambiarModo(ultimaVoz);
+$('cerrar-chat').onclick = () => colgar(); $('foto-chat').onclick = () => $('f-foto').click();
+/** Lo último que os habéis escrito, para seguir donde estabais. */
+async function traerMensajes(yo) {
+  const l = await pedir('/anastasia/casa/mensajes', null, yo.corta.signal).then(j => j.mensajes); if (llamada !== yo) return;
+  for (const m of l) { const p = linea(m.de === 'el' ? 'tuyo' : 'suyo', m.texto); p.dataset.hora = m.hora + (m.telegram ? ' · Telegram' : ''); }
+}
+
+async function llamar() {
+  if (llamada) return;
+  if (!clave()) return pedirClave();
+  const yo = llamada = { n: ++numero, corta: new AbortController(), desde: 0, falsas: 0, sola: 0, callados: Date.now(), video: 0, intentosVideo: 0, pendientes: [] }; camaraApagada = false;
+  avisar(''); quitarOrden(); $('t-llamar').textContent = QUE_MODO[modo][0]; $('dialogo').replaceChildren(); $('dialogo').hidden = false;
+  $('llamar').hidden = true; $('mandos').hidden = false; $('b-memoria').hidden = true;
+  silenciado = false; soloTexto = modo === 'mensajes'; pintarModo(); pintarMandos();
+  if (modo === 'mensajes') {
+    yo.desde = Date.now(); poner('texto');
+    try { await traerMensajes(yo); } catch (e) { if (llamada !== yo) return; if (e.codigo === 401) { colgar(false); return pedirClave(e.message); } avisar(e.message); }
+    return llamada === yo ? turno({ tipo: 'saludo' }) : undefined;      // solo dice algo si te ha buscado ella
+  }
+  poner('llamando');
   if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { if (llamada === yo) bloqueoPantalla = w; else w.release(); }).catch(() => { });
-  yo.finTono = tono(yo);
-  if (cine) cine.arrancar();
-  yo.conectando = ponerVideo(yo);
+  let sinMicro = '';
+  try { sinMicro = await prepararVoz(yo); } catch (e) { if (llamada !== yo) return; colgar(false); return avisar('No se ha podido encender el sonido. Recarga la página.'); }
+  if (llamada !== yo) return;
+  if (modo !== 'mensajes') {
+    if (!micro) { soloTexto = true; pintarMandos(); }
+    yo.finTono = tono(yo);
+    if (modo === 'voz') { if (cine) cine.arrancar(); yo.conectando = ponerVideo(yo); }
+    await vozLista.catch(() => { });
+    if (!voz) { colgar(false); return avisar('No se ha podido cargar su voz. Recarga la página.'); }
+  }
   yo.desde = Date.now();
-  await vozLista.catch(() => { });
-  if (!voz) { colgar(false); return avisar('No se ha podido cargar su voz. Recarga la página.'); }
   await turno({ tipo: 'saludo', ...(CASA ? { enCasa: true, puerta: CASA === 'puerta' } : {}) });
-  if (sinMicro && llamada === yo) avisar(sinMicro);
+  if (sinMicro && llamada === yo && modo !== 'mensajes') avisar(sinMicro);
 }
 function colgar(pasa) {
   const yo = llamada;
   if (!yo) return;
-  llamada = null; if (CASA && pasa !== false) setTimeout(aLaCasa, typeof pasa === 'string' ? 300 : 1900, typeof pasa === 'string' ? { casa: 'pasa', id: pasa } : { casa: 'colgado' });      // el tiempo de su beso de despedida; si ha fallado algo, se queda para que se lea
+  const escribia = modo === 'mensajes'; llamada = null; if (contestaOreja) contestaOreja(''); destaparYa(); if (CASA && pasa !== false) setTimeout(aLaCasa, typeof pasa === 'string' ? 300 : 1900, typeof pasa === 'string' ? { casa: 'pasa', id: pasa } : { casa: 'colgado' });      // el tiempo de su beso de despedida; si ha fallado algo, se queda para que se lea
   yo.corta.abort(); callar(); soltarMicro(); quitarVideo(yo); mesaLista.then(m => m.cerrar()).catch(() => { });
   if (yo.finTono) yo.finTono();
   oido.activo = oido.vigila = false; vaciarOido(); quitarOrden(); apagarCamara();
   if (bloqueoPantalla) { bloqueoPantalla.release().catch(() => { }); bloqueoPantalla = null; }
   const segundos = yo.desde ? (Date.now() - yo.desde) / 1000 : 0;
   $('mandos').hidden = $('escribir').hidden = $('dialogo').hidden = true;
-  $('llamar').hidden = $('b-memoria').hidden = false; $('reloj').textContent = '';
-  poner('inicio', segundos > 3 ? 'Llamada terminada · ' + minutos(segundos) : '');
+  $('llamar').hidden = $('b-memoria').hidden = false; $('reloj').textContent = ''; $('oreja').pause(); $('oreja').srcObject = null; pintarModo();
+  poner('inicio', segundos > 3 && !escribia ? 'Llamada terminada · ' + minutos(segundos) : '');
   if (cuerpo) cuerpo.parar();
-  if (segundos > 3) { if (cine) cine.despedida(); else despedirse(); }
+  if (segundos > 3 && !escribia) { if (cine) cine.despedida(); else despedirse(); }
   if (segundos > 3) pedir('/anastasia/casa/accion', { accion: 'colgar', segundos, video: Math.round(yo.video) }).catch(() => { });
 }
 async function despedirse() {   // un beso, con la mano o sin ella
@@ -793,7 +964,7 @@ setInterval(() => { if (llamada && llamada.desde) $('reloj').textContent = minut
 function pintarMandos() {
   $('silencio').setAttribute('aria-pressed', silenciado); $('silencio').disabled = soloTexto && !micro;
   $('camara-mia').setAttribute('aria-pressed', !!miCamara);
-  $('teclado').setAttribute('aria-pressed', soloTexto); $('escribir').hidden = !soloTexto;
+  $('teclado').setAttribute('aria-pressed', soloTexto); $('escribir').hidden = !soloTexto; $('camara-mia').hidden = modo === 'oido';
 }
 $('llamar').onclick = llamar;
 $('colgar').onclick = () => colgar();
@@ -814,8 +985,8 @@ $('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Analiza Nvidia conmigo', '
 $('escribir').onsubmit = e => {
   e.preventDefault();
   const t = $('texto').value.trim();
-  if (!t || !llamada || llamada.ocupada) return;
-  $('texto').value = ''; linea('tuyo', t); llamada.callasteA = performance.now(); turno({ tipo: 'texto', texto: t });
+  if (!t || !llamada || (llamada.ocupada && modo !== 'mensajes')) return;
+  $('texto').value = ''; linea('tuyo', t); if (llamada.ocupada) { llamada.pendientes.push(t); return; } llamada.callasteA = performance.now(); turno({ tipo: 'texto', texto: t });
 };
 
 // ---- El hilo de voz: dibuja el sonido real, azul el tuyo y miel el suyo ----
@@ -829,7 +1000,7 @@ function boca(ms) {
 }
 (function dibujar(ms = 0) {
   requestAnimationFrame(dibujar);
-  if (cine && cine.visible) cine.tic(); else if (viva && (!video || camaraApagada)) viva.pintar(ms, ...boca(ms));
+  if (cine && cine.visible) cine.tic(); else if (viva && (!llamada || modo === 'voz') && (!video || camaraApagada)) viva.pintar(ms, ...boca(ms));
   const w = hilo.clientWidth, h = hilo.clientHeight, dpr = devicePixelRatio || 1;
   if (hilo.width !== Math.round(w * dpr)) { hilo.width = Math.round(w * dpr); hilo.height = Math.round(h * dpr); }
   const de = estado === 'hace' ? analisisVoz : estado === 'habla' ? (video && !camaraApagada ? analisisVideo : analisisVoz) : estado === 'escucha' ? analisisMicro : null;
@@ -889,7 +1060,7 @@ function cambiarRopa(id) {
 }
 // ---- Vídeo en directo: si no está configurado o falla, se ve la foto animada y la llamada sigue ----
 async function ponerVideo(yo) {
-  if (yo.conectandoVideo || yo.sinVideo || yo.intentosVideo >= 3) return;
+  if (modo !== 'voz' || yo.conectandoVideo || yo.sinVideo || yo.intentosVideo >= 3) return;
   yo.conectandoVideo = true;
   try {
     const { sesion } = await pedir('/anastasia/casa/video', {}, yo.corta.signal);
@@ -897,7 +1068,7 @@ async function ponerVideo(yo) {
     yo.intentosVideo++;
     const { conectar } = await import('/assets/anastasia-video.js');
     const v = await conectar({ sesion, video: $('video'), audio: $('sonido'), plazo: 12000, alCaer: () => quitarVideo(yo) });
-    if (llamada !== yo) return v.cerrar();
+    if (llamada !== yo || modo !== 'voz') return v.cerrar();
     video = v; yo.intentosVideo = 0;
     const s = $('sonido').srcObject;
     analisisVideo = null;
@@ -1033,6 +1204,17 @@ function pintarTrading(t, aviso) {
   c.onclick = async () => { c.disabled = true; try { const f = await pedir('/anastasia/casa/accion', { accion: 'mando', quien: todos ? 'ella' : 'todos' }); pintarTrading(f.trading, f.trading.mando === 'todos' ? 'Abren ella y las cuatro estrategias.' : 'Solo abre ella. Las cuatro estrategias le avisan y se siguen midiendo sin dinero.'); } catch (e) { pintarTrading(t, e.message); } };
   $('trading').append(b, c);
 }
+// Cómo prefiere que le busque. Se deja también en este móvil, para que el aviso suene como llamada o como mensaje
+function pintarTelegram(f, aviso) {
+  const t = f.telegram || { estado: 'no' }, boton = (texto, j, marcado, clase = '') => { const b = document.createElement('button'); b.className = 'boton' + clase; b.type = 'button'; b.textContent = texto; if (marcado !== undefined) b.setAttribute('aria-pressed', marcado); b.onclick = async () => { b.disabled = true; try { const n = await pedir('/anastasia/casa/accion', j); pintarTelegram(n); } catch (e) { pintarTelegram(f, e.message); } }; return b; };
+  if (window.caches) caches.open('anastasia').then(c => c.put('/busca', new Response(f.busca || 'llamada'))).catch(() => { });
+  $('busca').replaceChildren(boton('Llamándome', { accion: 'busca', como: 'llamada' }, f.busca === 'llamada'), boton('Con un mensaje', { accion: 'busca', como: 'mensaje' }, f.busca === 'mensaje'), ...(t.estado === 'listo' ? [boton('Por Telegram', { accion: 'busca', como: 'telegram' }, f.busca === 'telegram')] : []));
+  $('p-telegram').textContent = aviso || { no: 'Escríbele o mándale notas de voz y fotos desde Telegram. Es gratis y solo te contesta a ti. Telegram es de otra empresa y guarda los mensajes: lo íntimo no te lo dirá por ahí.', mal: t.texto, enlazar: `Ya casi: abre tu bot @${t.bot} con este botón y pulsa «Iniciar». El enlace vale media hora y una sola vez.`, listo: `Conectado. Escríbele a @${t.bot} cuando quieras.` }[t.estado];
+  $('pasos-telegram').hidden = $('f-telegram').hidden = !['no', 'mal'].includes(t.estado); const l = [];
+  if (t.estado === 'enlazar' && /^https:\/\/t\.me\//.test(t.enlace)) { const a = Object.assign(document.createElement('a'), { className: 'boton si', href: t.enlace, target: '_blank', rel: 'noopener noreferrer', textContent: 'Abrir Telegram' }); a.style.cssText = 'display:inline-flex;align-items:center;text-decoration:none'; l.push(a); }
+  if (t.estado !== 'no') l.push(boton('Desconectar Telegram', { accion: 'sinTelegram' }, undefined, ' peligro')); $('b-telegram').replaceChildren(...l);
+}
+$('f-telegram').onsubmit = async e => { e.preventDefault(); const llave = $('t-telegram').value.trim(); $('t-telegram').value = ''; if (!llave) return; $('p-telegram').textContent = 'Comprobando la llave…'; try { pintarTelegram(await pedir('/anastasia/casa/accion', { accion: 'telegram', llave })); } catch (x) { $('p-telegram').textContent = x.message; } };
 function pintarLlamadas(l, aviso) {
   const boton = (t, hacerlo, marcado) => {
     const b = document.createElement('button');
@@ -1055,15 +1237,18 @@ function pintarLlamadas(l, aviso) {
       boton('Su informe del domingo', manda({ accion: 'llamadas', cual: 'informe', si: l.informe === false }), l.informe !== false),
       boton('Cuando abra o cierre una operación', manda({ accion: 'llamadas', cual: 'operaciones', si: !l.operaciones }), !!l.operaciones),
       boton('Algo en un gráfico que vigila', manda({ accion: 'llamadas', cual: 'mercado', si: !l.mercado }), !!l.mercado),
-      boton('Probar', manda({ accion: 'probarLlamada' }, 'Te está llamando: mira tus notificaciones.')),
+      boton('Probar', manda({ accion: 'probarLlamada' }, 'Te está buscando: mira tus notificaciones.')),
       boton('Que no me llame', manda({ accion: 'sinMoviles' }, 'Ya no te llamará.'))]));
   pintarLista('avisos', l.avisos, 'No tienes avisos pendientes.', 'quitarAviso');
 }
-if (puedeSonar) navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'contesta') entrante(true); });
+function leerla() { if (llamada) return; cambiarModo('mensajes', false); if (clave()) llamar(); else pedirClave(); }      // te ha escrito: se abre directamente
+if (puedeSonar) { navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'contesta') entrante(true); if (e.data === 'escribe') leerla(); }); navigator.serviceWorker.getRegistration('/llamada').then(x => x && x.update()).catch(() => { }); }
 if (new URLSearchParams(location.search).has('contesta')) {
   const u = new URL(location); u.searchParams.delete('contesta'); history.replaceState(null, '', u);
   entrante(true);
 }
+if (new URLSearchParams(location.search).has('escribe')) { const u = new URL(location); u.searchParams.delete('escribe'); history.replaceState(null, '', u); setTimeout(leerla); }
+pintarModo();
 
 let fotoPose = '';
 async function pintarCine(f, aviso) {
@@ -1151,7 +1336,7 @@ function pintarMemoria(f) {
     return b;
   }));
   pintarCine(f); pintarCamara(f); if (f.camara.cara !== 'no') $('simli').open = true;
-  pintarLlamadas(f.llamadas); pintarTrading(f.trading); pintarLista('normas', (f.trading && f.trading.normas || []).map(x => ({ id: x.id, texto: x.texto + (x.acuerdo ? ` — Ella: ${{ si: 'de acuerdo', 'en parte': 'en parte', no: 'no lo ve' }[x.acuerdo]}. ${x.porque}` : ' — Todavía lo está pensando.') })), 'Todavía no le has sugerido nada.', 'quitarNorma', 'Quitar');
+  pintarLlamadas(f.llamadas); pintarTelegram(f); pintarTrading(f.trading); pintarLista('normas', (f.trading && f.trading.normas || []).map(x => ({ id: x.id, texto: x.texto + (x.acuerdo ? ` — Ella: ${{ si: 'de acuerdo', 'en parte': 'en parte', no: 'no lo ve' }[x.acuerdo]}. ${x.porque}` : ' — Todavía lo está pensando.') })), 'Todavía no le has sugerido nada.', 'quitarNorma', 'Quitar');
   $('voces').replaceChildren(...Object.entries(f.voces).map(([id, nombre]) => {
     const b = document.createElement('button');
     b.className = 'boton'; b.type = 'button'; b.textContent = nombre; b.setAttribute('aria-pressed', id === f.voz);
