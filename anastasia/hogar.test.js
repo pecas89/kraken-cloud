@@ -36,3 +36,8 @@ test('la llamada solo la puede abrir dentro nuestra casa', async () => {
     let codigo = 0; await manejar({ method: 'GET', headers: {} }, { setHeader() { } }, new URL('http://x/anastasia/casa/hogar'), { json: c => { codigo = c; }, tokenValido: () => false, bloqueado: () => false, fallo() { }, limitar: () => true, ip: '1' }); assert.equal(codigo, 401, 'sin entrar con la cuenta no se ve la agenda');
 });
 test('caminar por la casa no se queda dando vueltas', () => { assert.match(fs.readFileSync(path.join(__dirname, '../public/assets/casa-3d.js'), 'utf8'), /g = new Float64Array\(N\)/, 'con Float32 el redondeo hacía un camino sin fin y congelaba el móvil'); });
+
+test('Chiara tiene su puerta en la casa, y su dirección solo sale de los ajustes del servidor', () => {
+    process.env.CHIARA_URL = ''; assert.equal(H.enlace('chiara'), ''); assert.match(H.vista({}).gente.find(x => x.id === 'chiara').que, /Radar de clientes/); process.env.CHIARA_URL = 'https://radar.ejemplo.app/artifact/Abc123#chiara'; assert.equal(H.enlace('chiara'), process.env.CHIARA_URL); assert.equal(H.vista({}).gente.find(x => x.id === 'chiara').lista, true); for (const u of ['https://x.com/#<b>', 'https://x.com/?a=1', 'http://x.com/#chiara']) { process.env.CHIARA_URL = u; assert.equal(H.enlace('chiara'), ''); } process.env.CHIARA_URL = '';
+    assert.doesNotMatch(fs.readFileSync(path.join(__dirname, 'hogar.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '../public/assets/casa-hogar.js'), 'utf8'), /claude\.ai\/artifact/, 'el repositorio es público');
+});

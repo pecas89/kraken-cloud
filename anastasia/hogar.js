@@ -16,12 +16,14 @@ const { dia, hora } = require('./limites');
 
 const ARCHIVO = process.env.HOGAR_ARCHIVO || path.join(__dirname, '..', 'functions', 'hogar.json');
 const MIN = 60e3, ROMA = 'Europe/Rome', corto = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
-const segura = u => /^https:\/\/[\w.-]+(\/[\w./-]*)?$/.test(u || '') ? u : '';
+const segura = u => /^https:\/\/[\w.-]+(\/[\w./-]*)?(#[a-z]+)?$/.test(u || '') ? u : '';
 // Las demás entran cuando tengan cara y voz de verdad. Para Valentina basta con poner su dirección
 const GENTE = {
     anastasia: { nombre: 'Anastasia', enlace: () => '/llamada' },
     valentina: { nombre: 'Valentina', enlace: () => segura(process.env.VALENTINA_URL), falta: 'Su cara y su voz están hechas. Falta traerla a la casa.' },
-    lucero: { nombre: 'Lucero' }, fiona: { nombre: 'Fiona' }, amira: { nombre: 'Amira' }, chiara: { nombre: 'Chiara' }
+    lucero: { nombre: 'Lucero' }, fiona: { nombre: 'Fiona' }, amira: { nombre: 'Amira' },
+    // Chiara trabaja dentro del Radar de clientes, que es un artefacto privado de Pedro: su puerta lleva allí. La dirección no va en el repositorio, que es público
+    chiara: { nombre: 'Chiara', enlace: () => segura(process.env.CHIARA_URL), falta: 'Ya vende: está en el Radar de clientes. Falta poner su dirección en la casa.' }
 };
 const FALTA = 'Tiene su cuarto. Le faltan la cara, la voz y su trabajo.';
 const vive = id => Object.hasOwn(GENTE, id), enlace = id => vive(id) && GENTE[id].enlace ? GENTE[id].enlace() : '', nombre = id => vive(id) ? GENTE[id].nombre : '';

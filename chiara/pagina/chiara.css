@@ -1,0 +1,31 @@
+/* Chiara dentro del Radar: usa sus colores y sus letras */
+.ch-cara{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--teal);color:light-dark(#fff,#0d1416);font:400 22px/1 "Libre Caslon Text",Georgia,serif}
+.ch-cara.grande{width:84px;height:84px;font-size:44px}
+#ch-abre{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));z-index:8;display:flex;align-items:center;gap:10px;padding:6px 18px 6px 6px;min-height:52px;border-radius:999px;border:1px solid var(--teal);background:var(--panel);font-weight:600;box-shadow:0 6px 24px #0003}
+#ch-abre i{width:10px;height:10px;border-radius:50%;background:var(--warn)}
+#ch{position:fixed;inset:0 0 0 auto;width:min(400px,100%);z-index:11;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--rule);box-shadow:-12px 0 32px #0002}
+#ch[hidden],#ch-abre[hidden],#ch [hidden],#ch-abre [hidden]{display:none}
+#ch header{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--rule)}
+#ch header>div{flex:1}#ch h2{font-size:22px}#ch-estado{margin:2px 0 0;font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+#ch-hilo{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:16px;display:flex;flex-direction:column;gap:12px}
+.ch-b{max-width:88%}.ch-b p{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.ch-b.el{align-self:flex-end;background:var(--teal);color:light-dark(#fff,#0d1416);padding:9px 14px;border-radius:16px 16px 4px 16px}
+.ch-b.duda{opacity:.6}.ch-b.nota,.ch-aviso{margin:0;font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+.ch-b.espera p::after{content:"Pensando…";color:var(--mute)}
+.ch-fichas{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.ch-fichas .chip{text-align:left}
+.ch-tarjeta{border:1px solid var(--rule);border-radius:10px;padding:14px;display:grid;gap:6px;background:var(--bg)}
+.ch-tarjeta h3{font-size:18px;margin:0 0 4px}.ch-tarjeta p{margin:0;overflow-wrap:anywhere}
+.ch-tarjeta input,.ch-tarjeta textarea,#ch-texto{font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;min-height:44px;width:100%;line-height:1.45;resize:vertical}
+.ch-nueva{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--rule);font-size:15px}.ch-nueva p{color:var(--mute);font-size:14px}.ch-nueva .btn{flex:none}
+.ch-mini{border:1px solid var(--rule);background:none;border-radius:999px;padding:4px 12px;min-height:32px;font-size:13px;color:var(--teal);font-weight:600}
+#ch-ideas{display:flex;gap:6px;overflow-x:auto;padding:8px 16px;border-top:1px solid var(--rule);scrollbar-width:none}#ch-ideas .chip{flex:none}
+#ch-form{display:grid;gap:8px;padding:4px 16px max(14px,env(safe-area-inset-bottom))}#ch-form>div{display:flex;gap:8px}#ch-form .btn{flex:1}#ch-texto{resize:none}
+.ch-dia{display:flex;gap:20px;align-items:center;margin-bottom:28px}.ch-dia .count{margin-top:6px}
+.ch-prop{border-top:1px solid var(--rule);padding:12px 0}.ch-prop p{margin:0 0 4px;overflow-wrap:anywhere}
+#p-chiara .cols section{margin-bottom:28px}#p-chiara .cols section p{overflow-wrap:anywhere}
+.ch-ve{display:block;width:100%;margin:0;text-align:left;border:0;border-top:1px solid var(--rule);background:none;padding:11px 4px;min-height:44px;font-size:15px;overflow-wrap:anywhere}
+button.ch-ve:hover{background:light-dark(#f3f8f8,#132126)}.ch-ve.grave{font-weight:600}
+@media(min-width:1100px){body.con-chiara{padding-right:400px}body.con-chiara #drawer.open{right:400px}}
+@media(max-width:1099px){#ch~#drawer,#drawer{z-index:12}}
+@media(max-width:600px){.ch-dia{align-items:flex-start}.ch-cara.grande{width:56px;height:56px;font-size:30px}}
+.btn:not(.ghost){color:light-dark(#fff,#0d1416)}

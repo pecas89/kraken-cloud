@@ -1,0 +1,48 @@
+'use strict';
+// node --test chiara/chiara.test.js   (sin red). Las cuentas de vender, lo que se comprueba antes de un mensaje y su memoria
+const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), os = require('os'), path = require('path');
+const ventas = require('../molde/oficios/ventas'), C = require('./caracter'), { revisar } = require('../molde/ficha'), CHIARA = require('../molde/fichas/chiara'), { abrir } = require('../molde/memoria'), ella = require('../molde/ella');
+const AHORA = Date.parse('2026-12-26T12:00:00Z'), E = (id, x = {}) => ({ id, nombre: 'Empresa ' + id, pais: 'Perú', linea: 'Caucho', sector: 'Minería', score: null, aprox: null, ficha: 0, listo: false, temp: 'C', tienda: false, etapa: 1, perdido: false, fecha: '', ultimo: '', proximo: '', senal: '', senalFecha: '', decide: '', email: '', tel: '', web: '', investigado: '', ...x });
+const claves = (l, a = AHORA) => ventas.revisar({ empresas: l }, a).map(x => x.clave), nueva = () => abrir('chiara', path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'chiara-')), 'm.json'));
+
+test('su ficha vive en el artefacto: sin proyecto, sin clave y con la cabeza del plan', () => {
+    const f = revisar(CHIARA); assert.equal(f.vive, 'artefacto'); assert.equal(f.proyecto, null); assert.equal(f.piso, null); assert.deepEqual(f.cabeza.precio, [0, 0]); assert.equal(Math.round(f.tope.dia / .02), 50);
+    assert.throws(() => revisar({ ...CHIARA, cabeza: { quien: 'claude' } }), /artefacto/); const L = require('../molde/fichas/lucero'); assert.throws(() => revisar({ ...L, cabeza: { quien: 'plan' } }), /artefacto/); assert.throws(() => revisar({ ...L, proyecto: '' }), /proyecto/); assert.throws(() => revisar({ ...L, piso: null }), /piso/);
+});
+test('lo vencido va primero, luego lo de hoy y lo que se enfría; de cada empresa, una sola cosa', () => {
+    const l = [E('a', { listo: true, score: 90, aprox: 90, ficha: 6, temp: 'A' }), E('b', { fecha: '2026-12-24', proximo: 'Llamar', listo: true, score: 80, aprox: 80, ficha: 5 }), E('c', { fecha: '2026-12-26' }), E('d', { etapa: 3, ultimo: '2026-12-01' }), E('e', { etapa: 3, ultimo: '2026-12-20' }), E('f', { etapa: 4, ultimo: '2026-11-01', fecha: '2027-01-05' }), E('g', { etapa: 7, fecha: '2026-01-01' }), E('h', { aprox: 75, ficha: 1, temp: 'A' })];
+    assert.deepEqual(claves(l), ['vencido_b', 'hoy_c', 'parada_d', 'escribir_a', 'estudiar_h', 'sin_decisor']); const b = ventas.revisar({ empresas: l }, AHORA)[0]; assert.match(b.texto, /24 de diciembre\. Lleva 2 días/); assert.equal(b.id, 'b');
+});
+test('estudia primero las de más score; ni tiendas, ni canales, ni las que ya están hechas', () => {
+    const l = [E('t', { aprox: 99, tienda: true }), E('k', { aprox: 99, temp: 'CANAL' }), E('h', { score: 90, aprox: 90, ficha: 6 }), E('m', { aprox: 60 }), E('a', { aprox: 80 }), E('v', { aprox: 95, ficha: 3, investigado: '2026-12-20' }), E('z', { aprox: 99, etapa: 2 })]; assert.deepEqual(ventas.porEstudiar(l, AHORA).map(e => e.id), ['a', 'm', 'v'], 'la que se miró hace una semana, al final');
+});
+test('una señal que caduca avisa, y una fecha que no se entiende también', () => {
+    assert.ok(claves([E('a', { aprox: 60, senalFecha: '2025-12', investigado: '2026-12-20', ficha: 6, score: 60 })]).includes('caduca_a')); assert.ok(claves([E('a', { senalFecha: 'conf' })]).includes('fechas_mal')); assert.equal(ventas._test.meses('2026-13', AHORA), null); assert.equal(ventas._test.meses('2025-12', AHORA), 12);
+    assert.ok(claves([E('a', { nombre: 'Cauchos S.A.' }), E('b', { nombre: 'CAUCHOS SA' })]).length === 0, 'S.A. y SA no se juntan: mejor no acusar de más'); assert.ok(claves([E('a', { nombre: 'Cauchos Ándes' }), E('b', { nombre: 'cauchos andes' })]).includes('dobles'));
+});
+test('con menos de diez escritas no dice quién contesta', () => {
+    const l = n => Array.from({ length: n }, (_, i) => E('x' + i, { etapa: i % 3 ? 2 : 3, ultimo: '2026-12-25' })); assert.ok(!claves(l(9)).includes('contestan')); assert.deepEqual(ventas.contestan(l(9)).pais, []); const r = ventas.revisar({ empresas: l(12) }, AHORA).find(x => x.clave === 'contestan'); assert.match(r.texto, /De 12 contactadas han contestado 4 \(33 %\)\. Son pocas/); assert.equal(ventas.contestan([...l(9), E('p', { etapa: 7, perdido: true })]).total.contestan, 3, 'una perdida no cuenta como que contestó');
+});
+test('busca como él: sin acentos, sin tiendas y como mucho quince', () => {
+    const l = [E('a', { ciudad: 'São Paulo', pais: 'Brasil', aprox: 10 }), E('b', { tienda: true, pais: 'Brasil' }), ...Array.from({ length: 30 }, (_, i) => E('n' + i))]; assert.equal(ventas.buscar(l, { texto: 'sao paulo' }).empresas[0].id, 'a'); assert.equal(ventas.buscar(l, { pais: 'brasil' }).hay, 1); assert.equal(ventas.buscar(l, { cuantas: 900 }).empresas.length, 15); assert.equal(ventas.buscar(l, { estado: 'constructor' }).hay, 0);
+});
+test('no se escribe a quien no está estudiada, ni con marcas ni con precios', () => {
+    const m = { asunto: 'Prensas para caucho', cuerpo: 'Estimado señor, vi que amplían la planta y quería preguntarle por sus prensas de vulcanizado. ¿Le envío una presentación?' }, ok = E('a', { listo: true, score: 80 }), marca = t => (/Acme/.exec(t) || [''])[0]; assert.equal(C.revisarMensaje(ok, m, marca), '');
+    assert.match(C.revisarMensaje(E('a', { ficha: 2 }), m), /Primero se estudia/); assert.equal(C.revisarMensaje(E('a', { etapa: 3 }), m), '', 'con quien ya se habla, sí'); assert.equal(C.revisarMensaje(E('a', { temp: 'CANAL' }), m), ''); assert.match(C.revisarMensaje({ ...ok, perdido: true }, m), /perdida/); assert.match(C.revisarMensaje(null, m), /no está/);
+    assert.match(C.revisarMensaje(ok, { ...m, cuerpo: m.cuerpo + ' Es de Acme.' }, marca), /marca/); for (const p of ['Cuesta 45.000 €.', 'Son US$ 90000', 'unos 30 mil euros', 'R$ 200.000', '12000 dólares']) assert.match(C.revisarMensaje(ok, { ...m, cuerpo: `${m.cuerpo} ${p}` }), /precio/, p); assert.equal(C.revisarMensaje(ok, { ...m, cuerpo: m.cuerpo + ' Llevo 20 años en esto y la prensa trabaja a 200 °C.' }), ''); assert.match(C.revisarMensaje(ok, { ...m, cuerpo: 'hola '.repeat(200) }), /largo/);
+});
+test('su memoria: no se repite, no guarda claves y corrige lo que ya sabía', () => {
+    const m = nueva(), a = C.recordar(m, 'Prefiere llamar'); assert.equal(C.recordar(m, 'prefiere LLAMAR').id, a.id); assert.equal(C.recordar(m, 'su password es 1234'), null); assert.equal(C.repasar(m, { resumen: 'Hablasteis de Perú.', recuerdos: ['Le importa Perú', 'la contraseña es x', 7], corregir: [{ id: a.id, texto: 'Prefiere llamar por la mañana' }, { id: 'r99', texto: 'nada de nada' }, null] }), 2); assert.deepEqual(m.d.recuerdos.map(r => r.texto), ['Prefiere llamar por la mañana', 'Le importa Perú']); assert.equal(m.d.charlas.length, 1);
+    assert.equal(C.repasar(m, null), 0); assert.equal(C.olvidar(m, `[${a.id}]`), true); assert.equal(C.olvidar(m, 'r99'), false); assert.equal(C.sugerencia(m, { texto: 'Empezar por Brasil' }), null, 'sin decir lo que piensa, no vale'); assert.equal(C.sugerencia(m, { texto: 'Empezar por Brasil', acuerdo: 'no', porque: 'No hay correos' }).acuerdo, 'no');
+});
+test('al preparar el día propone con una empresa detrás, y lo que ya aceptó no se lo repite', async () => {
+    const m = nueva(), l = [E('a', { listo: true, score: 90, aprox: 90, ficha: 6 }), E('b', { aprox: 80, ficha: 1 })], pide = []; const x = ella(revisar(CHIARA), { memoria: m, oficio: ventas, datos: () => ({ empresas: l }), pensar: async o => { pide.push(o.texto); return { dato: { resumen: 'Dos cosas.', propuestas: [{ clave: 'escribir_a', que: 'Escribirle', porque: 'score 90', comoSabre: 'contesta' }, { clave: 'comprar_todo', que: 'x', porque: 'y', comoSabre: 'z' }] }, usd: .02 }; } });
+    const r = await x.mirar(); assert.deepEqual(r.propuestas.map(p => p.clave), ['escribir_a']); x.decidir(r.propuestas[0].id, true); m.d.hallazgos = []; await x.mirar(); assert.doesNotMatch(pide[1], /\[escribir_a\]/); m.d.gasto.usd = 1; m.d.hallazgos = []; await assert.rejects(x.mirar(), /tope/);
+});
+test('lo que se le explica lleva sus reglas, y ni una palabra de los otros negocios ni de las fábricas', () => {
+    const m = nueva(), x = ella(revisar(CHIARA), { memoria: m, oficio: ventas, datos: () => ({}), pensar: async () => ({}) }), t = C.instrucciones({ ella: x, d: m.d, resumen: 'R', ve: [], pantalla: 'el mapa', reglas: 'REGLAS', remitente: 'QUIEN', turnos: [], voz: false, ahora: AHORA }); assert.match(t, /Un borrador no es un correo enviado/); assert.doesNotMatch(t, /DE VIVA VOZ|todavía no has mirado|undefined/); assert.match(C.instrucciones({ ella: x, d: m.d, resumen: 'R', ve: [], pantalla: '', reglas: '', remitente: '', turnos: [], voz: true }), /DE VIVA VOZ/);
+    for (const h of C.HERRAMIENTAS) { assert.match(h.name, /^[a-z_]{3,40}$/); assert.ok(h.description.length < 1000); assert.equal(h.inputSchema.type, 'object'); assert.ok(JSON.stringify(h.inputSchema).length < 4000); }
+});
+test('se construye para el navegador y arranca igual que aquí', async () => {
+    const D = fs.mkdtempSync(path.join(os.tmpdir(), 'chiara-web-')); require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'construye.js'), D]); fs.renameSync(path.join(D, 'cerebro.js'), path.join(D, 'cerebro.mjs')); const w = await import(path.join(D, 'cerebro.mjs')); let g = ''; const m = w.abrirMemoria('', t => { g = t; }), x = w.crearElla({ memoria: m, datos: () => ({}), pensar: async () => ({}) }); w.caracter.recordar(m, 'Vende prensas'); assert.match(g, /Vende prensas/); assert.equal(x.ficha.nombre, 'Chiara'); assert.equal(w.abrirMemoria(g, () => { }).d.recuerdos[0].texto, 'Vende prensas'); assert.throws(() => w.abrirMemoria('{roto', () => { }));
+});
