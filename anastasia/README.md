@@ -148,6 +148,10 @@ Se apaga diciéndoselo («no operes sola»), en «Memoria, ropa y voz», en su d
 
 Si le dice que no puede hablar, cambia ella antes de contestar. También elige cómo le busca ella: llamando, con un mensaje o por Telegram.
 
+**Descolgar.** Contesta al momento con una frase corta suya, ya grabada con su voz (`functions/anastasia_descuelga/`), mientras piensa el resto. Entonces le escucha: si habla él primero, manda lo suyo y aquel saludo se olvida. Lo que él dice mientras ella piensa ya no se pierde.
+
+**Al oído en Android.** El sonido de la página se duerme al pasar al auricular. Por eso se abre antes el micrófono del auricular y luego se crea el sonido de cero. Un vigilante lo despierta si se duerme; si no puede, lo dice.
+
 **El parte.** La página manda cómo ha ido la llamada por dentro: pasos, volúmenes y tipo de aparato, nada de lo hablado. Se ve dos horas en `/anastasia/estado`, en `sola.pagina`, para arreglar lo que falle en un móvil que nadie más ve.
 
 **Telegram** (`telegram.js`). Motor para cualquier IA de la casa, cada una con su bot. Solo contesta a Pedro: el bot se une a su chat con un enlace de un solo uso y a los demás ni les responde. La llave se pone en la página y queda en `functions/anastasia_telegram.key`, fuera de git y de la nube. Lo íntimo no va por ahí: si la respuesta lo es, el programa manda en su lugar un enlace a la app. Entiende texto, notas de voz y fotos; contesta por escrito.

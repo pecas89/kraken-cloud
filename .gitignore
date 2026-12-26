@@ -25,6 +25,7 @@ functions/anastasia_casa.json
 functions/anastasia_sesion.key
 functions/anastasia_ropa/
 functions/anastasia_push.key
+functions/anastasia_descuelga/
 functions/*_telegram.key
 *.tmp
 functions/lab_cache/

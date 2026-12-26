@@ -291,12 +291,12 @@ async function resumenTrabajo() {
     let dato = null;
     try {
         const motor = require('./motor');
-        const s = await Promise.race([motor.resumenConCuenta(), new Promise(r => setTimeout(r, 1500, null))]) || motor.resumen();
+        const s = await Promise.race([motor.resumenConCuenta(), new Promise(r => setTimeout(r, 700, null))]) || motor.resumen();
         const dia = x => fechaRoma(new Date(x), { dateStyle: 'short' });
         const cerradas = (s.cerradas || []).filter(c => c.confirmada && c.cerrada && dia(c.cerrada) === dia(Date.now()));
         const op = p => ({ estrategia: p.casilla, activo: p.s, lado: p.dir < 0 ? 'venta' : 'compra' });
         dato = {
-            saldoEur: s.cuentaPepperstone ? s.cuentaPepperstone.balanceEur : null,
+            saldoEur: s.cuentaPepperstone ? s.cuentaPepperstone.balanceEur : trabajo.dato ? trabajo.dato.saldoEur : null,      // si el bróker tarda, el último que se vio
             hoy: { cerradas: cerradas.length, ganadas: cerradas.filter(c => c.R > 0).length, eur: +cerradas.reduce((a, c) => a + (+c.euros || 0), 0).toFixed(2) },
             desdeElInicio: { inicio: s.inicio, ...s.totales },
             frenoDiario: s.frenoDiario || null,
@@ -332,6 +332,7 @@ function acomodarse(ahora) {
 const susGestos = () => Object.keys(ropero.GESTOS).filter(g => !ropero.GESTOS[g].solo && (ropero.sabe(llevaPuesto(), g) || (sitio() === 'despacho' && ropero.sabe('abrigo', g))));
 const llevaPuesto = () => ropero.existe(estado.ajustes.ropa) ? estado.ajustes.ropa : 'abrigo';
 async function contexto(ve, modo = 'voz') {
+    const [suMesa, suTrabajo] = await Promise.all([mesa.contexto().catch(e => { console.warn('[CASA] mesa:', e.message); return 'LA MESA: ahora no ves los gráficos.'; }), resumenTrabajo()]);
     const ultimo = estado.historial[estado.historial.length - 1];
     return [
         `AHORA: ${cuando(new Date().toISOString())} (hora de Italia).`,
@@ -349,14 +350,37 @@ async function contexto(ve, modo = 'voz') {
         `AVISOS PENDIENTES (le llamas tú a esa hora):\n${estado.avisos.map(a => `[${a.id}] ${cuando(a.a)}${a.repite === 'no' ? '' : ' · ' + a.repite}: ${a.texto}`).join('\n') || '(ninguno)'}`,
         `LA LISTA DE TAREAS:\n${estado.tareas.map(t => `[${t.id}] ${t.texto}`).join('\n') || '(vacía)'}`,
         `LO QUE RECUERDAS DE PEDRO:\n${estado.recuerdos.map(r => `[${r.id}] ${r.texto} (${r.a.slice(0, 10)})`).join('\n') || '(nada aún)'}`,
-        await mesa.contexto().catch(e => { console.warn('[CASA] mesa:', e.message); return 'LA MESA: ahora no ves los gráficos.'; }),
+        suMesa,
         suOperativa(),
         suEncargo.contexto(),
-        `EL LABORATORIO AHORA (datos reales de la cuenta demo, solo lectura; null = sin dato): ${JSON.stringify(await resumenTrabajo())}`
+        `EL LABORATORIO AHORA (datos reales de la cuenta demo, solo lectura; null = sin dato): ${JSON.stringify(suTrabajo)}`
     ].join('\n\n');
 }
 
 const pensar = m => /^gemini-2\.5/.test(m) ? { thinkingBudget: 0 } : { thinkingLevel: 'LOW' };
+
+// --- Descolgar: contesta al momento, como cualquiera, y mientras piensa lo que quiere decir. Son frases cortas suyas, dichas con su voz una sola vez y guardadas.
+// Sin motes: cómo le llama lo decidís vosotros y está en SU FORMA DE SER
+const DESCUELGA = { siempre: ['¿Sí? Hola.', 'Hola, hola.', 'Ay, hola.', 'Mmm, hola.', '¿Sí? Dime.', 'Hola. Aquí estoy.'], manana: ['Buenos días.', 'Hola, buenos días.'], tarde: ['Buenas tardes.'], noche: ['Buenas noches.', 'Hola, buenas noches.'] };
+const CARPETA_SI = process.env.DESCUELGA_CARPETA || path.join(__dirname, '..', 'functions', 'anastasia_descuelga'), archivoSi = t => path.join(CARPETA_SI, `${estado.ajustes.voz}-${require('crypto').createHash('sha1').update(t).digest('hex').slice(0, 12)}.pcm`);
+let ultimasSi = [], grabandoSi = null, olvidados = [];
+/** Una que ya tenga voz y que no sea de las últimas. null: todavía no hay ninguna. */
+function descuelgue(ahora = Date.now()) {
+    const h = partesRoma(ahora)[3], l = [...DESCUELGA.siempre, ...DESCUELGA[h >= 6 && h < 13 ? 'manana' : h >= 14 && h < 21 ? 'tarde' : h >= 21 || h < 2 ? 'noche' : 'siempre']].filter(t => !ultimasSi.includes(t) && fs.existsSync(archivoSi(t)));
+    if (!l.length) return null; const texto = l[Math.floor(Math.random() * l.length)], b = fs.readFileSync(archivoSi(texto)); ultimasSi = [...ultimasSi, texto].slice(-3); return { texto, hz: b.readUInt32LE(0), pcm: b.subarray(4) };
+}
+/** Graba las que falten con su voz de ahora. Una vez por voz; cuesta menos de un céntimo. */
+function grabarDescuelgues() {
+    return grabandoSi = grabandoSi || (async () => {
+        fs.mkdirSync(CARPETA_SI, { recursive: true });
+        for (const texto of new Set(Object.values(DESCUELGA).flat())) {
+            if (fs.existsSync(archivoSi(texto)) || estado.gasto.usd >= TOPE_DIA * .8) continue; const donde = archivoSi(texto), d = { trozos: [texto], voces: [], animo: 'alegre' }; await empezarVoz(d, 0); const v = d.voces[0]; if (v.fallo || !v.pcm.length) return;      // otro día será
+            const hz = Buffer.alloc(4); hz.writeUInt32LE(v.hz); fs.writeFileSync(donde + '.tmp', Buffer.concat([hz, ...v.pcm])); fs.renameSync(donde + '.tmp', donde);
+        }
+    })().catch(e => console.warn('[CASA] descuelga:', e.message)).finally(() => { grabandoSi = null; });
+}
+/** Al abrir la página se prepara lo que hará falta si la llama. No gasta IA. */
+function calentar() { Promise.all([mesa.contexto(), resumenTrabajo()]).catch(() => { }); }
 
 // --- Un turno de la llamada ----------------------------------------------------
 // Lo que ve: la cámara de Pedro solo en ese turno; una foto que le enseña, mientras se habla de ella. Nada de esto se guarda en ningún sitio.
@@ -365,13 +389,17 @@ const sinFlujo = { charla: 0, voz: 0 };      // hasta cuándo no volver a pedirl
 const imagen = x => typeof x === 'string' && x.length < 1.6e6 && /^\/9j\/[A-Za-z0-9+/]+=*$/.test(x) ? { inlineData: { mimeType: 'image/jpeg', data: x } } : null;
 
 /** alHablar({ id, n, texto, animo, intimo, oido }): si se pasa, avisa en cuanto tiene cada trozo de lo que va a decir, sin esperar al resto. */
-async function turno({ tipo, texto, audio, mime, foto, camara, modo = 'voz' }, alHablar) {
+async function turno({ tipo, texto, audio, mime, foto, camara, enCasa, olvida, modo = 'voz' }, alHablar) {
     const leido = modo === 'mensajes' || modo === 'telegram', fuera = modo === 'telegram', lim = t => limpiar(t, leido), por = leido ? { por: modo } : {};      // fuera: no es la página, así que no toca la llamada que pueda haber
     await cargar();
     comprobarTope();
     const ahora = new Date().toISOString();
     let parte, anotado, fuentes = [], ver = null, prepara = null;
     if (!fuera) { enLlamada = true; ultimoTurno = Date.now(); }
+    if (olvida) {      // él ha hablado antes de que ella siguiera: de aquel saludo solo se dijo el descolgar
+        const h = estado.historial.find(x => x.saludo === olvida); if (h) h.texto = h.si; else olvidados = [...olvidados, String(olvida).slice(0, 40)].slice(-5);
+    }
+    const id = nuevoId(), dicho = { trozos: [], animo: 'tranquila', voces: [] }, empieza = Date.now(); let si = '', enContexto = 0;
     const motivos = tipo === 'saludo' ? estado.motivos.filter(m => Date.now() - Date.parse(m.a) < 12 * 3600e3) : [];
     if (tipo === 'saludo' && leido && !motivos.length) {      // abrir los mensajes no es llamar: si no tiene nada que decirle, no dice nada
         if (fuera) return { nada: true };
@@ -414,6 +442,13 @@ async function turno({ tipo, texto, audio, mime, foto, camara, modo = 'voz' }, a
         parte = { text: t };
     }
 
+    if (tipo === 'saludo' && !leido && alHablar && enCasa !== true) {
+        const d = descuelgue(); grabarDescuelgues();
+        if (d) {
+            si = d.texto; dichos.set(id, dicho); dicho.trozos.push(si); dicho.voces.push({ pcm: [d.pcm], hz: d.hz, fin: true, oyentes: new Set(), lista: Promise.resolve() }); alHablar({ id, n: 0, texto: si, animo: 'alegre', intimo: false, oido: '', espera: !motivos.length });      // espera: si habla él primero, manda lo suyo
+            parte = { text: `${parte.text}\nYa has descolgado y has dicho: «${si}». Sigue desde ahí, sin volver a saludar.` };
+        }
+    }
     const previos = estado.historial.filter(h => !fuera || !h.privado).slice(-30);
     while (previos.length && previos[0].rol === 'anastasia') previos.shift();
     const contents = previos.map(h => ({ role: h.rol === 'anastasia' ? 'model' : 'user', parts: [{ text: h.texto }] }));
@@ -422,9 +457,8 @@ async function turno({ tipo, texto, audio, mime, foto, camara, modo = 'voz' }, a
     const ojos = ultimoIntimo || !Array.isArray(camara) ? [] : camara.slice(0, 2).map(imagen).filter(Boolean);
     if (fotoViva && (fotoViva.turnos++ > 5 || Date.now() - fotoViva.a > 10 * 60e3)) fotoViva = null;
     contents.push({ role: 'user', parts: [...(fotoViva ? [{ text: tipo === 'foto' ? 'La foto:' : '(La foto que te enseñó antes, por si habla de ella:)' }, fotoViva.vista] : []), ...(ojos.length ? [{ text: '(Su cámara:)' }, ...ojos] : []), parte] });
-    const sistema = `${SISTEMA}\n\n---\n${await contexto(ojos.length > 0, modo)}`;
+    const sistema = `${SISTEMA}\n\n---\n${await contexto(ojos.length > 0, modo)}`, base = dicho.trozos.length; enContexto = Date.now() - empieza;
 
-    const id = nuevoId(), dicho = { trozos: [], animo: 'tranquila', voces: [] };
     const decir = t => {
         dichos.set(id, dicho);
         if (dichos.size > 30) dichos.delete(dichos.keys().next().value);
@@ -437,14 +471,14 @@ async function turno({ tipo, texto, audio, mime, foto, camara, modo = 'voz' }, a
         if (!va || (tipo === 'audio' && !(oye && oye.valor.trim()))) return;
         const antes = dicho.trozos.length, animo = (cadena(escrito, 'animo') || {}).valor;
         if (ANIMOS[animo]) dicho.animo = animo;
-        if (va.entera) completar(lim(va.valor)); else if (!antes) { const uno = primera(lim(va.valor)); if (uno) decir(uno); }
-        for (let n = antes; n < dicho.trozos.length; n++) alHablar({ id, n, texto: sinSonidos(dicho.trozos[n]), animo: dicho.animo, intimo: !/"intimo"\s*:\s*false/.test(escrito), ...(tipo === 'saludo' ? {} : suModo((cadena(escrito, 'modo') || {}).valor, modo)), ...(n ? {} : { oido: tipo === 'audio' ? oye.valor.trim() : '' }) });
+        if (va.entera) completar(lim(va.valor)); else if (antes === base) { const uno = primera(lim(va.valor)); if (uno) decir(uno); }
+        for (let n = antes; n < dicho.trozos.length; n++) alHablar({ id, n, texto: sinSonidos(dicho.trozos[n]), animo: dicho.animo, ms: [enContexto, Date.now() - empieza], intimo: !/"intimo"\s*:\s*false/.test(escrito), ...(tipo === 'saludo' ? {} : suModo((cadena(escrito, 'modo') || {}).valor, modo)), ...(n ? {} : { oido: tipo === 'audio' ? oye.valor.trim() : '' }) });
     });
     // Reparte lo que falta por decir: si ya había empezado, el resto; si no, en dos trozos para que la voz del primero llegue antes
     const completar = todo => {
         if (dicho.entero || !todo) return;
         dicho.entero = true;
-        const ya = dicho.trozos[0];
+        const ya = dicho.trozos[base];
         if (!ya) return partir(todo).forEach(decir);
         const resto = (todo.startsWith(ya) ? todo.slice(ya.length) : todo.replace(ya, '')).trim();
         if (sinSonidos(resto)) decir(resto);
@@ -468,7 +502,7 @@ async function turno({ tipo, texto, audio, mime, foto, camara, modo = 'voz' }, a
     catch (e) { throw error(502, 'La respuesta de Anastasia llegó cortada.'); }
 
     const oido = tipo === 'audio' ? String(d.oido || '').trim() : '';
-    const dice = lim(d.texto);
+    const dicho2 = lim(d.texto), dice = dicho2 && si ? `${si} ${dicho2}` : dicho2;
     if (tipo === 'audio' && (!oido || !dice)) { guardar(); return { nada: true }; }
     if (!dice) throw error(502, 'Anastasia no ha podido contestar.');
     if (tipo === 'audio') anotado = { rol: 'pedro', texto: oido.slice(0, 2000), a: ahora };
@@ -476,7 +510,9 @@ async function turno({ tipo, texto, audio, mime, foto, camara, modo = 'voz' }, a
     const animo = ANIMOS[d.animo] ? d.animo : 'tranquila';
     ultimoIntimo = d.intimo !== false;
     const privado = d.privado !== false && !estado.ajustes.guardarPrivado ? { privado: true } : {};
-    estado.historial.push({ ...anotado, ...privado, ...por }, { rol: 'anastasia', texto: dice, a: new Date().toISOString(), ...privado, ...por });
+    const callado = !!si && olvidados.includes(id); if (callado) olvidados = olvidados.filter(x => x !== id);
+    estado.historial.push({ ...anotado, ...privado, ...por }, { rol: 'anastasia', ...(si ? { saludo: id, si } : {}), texto: callado ? si : dice, a: new Date().toISOString(), ...privado, ...por });
+    if (callado) { guardar(); return { nada: true }; }      // ya va por otra conversación: que no la toque
     // Solo apunta, recuerda o prepara órdenes cuando ha hablado Pedro
     const libre = tipo === 'saludo' || tipo === 'audio' || tipo === 'texto', extra = {};   // ni un texto de internet, ni una foto, ni un silencio
     if (tipo === 'saludo' && !fuera) { porDecir = ordenLista = null; if (hechas.length) extra.sigue = true; }   // restos de la llamada anterior; si terminó algo mientras no estabais, lo cuenta
@@ -509,7 +545,7 @@ async function turno({ tipo, texto, audio, mime, foto, camara, modo = 'voz' }, a
     const quiere = ropero.existe(d.ropa) && tipo !== 'sigue' ? d.ropa : llevaPuesto();
     const ropa = extra.hace && !ropero.sabe(quiere, extra.hace) ? 'abrigo' : quiere;
     estado.animo = dicho.animo = animo;
-    completar(dice);
+    completar(dicho2);
     return { id, oido, texto: sinSonidos(dice), trozos: dicho.trozos.map(sinSonidos), animo, intimo: d.intimo !== false, ...extra, ...(ropa !== antes ? { ropa } : {}) };
 }
 
@@ -754,6 +790,7 @@ async function llamarle() {
 }
 function arrancar() {
     let ocupado = false;
+    setTimeout(() => cargar().then(grabarDescuelgues).catch(() => { }), 20000).unref();
     cargar().then(() => telegram.escuchar()).catch(e => console.warn('[CASA] telegram:', e.message));
     setInterval(() => {
         if (ocupado) return;
@@ -893,7 +930,7 @@ async function mensajes() {
 
 // --- Panel de memoria y ajustes --------------------------------------------------
 async function ficha() {
-    await cargar();
+    await cargar(); calentar();
     acomodarse();
     sumarGasto(0);
     const cara = await caraDe(llevaPuesto());
@@ -967,7 +1004,7 @@ async function accion(j) {
         case 'borrarConversacion': estado.historial = []; estado.diario = []; dichos.clear(); break;
         case 'perfil': estado.perfil = String(j.texto || '').trim().slice(0, 2000); break;
         case 'borrarTodo': estado = { ...vacio(), trading: estado.trading, ajustes: estado.ajustes, gasto: estado.gasto, moviles: estado.moviles, llamadas: estado.llamadas, telegram: estado.telegram }; dichos.clear(); break;
-        case 'voz': if (!Object.hasOwn(VOCES, j.voz)) throw error(400, 'Esa voz no existe.'); estado.ajustes = { ...estado.ajustes, voz: j.voz }; break;
+        case 'voz': if (!Object.hasOwn(VOCES, j.voz)) throw error(400, 'Esa voz no existe.'); estado.ajustes = { ...estado.ajustes, voz: j.voz }; grabarDescuelgues(); break;
         case 'ropa':
             if (!ropero.existe(j.ropa)) throw error(400, 'Esa prenda no está en el armario.');
             estado.ajustes = { ...estado.ajustes, ropa: j.ropa, elegida: rato().clave };
@@ -1025,8 +1062,8 @@ async function accion(j) {
 let partes = [];
 function parte(j) {
     const t = (x, n) => String(x || '').replace(/[^\wáéíóúüñÁÉÍÓÚÜÑ .,:;()«»¿?!'-]/g, '').slice(0, n), n = x => Math.max(0, Math.min(1e6, +x || 0));
-    partes = [...partes, { a: new Date().toISOString(), modo: t(j.modo, 10), aparato: t(j.aparato, 12), pasos: (Array.isArray(j.pasos) ? j.pasos : []).slice(0, 40).map(x => t(x, 100)), suena: n(j.suena), oye: n(j.oye), audio: t(j.audio, 12), hz: n(j.hz) }].slice(-8);
+    partes = [...partes, { a: new Date().toISOString(), modo: t(j.modo, 10), aparato: t(j.aparato, 12), pasos: (Array.isArray(j.pasos) ? j.pasos : []).slice(0, 40).map(x => t(x, 100)), suena: n(j.suena), oye: n(j.oye), esperas: (Array.isArray(j.esperas) ? j.esperas : []).slice(-10).map(n), audio: t(j.audio, 12), hz: n(j.hz) }].slice(-8);
 }
 // Desde la página solo se llega a sus tres modos: Telegram tiene su propia entrada
 const desdePagina = (p, alHablar) => turno({ ...p, mime: undefined, modo: ['oido', 'mensajes'].includes(p.modo) ? p.modo : 'voz' }, alHablar);
-module.exports = { parte, mensajes, turno: desdePagina, voz, vozViva, ficha, accion, orden, pantalla, tareas, suVideo, vistazo, arrancar, video, retratoHd: ropero.leerHd, retratoCine: ropero.leerCine, clip: cine.ruta, _test: { porTelegram, buscarle, telegram, suEncargo, estado: () => estado, mesa, operadora, mirarYDecidir, reiniciar() { pasa = []; mirando = false; operadora._test.reiniciar(); hechas = []; enMarcha = 0; enLlamada = false; mesa._test.reiniciar(); estado = fotoViva = null; ultimoIntimo = false; sinFlujo.charla = sinFlujo.voz = 0; miradaCara = 0; dichos.clear(); trabajo = { a: 0, dato: null }; }, enCurso: () => enCurso, acomodarse, partir, deRoma, revisarLlamadas, estado: () => estado } };
+module.exports = { parte, mensajes, turno: desdePagina, voz, vozViva, ficha, accion, orden, pantalla, tareas, suVideo, vistazo, arrancar, video, retratoHd: ropero.leerHd, retratoCine: ropero.leerCine, clip: cine.ruta, _test: { descuelgue, grabarDescuelgues, porTelegram, buscarle, telegram, suEncargo, estado: () => estado, mesa, operadora, mirarYDecidir, reiniciar() { pasa = []; mirando = false; operadora._test.reiniciar(); hechas = []; enMarcha = 0; enLlamada = false; mesa._test.reiniciar(); estado = fotoViva = null; ultimoIntimo = false; sinFlujo.charla = sinFlujo.voz = 0; miradaCara = 0; dichos.clear(); trabajo = { a: 0, dato: null }; }, enCurso: () => enCurso, acomodarse, partir, deRoma, revisarLlamadas, estado: () => estado } };
