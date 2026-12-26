@@ -230,6 +230,9 @@
   <p id="p-llamadas" aria-live="polite"></p>
   <div class="fila" id="llamadas"></div>
   <ul class="recuerdos" id="avisos" style="margin-top:12px"></ul>
+  <h3>Sus encargos</h3>
+  <p>Lo que le has pedido y no suelta hasta conseguirlo. Dale pistas hablando.</p>
+  <ul class="recuerdos" id="encargos"></ul>
   <h3>Su voz</h3>
   <div class="fila" id="voces"></div>
   <h3>Vuestra lista</h3>
@@ -1048,6 +1051,7 @@ function pintarLlamadas(l, aviso) {
     : [boton('Algo importante en el laboratorio', manda({ accion: 'llamadas', cual: 'laboratorio', si: !l.laboratorio }), l.laboratorio),
       boton('Porque le apetece, una vez al día', manda({ accion: 'llamadas', cual: 'carino', si: !l.carino }), l.carino),
       boton('Si algo le falla', manda({ accion: 'llamadas', cual: 'salud', si: l.salud === false }), l.salud !== false),
+      boton('Sus encargos', manda({ accion: 'llamadas', cual: 'encargos', si: l.encargos === false }), l.encargos !== false),
       boton('Su informe del domingo', manda({ accion: 'llamadas', cual: 'informe', si: l.informe === false }), l.informe !== false),
       boton('Cuando abra o cierre una operación', manda({ accion: 'llamadas', cual: 'operaciones', si: !l.operaciones }), !!l.operaciones),
       boton('Algo en un gráfico que vigila', manda({ accion: 'llamadas', cual: 'mercado', si: !l.mercado }), !!l.mercado),
@@ -1160,6 +1164,7 @@ function pintarMemoria(f) {
   guardar.className = 'boton'; guardar.type = 'button'; guardar.textContent = 'Guardar también lo personal'; guardar.setAttribute('aria-pressed', f.guardarPrivado);
   guardar.onclick = () => hacer({ accion: 'guardarPrivado', si: !f.guardarPrivado });
   $('privado').replaceChildren(guardar);
+  pintarLista('encargos', f.encargos || [], 'Ahora no lleva ninguno. Pídele algo: «búscame… hasta que lo encuentres».', 'dejarEncargo', 'Dejar');
   pintarLista('tareas', f.tareas, 'Vacía. Dile «apúntame…» y aparecerá aquí.', 'tachar', 'Hecha');
   pintarLista('forma', f.forma, 'Como siempre. Pídele un cambio hablando: «llámame…», «sé más bromista», «cambia de voz».', 'noSerAsi', 'Quitar');
   pintarLista('aprender', f.aprender, 'Nada pendiente. Si le pides algo que no puede, como otro peinado o un movimiento nuevo, aparecerá aquí.', 'noAprender', 'Quitar');

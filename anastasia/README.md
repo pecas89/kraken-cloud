@@ -140,6 +140,8 @@ Sus operaciones llevan la etiqueta `ana` y van aparte de las cuatro estrategias,
 
 Se apaga diciéndoselo («no operes sola»), en «Memoria, ropa y voz», en su diario, con la pausa del laboratorio o con `OPERADORA_OFF=1`. Gasto propio: `OPERADORA_TOPE_DIA_USD` (0,35) y `OPERADORA_TOPE_MES_USD` (8), dentro de los topes de las llamadas. Pruebas: `anastasia/operadora.test.js`.
 
+**Los encargos** (`encargos.js`). El principio de Pedro (26 de diciembre de 2026): lo que le pide no lo suelta hasta conseguirlo, y le va contando. Vale para cualquier cosa, no solo para trading. Cada vuelta da un paso distinto de los anteriores, y no lo da por hecho sin cumplir lo pedido y sin una fuente. Si se queda sin ideas, le pregunta a él y va más despacio, pero no para: solo lo quita Pedro. Le cuenta cada tres horas o lo que él diga; de noche sigue trabajando y se lo cuenta por la mañana. Una estrategia de trading es un encargo más, con las bolsas cerradas. Solo busca, lee y prueba: no compra ni escribe a nadie.
+
 ## Anastasia en MetaHuman
 
 `anastasia/metahuman/` la hace en Unreal a partir de una mujer de Epic y mete la casa en un nivel. Se ejecuta en la máquina con tarjeta gráfica: empezar por `LEEME.md`. En Unreal de verdad todavía no se ha probado.
