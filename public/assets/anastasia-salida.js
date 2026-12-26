@@ -14,6 +14,8 @@ export function elegir(lista, { sabeSalida, android }) {
   }
   return null;
 }
+/** El altavoz del móvil, si tiene nombre y no hay cascos puestos: para volver a él después del auricular. */
+export function altavoz(lista) { const e = elegir(lista, { android: true }), a = lista.find(d => d.kind === 'audioinput' && d.deviceId && /speakerphone/i.test(d.label)); return a && !(e && e.tipo === 'cascos') ? a.deviceId : ''; }
 /** desde: el nodo por el que pasa toda su voz. audio: un <audio> solo para esto; al volver a darle el sonido, el móvil elige salida de nuevo. */
 export function crearSalida(ctx, desde, audio) {
   const paso = ctx.createGain(); let destino = null; desde.connect(paso); paso.connect(ctx.destination);

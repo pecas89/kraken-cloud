@@ -220,7 +220,7 @@
 <div class="tapa" id="tapa" hidden>
   <div><b>Anastasia</b><p id="tapa-estado"></p></div>
   <p id="tapa-dice">Pantalla tapada para que no toques nada con la cara.</p>
-  <div><p style="margin:0 0 12px">Toca dos veces seguidas:</p><div class="fila"><button class="boton" id="destapar" type="button">Ver la pantalla</button><button class="boton peligro" id="tapa-colgar" type="button">Colgar</button></div></div>
+  <div><p style="margin:0 0 12px">Toca dos veces seguidas:</p><div class="fila"><button class="boton" id="tapa-alto" type="button" hidden>Suena en alto</button><button class="boton" id="destapar" type="button">Ver la pantalla</button><button class="boton peligro" id="tapa-colgar" type="button">Colgar</button></div></div>
 </div>
 <audio id="oreja" playsinline></audio>
 
@@ -451,9 +451,9 @@ async function decir(cola, charla, yo) {
     if (yo.callada) break;
     if (conVideo) continue;
     if (video) await video.fin();
-    if (!hayVoz) { await charla.catch(() => { }); await vozDelMovil(cola.trozos.slice(n).map(x => x.texto).join(' ')); break; }
+    if (!hayVoz) { anotar('sin voz'); await charla.catch(() => { }); await vozDelMovil(cola.trozos.slice(n).map(x => x.texto).join(' ')); break; }
     suLabios = labiosVivos ? labiosVivos(t.voz.hz) : null;
-    sonando = voz.sonar(t.voz, ctx, analisisVoz, suLabios);
+    sonando = voz.sonar(t.voz, ctx, analisisVoz, suLabios); if (n === 0) anotar('habla');
     if (n === 0) medirEspera(yo);
     await sonando.fin;
     sonando = null;
@@ -578,7 +578,7 @@ function callar() {
 function tono(yo) {   // tono de llamada mientras contesta
   const g = ctx.createGain(); g.gain.value = 0; g.connect(salida.nodo);
   const o = ctx.createOscillator(); o.frequency.value = 425; o.connect(g); o.start();
-  const suena = () => { const t = ctx.currentTime; g.gain.setTargetAtTime(.05, t, .02); g.gain.setTargetAtTime(0, t + 1, .03); };
+  const suena = () => { const t = ctx.currentTime; g.gain.setTargetAtTime(yo.prueba ? .14 : .05, t, .02); g.gain.setTargetAtTime(0, t + 1, .03); };
   suena();
   const iv = setInterval(suena, 3500);
   return () => { clearInterval(iv); g.gain.cancelScheduledValues(0); g.gain.setTargetAtTime(0, ctx.currentTime, .02); setTimeout(() => o.stop(), 200); };
@@ -676,6 +676,7 @@ function escuchar() {
   oido.activo = !soloTexto && !silenciado;
   poner(soloTexto ? 'texto' : silenciado ? 'mudo' : 'escucha');
   if (llamada) llamada.callados = Date.now();
+  if (llamada && llamada.prueba && modo === 'oido' && Date.now() - llamada.desde > 15000) { llamada.prueba = false; localStorage.setItem('anastasia_oreja', 'si'); }      // lleva un rato oyéndola bien
 }
 // Mientras escucha, de vez en cuando hace algo con las manos
 let proximoGesto = 0;
@@ -768,6 +769,7 @@ async function turno(peticion) {
   const veniaDeCorte = yo.cortada; yo.cortada = false;
   yo.ocupada = true; oido.activo = oido.vigila = false; avisar('');
   if (peticion.tipo === 'sigue') yo.sigue = false;
+  anotar('pide ' + peticion.tipo);
   if (peticion.tipo !== 'saludo') { poner('piensa', peticion.rotulo); if (!video) ponerVideo(yo); }
   try {
     const cola = nuevaCola(), meter = t => {
@@ -797,7 +799,7 @@ async function turno(peticion) {
     if (e.name === 'AbortError' || llamada !== yo) return;
     if (e.codigo === 401) { colgar(); return pedirClave(e.message); }
     if (peticion.tipo === 'saludo' && modo !== 'mensajes') { colgar(false); return avisar(e.message); }
-    avisar(e.message);
+    anotar('aviso ' + e.message.slice(0, 80)); avisar(e.message);
   } finally {
     yo.ocupada = false;
     if (yo.finTono) { yo.finTono(); yo.finTono = null; }
@@ -806,6 +808,17 @@ async function turno(peticion) {
   if (llamada === yo && !yo.cortada && yo.sigue) return turno({ tipo: 'sigue', rotulo: 'Lo está mirando…' });
   if (llamada === yo && !yo.cortada) escuchar();   // si la has cortado, ya te está escuchando
 }
+
+// ---- El parte: qué ha pasado por dentro en la última llamada, sin nada de lo que habláis. Es para poder arreglar lo que falle en un móvil que nadie más ve ----
+const APARATO = /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Android/i.test(navigator.userAgent) ? 'Android' : 'ordenador';
+function anotar(que) { const yo = llamada; if (!yo) return; yo.parte = yo.parte || []; if (yo.parte.length < 40) yo.parte.push(`${((performance.now() - yo.nace) / 1000).toFixed(1)} ${que}`); }
+function mandarParte(yo) { if (!yo || !yo.parte || yo.partes > 3) return; yo.partes = (yo.partes || 0) + 1; enviar('/anastasia/casa/parte', { accion: 'colgar', modo, aparato: APARATO, pasos: yo.parte, suena: +(yo.suena || 0).toFixed(2), oye: +(yo.oye || 0).toFixed(3), audio: ctx ? ctx.state : 'sin abrir', hz: ctx ? ctx.sampleRate : 0 }).catch(() => { }); }
+addEventListener('error', e => { anotar('error ' + String(e.message).slice(0, 80)); mandarParte(llamada); });
+addEventListener('unhandledrejection', e => { anotar('fallo ' + String((e.reason && e.reason.message) || e.reason).slice(0, 80)); mandarParte(llamada); });
+setInterval(() => {      // cuánto suena ella y cuánto se oye a él
+  const yo = llamada; if (!yo || !ctx || modo === 'mensajes') return; const pico = a => { if (!a) return 0; const v = new Uint8Array(256); a.getByteTimeDomainData(v); let p = 0; for (const x of v) p = Math.max(p, Math.abs(x - 128) / 128); return p; };
+  if (estado === 'habla') yo.suena = Math.max(yo.suena || 0, pico(analisisVoz)); if (estado === 'escucha') yo.oye = Math.max(yo.oye || 0, pico(analisisMicro));
+}, 200);
 
 // ---- Al oído: nada suena hasta saber que solo lo oye él ----
 const salidaLista = import('/assets/anastasia-salida.js').then(m => { sonido = m; });
@@ -817,25 +830,22 @@ const preguntarOreja = (texto, botones) => new Promise(ok => {
   $('t-oreja').textContent = texto; contestaOreja = x => { contestaOreja = null; $('sin-oreja').hidden = true; ok(x); };
   $('b-oreja').replaceChildren(...botones.map(([t, x], n) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'boton' + (n ? '' : ' si'); b.textContent = t; b.dataset.oreja = x; b.onclick = () => contestaOreja && contestaOreja(x); return b; })); $('sin-oreja').hidden = false;
 });
-// El navegador dice que suena en el auricular, pero solo lo sabe él: la primera vez se prueba con un tono flojito, antes de que ella hable
-async function suenaEnLaOreja(yo) {
-  const sabe = localStorage.getItem('anastasia_oreja'); if (sabe) return sabe === 'si';
-  salida.callar(false); const fin = tono(yo), q = await preguntarOreja('Acércate el móvil a la oreja: está sonando un tono muy flojo. ¿Por dónde lo oyes? Ella no habla hasta que me lo digas.', [['Solo en el oído', 'si'], ['Por el altavoz', 'no'], ['No lo oigo', 'nada']]); fin(); salida.callar(true);
-  if (q === 'si' || q === 'no') localStorage.setItem('anastasia_oreja', q); return q === 'si';
-}
+let usoOreja = false;
 async function alOido(yo) {
   yo.buscaOreja = true; salida.callar(true); destaparYa();
   try {
-    const e = await buscarOreja().catch(() => null);
+    let e = await buscarOreja().catch(() => null); if (e && e.tipo === 'oreja' && localStorage.getItem('anastasia_oreja') === 'no') e = null;
     if (llamada !== yo || modo !== 'oido') return;
     if (e) try {
       if (e.via === 'micro') { soltarMicro(); await abrirMicro(e.id); }
       await salida.privada(e); if (llamada !== yo || modo !== 'oido') return;
-      if (e.tipo === 'oreja' && !await suenaEnLaOreja(yo)) throw new Error('no suena en el oído'); if (llamada !== yo || modo !== 'oido') return;
-      yo.oreja = e.tipo; salida.callar(false); return tapar();
+      // El navegador dice que suena en el auricular, pero solo lo sabe él. La primera vez el tono dura más, y en la pantalla hay un botón por si sale en alto. Ella contesta igual: nunca se queda esperando
+      if (e.tipo === 'oreja') { usoOreja = true; yo.prueba = !localStorage.getItem('anastasia_oreja'); if (yo.prueba) yo.conectando = pausa(5000); }
+      yo.oreja = e.tipo; anotar('oreja:' + e.tipo + ':' + e.via); salida.callar(false); return tapar();
     } catch (x) { console.warn('Sin auricular:', x.message); }
     if (yo.finTono) { yo.finTono(); yo.finTono = null; }
-    salida.callar(true); const q = await preguntarOreja('Este móvil no me deja poner su voz en el auricular. Ponte unos auriculares o seguid por escrito. Hasta que elijas, no suena nada.', [['Ya tengo auriculares', 'cascos'], ['Por escrito', 'mensajes'], ['En alto', 'alto']]);
+    salida.callar(true); anotar('pregunta'); poner(estado === 'inicio' ? 'llamando' : estado, 'Elige abajo para seguir'); if (navigator.vibrate) navigator.vibrate([200, 120, 200]);
+    const q = await preguntarOreja('Este móvil no me deja poner su voz en el auricular. Ponte unos auriculares o seguid por escrito. Hasta que elijas, no suena nada.', [['Ya tengo auriculares', 'cascos'], ['Por escrito', 'mensajes'], ['En alto', 'alto']]);
     if (llamada !== yo || modo !== 'oido') return;
     if (q === 'mensajes') return await cambiarModo('mensajes', false);
     salida.alto(); if (!micro) await abrirMicro().catch(() => { });
@@ -851,11 +861,12 @@ if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator
 });
 // La pantalla, tapada mientras tiene el móvil en la oreja. Se destapa con dos toques; si la deja quieta, se vuelve a tapar
 let volverATapar = 0;
-function tapar() { clearTimeout(volverATapar); if (!llamada || modo !== 'oido') return; $('tapa').hidden = false; $('movil').inert = true; $('tapa-dice').textContent = 'Pantalla tapada para que no toques nada con la cara.'; }
+function tapar() { clearTimeout(volverATapar); if (!llamada || modo !== 'oido') return; $('tapa').hidden = false; $('movil').inert = true; $('tapa-dice').textContent = llamada.prueba ? 'Primera vez al oído. Si la oyes por el altavoz, toca dos veces «Suena en alto».' : 'Pantalla tapada para que no toques nada con la cara.'; $('tapa-alto').hidden = !llamada.prueba; }
 function destaparYa() { clearTimeout(volverATapar); $('tapa').hidden = true; $('movil').inert = false; }
 function esperarYTapar() { clearTimeout(volverATapar); if (modo === 'oido' && llamada) volverATapar = setTimeout(() => { if (!$('orden').hidden || !$('sin-oreja').hidden || $('texto').value || $('movil').dataset.mesa !== undefined) return esperarYTapar(); tapar(); }, 20000); }
 const dosToques = (b, f) => { let a = 0; b.onclick = () => { const t = performance.now(); if (t - a < 700) { a = 0; f(); } else a = t; }; };
 dosToques($('destapar'), () => { destaparYa(); esperarYTapar(); }); dosToques($('tapa-colgar'), () => colgar());
+dosToques($('tapa-alto'), () => { const yo = llamada; if (!yo) return; salida.callar(true); localStorage.setItem('anastasia_oreja', 'no'); yo.prueba = false; yo.oreja = ''; anotar('suena en alto'); alOido(yo); });
 addEventListener('pointerdown', () => { if (modo === 'oido' && llamada && $('tapa').hidden) esperarYTapar(); }, true);
 
 /** Enciende el sonido y el micrófono. Devuelve por qué no hay micrófono, si no lo hay. */
@@ -872,7 +883,12 @@ async function prepararVoz(yo) {
     sinMicro = e.name === 'NotAllowedError' ? 'No tengo permiso para usar el micrófono. Actívalo en los ajustes del navegador para hablar; mientras tanto, puedes escribirle.' : 'No encuentro un micrófono. Puedes escribirle.';
   }
   if (llamada !== yo) { soltarMicro(); return ''; }
-  if (modo === 'oido') await alOido(yo); else { salida.alto(); salida.callar(false); }
+  anotar(micro ? 'micro' : 'sin micro');
+  if (modo === 'oido') await alOido(yo);
+  else {      // después de usar el auricular, algunos móviles se quedan en él: se pide el altavoz por su nombre
+    const alta = usoOreja && micro && sonido.altavoz(await nombresDeSalida()); if (alta && llamada === yo) { soltarMicro(); await abrirMicro(alta).catch(() => abrirMicro().catch(() => { })); }
+    if (llamada !== yo) { soltarMicro(); return ''; } salida.alto(); salida.callar(false);
+  }
   return sinMicro;
 }
 /** Cambia sobre la marcha, sin colgar. guarda: si lo ha elegido él, se recuerda para la próxima vez. */
@@ -894,6 +910,7 @@ async function cambiarModo(m, guarda = true) {
   if (llamada !== yo || modo === 'mensajes') return;
   soloTexto = !micro; pintarMandos(); if (sinMicro) avisar(sinMicro);
   if (modo === 'voz') { yo.sinVideo = false; ponerVideo(yo); }
+  if (yo.prueba) { const fin = tono(yo); await pausa(2500); fin(); if (llamada !== yo) return; }
   if (!yo.ocupada) escuchar();
 }
 for (const b of $('modos').children) b.onclick = () => cambiarModo(b.dataset.modo);
@@ -909,7 +926,7 @@ async function traerMensajes(yo) {
 async function llamar() {
   if (llamada) return;
   if (!clave()) return pedirClave();
-  const yo = llamada = { n: ++numero, corta: new AbortController(), desde: 0, falsas: 0, sola: 0, callados: Date.now(), video: 0, intentosVideo: 0, pendientes: [] }; camaraApagada = false;
+  const yo = llamada = { n: ++numero, corta: new AbortController(), desde: 0, falsas: 0, sola: 0, callados: Date.now(), video: 0, intentosVideo: 0, pendientes: [], nace: performance.now(), parte: [modo] }; camaraApagada = false; setTimeout(() => { if (llamada === yo) mandarParte(yo); }, 12000);
   avisar(''); quitarOrden(); $('t-llamar').textContent = QUE_MODO[modo][0]; $('dialogo').replaceChildren(); $('dialogo').hidden = false;
   $('llamar').hidden = true; $('mandos').hidden = false; $('b-memoria').hidden = true;
   silenciado = false; soloTexto = modo === 'mensajes'; pintarModo(); pintarMandos();
@@ -937,7 +954,7 @@ async function llamar() {
 function colgar(pasa) {
   const yo = llamada;
   if (!yo) return;
-  const escribia = modo === 'mensajes'; llamada = null; if (contestaOreja) contestaOreja(''); destaparYa();
+  anotar('cuelga'); mandarParte(yo); const escribia = modo === 'mensajes'; llamada = null; if (contestaOreja) contestaOreja(''); destaparYa();
   yo.corta.abort(); callar(); soltarMicro(); quitarVideo(yo); mesaLista.then(m => m.cerrar()).catch(() => { });
   if (yo.finTono) yo.finTono();
   oido.activo = oido.vigila = false; vaciarOido(); quitarOrden(); apagarCamara();

@@ -559,7 +559,12 @@ test('te busca por donde prefieres, y si eso falla, por el otro lado', async () 
     } finally { tg.listo = listo; tg.enviar = enviar; movil.llamar = llamar; }
 });
 test('al oído: solo si hay por dónde sonar en privado', async () => {
-    const { elegir } = await import('../public/assets/anastasia-salida.js'), I = (label, kind = 'audioinput') => ({ kind, deviceId: label, label }), O = x => I(x, 'audiooutput'), android = { android: true }, sale = { sabeSalida: true };
+    const { elegir, altavoz } = await import('../public/assets/anastasia-salida.js'), I = (label, kind = 'audioinput') => ({ kind, deviceId: label, label }), O = x => I(x, 'audiooutput'), android = { android: true }, sale = { sabeSalida: true };
     assert.deepEqual(elegir([I('Speakerphone'), I('Headset earpiece')], android), { tipo: 'oreja', via: 'micro', id: 'Headset earpiece' }); assert.equal(elegir([I('Headset earpiece'), I('Bluetooth headset')], android).tipo, 'cascos'); assert.deepEqual(elegir([I('iPhone Microphone'), O('Altavoz'), O('Auricular')], sale), { tipo: 'oreja', via: 'salida', id: 'Auricular' }); assert.equal(elegir([I('x'), O('Auriculares (USB)')], sale).tipo, 'cascos');
     for (const [l, c] of [[[I('iPhone Microphone')], {}], [[I('Mic'), O('Speakers (Realtek)')], sale], [[{ kind: 'audioinput', deviceId: '', label: '' }], android], [[I('Bluetooth speaker')], android], [[I('Headset earpiece')], {}]]) assert.equal(elegir(l, c), null, 'en la duda, no suena');
+    assert.equal(altavoz([I('Headset earpiece'), I('Speakerphone')]), 'Speakerphone'); assert.equal(altavoz([I('Speakerphone'), I('Bluetooth headset')]), '', 'con cascos, a los cascos'); assert.equal(altavoz([I('iPhone Microphone')]), '');
+});
+
+test('el parte de la llamada cuenta lo técnico, limpio y corto, y se borra solo', async () => {
+    casa.parte({ modo: 'oido', aparato: 'Android', pasos: ['0.0 oido', '1.2 oreja:oreja:micro', '<script>x</script>', 7, ...Array(90).fill('x')], suena: .31, oye: 'mal', audio: 'running', hz: 48000, texto: 'algo que hablasteis' }); casa.parte({}); const l = (await casa.vistazo()).pagina, p = l.at(-2); assert.equal(p.pasos.length, 40); assert.equal(p.pasos[1], '1.2 oreja:oreja:micro'); assert.doesNotMatch(JSON.stringify(l), /<|hablasteis/); assert.equal(p.oye, 0); assert.equal(p.suena, .31); for (let i = 0; i < 20; i++) casa.parte({}); assert.equal((await casa.vistazo()).pagina.length, 8); const ya = Date.now; Date.now = () => ya() + 3 * 3600e3; try { assert.equal((await casa.vistazo()).pagina.length, 0); } finally { Date.now = ya; }
 });

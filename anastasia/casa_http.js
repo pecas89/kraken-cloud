@@ -118,6 +118,7 @@ async function manejar(req, res, url, { json, tokenValido, bloqueado, fallo, lim
             catch (e) { if (!res.headersSent) throw e; if (!e.codigo) console.warn('[CASA]', e.message); linea({ error: e.codigo ? e.message : 'Algo ha fallado en el servidor.', codigo: e.codigo || 500 }); }
             return res.end();
         }
+        if (op === 'POST /anastasia/casa/parte') { casa.parte(await leerJson(req)); return json(200, { ok: true }); }
         if (op === 'GET /anastasia/casa/mensajes') return json(200, { ok: true, ...await casa.mensajes() });
         if (op === 'POST /anastasia/casa/orden') return json(200, { ok: true, ...await casa.orden(await leerJson(req)) });
         if (op === 'GET /anastasia/casa/mesa') return json(200, { ok: true, ...await casa.pantalla(url.searchParams.get('activo') || '', url.searchParams.get('marco') || '') });
