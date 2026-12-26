@@ -421,7 +421,7 @@ async function decirEscrito(cola, charla, yo, n = 0) {
   }
 }
 async function decir(cola, charla, yo) {
-  yo.callada = false;
+  yo.callada = yo.recortada = false;
   if (modo === 'mensajes') return decirEscrito(cola, charla, yo);
   let parrafo = null;
   for (let n = 0; ; n++) {
@@ -429,6 +429,12 @@ async function decir(cola, charla, yo) {
     if (llamada !== yo || !t) break;
     if (n === 0 && t.modo && t.modo !== modo && !CASA) { await cambiarModo(t.modo, false); if (llamada !== yo) return; }      // «no puedo hablar»: se calla antes de contestar
     if (n === 0 && modo === 'mensajes') return decirEscrito(cola, charla, yo);
+    if (n === 0 && t.espera) yo.saludo = t.id;
+    if (n && yo.saludo) {      // había descolgado y le escuchaba: si está hablando él, le deja acabar
+      while (llamada === yo && oido.hablando && !yo.relevo) await pausa(60);
+      if (llamada !== yo || yo.relevo) return;
+      yo.saludo = ''; oido.activo = false; poner('habla'); oirInterrupciones(yo);
+    }
     const hayVoz = await t.voz.hay;
     if (llamada !== yo) return;
     if (n === 0) {
@@ -455,15 +461,16 @@ async function decir(cola, charla, yo) {
     if (video) await video.fin();
     if (!hayVoz) { anotar('sin voz'); await charla.catch(() => { }); await vozDelMovil(cola.trozos.slice(n).map(x => x.texto).join(' ')); break; }
     suLabios = labiosVivos ? labiosVivos(t.voz.hz) : null;
-    sonando = voz.sonar(t.voz, ctx, analisisVoz, suLabios); if (n === 0) anotar('habla');
+    sonando = voz.sonar(t.voz, ctx, analisisVoz, suLabios); anotar('habla' + n);
     if (n === 0) medirEspera(yo);
     await sonando.fin;
     sonando = null;
     if (yo.callada) break;
+    if (n === 0 && yo.saludo && micro && !silenciado && !soloTexto) { vaciarOido(); oido.vigila = false; oido.activo = true; poner('escucha'); }      // «¿Sí? Hola» y te escucha, mientras piensa qué contarte
   }
   if (video) await video.fin();
   oido.vigila = false;
-  if (modo === 'mensajes' && parrafo) charla.then(d => { if (llamada === yo) parrafo.textContent = d.texto; }, () => { });      // ha pasado a mensajes a media frase: la lee entera
+  if ((modo === 'mensajes' || yo.recortada) && parrafo) charla.then(d => { if (llamada === yo) parrafo.textContent = d.texto; }, () => { });      // ha pasado a mensajes a media frase: la lee entera
 }
 // Cuánto tarda en contestar, desde que callas hasta que suena su voz
 function medirEspera(yo) {
@@ -520,7 +527,7 @@ function apuntes(d) {
 // El gráfico se carga la primera vez que hace falta
 const mesaLista = import('/assets/anastasia-mesa.js').then(m => m.crearMesa({
   raiz: $('mesa'), pedir,
-  decir: t => { if (llamada && !llamada.ocupada && !oido.hablando) { linea('tuyo', t); turno({ tipo: 'texto', texto: t }); } },
+  decir: t => { if (llamada && (!llamada.ocupada || llamada.saludo) && !oido.hablando) { linea('tuyo', t); turno({ tipo: 'texto', texto: t }); } },
   alCambiar: si => { if (si) $('movil').dataset.mesa = ''; else delete $('movil').dataset.mesa; }
 }));
 mesaLista.catch(() => { });
@@ -602,8 +609,9 @@ function prepararOido() {   // una sola vez por página: un procesador no se pue
     } });`], { type: 'text/javascript' }));
   return ctx.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
 }
-async function abrirMicro(cual) {
+async function abrirMicro(cual, nuevo) {
   micro = await navigator.mediaDevices.getUserMedia({ audio: { ...(cual ? { deviceId: { exact: cual } } : {}), echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  if (nuevo) hacerAudio();      // después del micrófono: así nace ya por donde tiene que sonar
   await (oidoListo = oidoListo || prepararOido());
   origenMicro = ctx.createMediaStreamSource(micro);
   nodoMicro = new AudioWorkletNode(ctx, 'oido', { numberOfOutputs: 0 });
@@ -767,7 +775,12 @@ $('f-foto').onchange = async () => {
 // ---- La llamada ----
 async function turno(peticion) {
   const yo = llamada;
-  if (!yo || yo.ocupada) return;
+  if (!yo) return;
+  if (yo.ocupada) {      // ha hablado mientras ella pensaba: no se pierde. Si solo había descolgado, manda lo que diga él
+    if (peticion.tipo === 'audio' || (peticion.tipo === 'texto' && yo.saludo)) { yo.relevo = { ...peticion, ...(yo.saludo ? { olvida: yo.saludo } : {}) }; poner('piensa'); if (yo.saludo) yo.cancela(); }
+    return;
+  }
+  const mia = new AbortController(), cortarla = () => mia.abort(); yo.corta.signal.addEventListener('abort', cortarla); yo.cancela = cortarla; yo.saludo = '';
   const veniaDeCorte = yo.cortada; yo.cortada = false;
   yo.ocupada = true; oido.activo = oido.vigila = false; avisar('');
   if (peticion.tipo === 'sigue') yo.sigue = false;
@@ -776,11 +789,11 @@ async function turno(peticion) {
   try {
     const cola = nuevaCola(), meter = t => {
       if (llamada !== yo) return;
-      if (t.oido) linea('tuyo', t.oido);
-      cola.meter(modo === 'mensajes' ? t : { ...t, voz: voz.vozQueLlega(enviar(`/anastasia/casa/voz?vivo=1&id=${t.id}&n=${t.n}`, null, yo.corta.signal)) });
+      anotar(`texto${t.n}${t.ms ? ` (mira ${t.ms[0]}, piensa ${t.ms[1]})` : ''}`); if (t.oido) linea('tuyo', t.oido);
+      cola.meter(modo === 'mensajes' ? t : { ...t, voz: voz.vozQueLlega(enviar(`/anastasia/casa/voz?vivo=1&id=${t.id}&n=${t.n}`, null, mia.signal)) });
     };
     const { rotulo, ...lleva } = peticion;
-    const charla = conversar({ ...lleva, modo, camara: loQueVe(peticion.tipo) }, yo.corta.signal, meter).then(d => {
+    const charla = conversar({ ...lleva, modo, camara: loQueVe(peticion.tipo) }, mia.signal, meter).then(d => {
       for (let n = cola.trozos.length; !d.nada && n < d.trozos.length; n++) meter({ ...d, n, texto: d.trozos[n], oido: n ? '' : d.oido });
       return d;
     }).finally(cola.cerrar);
@@ -790,7 +803,7 @@ async function turno(peticion) {
     if (llamada !== yo) return;
     if (d.nada && veniaDeCorte) yo.falsas++;
     if (d.sigue) yo.sigue = true;
-    if (!d.nada) {
+    if (!d.nada && !yo.relevo) {      // si él ya ha dicho algo, ni gestos ni pausas: primero se le contesta
       if (/^(audio|texto|foto)$/.test(peticion.tipo)) yo.sola = 0;
       if (d.pasa && CASA) { colgar(d.pasa); return; }      // «que venga Valentina»: se despide y viene la otra
       if (d.modo && d.modo !== modo && !CASA) { await cambiarModo(d.modo, false); if (llamada !== yo) return; }
@@ -799,14 +812,18 @@ async function turno(peticion) {
       if (!yo.cortada) await pausa(250);
     }
   } catch (e) {
-    if (e.name === 'AbortError' || llamada !== yo) return;
+    if (llamada !== yo || (e.name === 'AbortError' && !yo.relevo)) return;
+    if (e.name !== 'AbortError') {
     if (e.codigo === 401) { colgar(false); return pedirClave(e.message); }
     if (peticion.tipo === 'saludo' && modo !== 'mensajes') { colgar(false); return avisar(e.message); }
     anotar('aviso ' + e.message.slice(0, 80)); avisar(e.message);
+    }
   } finally {
+    yo.corta.signal.removeEventListener('abort', cortarla); yo.saludo = '';
     yo.ocupada = false;
     if (yo.finTono) { yo.finTono(); yo.finTono = null; }
   }
+  if (llamada === yo && yo.relevo) { const p = yo.relevo; yo.relevo = null; yo.cortada = false; return turno(p); }
   if (llamada === yo && !yo.sigue && yo.pendientes.length) return turno({ tipo: 'texto', texto: yo.pendientes.splice(0).join('\n') });      // lo que ha escrito mientras ella pensaba
   if (llamada === yo && !yo.cortada && yo.sigue) return turno({ tipo: 'sigue', rotulo: 'Lo está mirando…' });
   if (llamada === yo && !yo.cortada) escuchar();   // si la has cortado, ya te está escuchando
@@ -815,7 +832,7 @@ async function turno(peticion) {
 // ---- El parte: qué ha pasado por dentro en la última llamada, sin nada de lo que habláis. Es para poder arreglar lo que falle en un móvil que nadie más ve ----
 const APARATO = /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Android/i.test(navigator.userAgent) ? 'Android' : 'ordenador';
 function anotar(que) { const yo = llamada; if (!yo) return; yo.parte = yo.parte || []; if (yo.parte.length < 40) yo.parte.push(`${((performance.now() - yo.nace) / 1000).toFixed(1)} ${que}`); }
-function mandarParte(yo) { if (!yo || !yo.parte || yo.partes > 3) return; yo.partes = (yo.partes || 0) + 1; enviar('/anastasia/casa/parte', { accion: 'colgar', modo, aparato: APARATO, pasos: yo.parte, suena: +(yo.suena || 0).toFixed(2), oye: +(yo.oye || 0).toFixed(3), audio: ctx ? ctx.state : 'sin abrir', hz: ctx ? ctx.sampleRate : 0 }).catch(() => { }); }
+function mandarParte(yo) { if (!yo || !yo.parte || yo.partes > 3) return; yo.partes = (yo.partes || 0) + 1; enviar('/anastasia/casa/parte', { accion: 'colgar', modo, aparato: APARATO, pasos: yo.parte, suena: +(yo.suena || 0).toFixed(2), esperas: JSON.parse(localStorage.getItem('anastasia_esperas') || '[]'), oye: +(yo.oye || 0).toFixed(3), audio: ctx ? ctx.state : 'sin abrir', hz: ctx ? ctx.sampleRate : 0 }).catch(() => { }); }
 addEventListener('error', e => { anotar('error ' + String(e.message).slice(0, 80)); mandarParte(llamada); });
 addEventListener('unhandledrejection', e => { anotar('fallo ' + String((e.reason && e.reason.message) || e.reason).slice(0, 80)); mandarParte(llamada); });
 setInterval(() => {      // cuánto suena ella y cuánto se oye a él
@@ -837,11 +854,14 @@ let usoOreja = false;
 async function alOido(yo) {
   yo.buscaOreja = true; salida.callar(true); destaparYa();
   try {
-    let e = await buscarOreja().catch(() => null); if (e && e.tipo === 'oreja' && localStorage.getItem('anastasia_oreja') === 'no') e = null;
+    let e = await buscarOreja().catch(() => null); if (e && e.tipo === 'oreja' && (yo.sinAuricular || localStorage.getItem('anastasia_oreja') === 'no')) e = null;
     if (llamada !== yo || modo !== 'oido') return;
     if (e) try {
-      if (e.via === 'micro') { soltarMicro(); await abrirMicro(e.id); }
-      await salida.privada(e); if (llamada !== yo || modo !== 'oido') return;
+      if (e.via === 'micro') { soltarMicro(); usoOreja = true; await abrirMicro(e.id, true); salida.alto(); }      // Android: la voz sale por donde esté el micrófono elegido
+      else if (ctx.setSinkId) { await ctx.setSinkId(e.id); usoOreja = true; salida.alto(); }
+      else await salida.privada(e);
+      if (llamada !== yo || modo !== 'oido') return;
+      if (!await audioDespierto()) { anotar('audio ' + ctx.state); throw new Error('el móvil duerme el sonido'); } if (llamada !== yo || modo !== 'oido') return;
       // El navegador dice que suena en el auricular, pero solo lo sabe él. La primera vez el tono dura más, y en la pantalla hay un botón por si sale en alto. Ella contesta igual: nunca se queda esperando
       if (e.tipo === 'oreja') { usoOreja = true; yo.prueba = !localStorage.getItem('anastasia_oreja'); if (yo.prueba) yo.conectando = pausa(5000); }
       yo.oreja = e.tipo; anotar('oreja:' + e.tipo + ':' + e.via); salida.callar(false); return tapar();
@@ -851,7 +871,7 @@ async function alOido(yo) {
     const q = await preguntarOreja('Este móvil no me deja poner su voz en el auricular. Ponte unos auriculares o seguid por escrito. Hasta que elijas, no suena nada.', [['Ya tengo auriculares', 'cascos'], ['Por escrito', 'mensajes'], ['En alto', 'alto']]);
     if (llamada !== yo || modo !== 'oido') return;
     if (q === 'mensajes') return await cambiarModo('mensajes', false);
-    salida.alto(); if (!micro) await abrirMicro().catch(() => { });
+    soltarMicro(); await abrirMicro('', true).catch(() => { hacerAudio(); }); salida.alto(); usoOreja = false; await audioDespierto();
     if (q === 'cascos') { yo.oreja = 'dice'; tapar(); } else { modo = 'voz'; pintarModo(); }
     salida.callar(false);
   } finally { setTimeout(() => { yo.buscaOreja = false; }, 1500); }      // abrir el micrófono también avisa de cambios
@@ -872,11 +892,35 @@ dosToques($('destapar'), () => { destaparYa(); esperarYTapar(); }); dosToques($(
 dosToques($('tapa-alto'), () => { const yo = llamada; if (!yo) return; salida.callar(true); localStorage.setItem('anastasia_oreja', 'no'); yo.prueba = false; yo.oreja = ''; anotar('suena en alto'); alOido(yo); });
 addEventListener('pointerdown', () => { if (modo === 'oido' && llamada && $('tapa').hidden) esperarYTapar(); }, true);
 
+/** Un motor de sonido de cero. En Android, el de antes se queda dormido o en el altavoz cuando se pasa al auricular (visto en su móvil el 26 de diciembre). */
+function hacerAudio() {
+  const viejo = ctx; if (sonando) { callar(); if (llamada) llamada.recortada = true; }
+  ctx = new (window.AudioContext || window.webkitAudioContext)(); oidoListo = musica = null; ctx.resume().catch(() => { });
+  analisisVoz = ctx.createAnalyser(); analisisVoz.fftSize = 512; salida = sonido.crearSalida(ctx, analisisVoz, $('oreja')); salida.callar(modo === 'oido');
+  if (viejo) viejo.close().catch(() => { });
+}
+/** ¿Está de verdad en marcha? No basta con que lo diga: su reloj tiene que avanzar. */
+async function audioDespierto(ms = 2500) {
+  const c = ctx, t0 = c.currentTime;
+  for (const fin = performance.now() + ms; performance.now() < fin; await pausa(100)) { if (c !== ctx) return false; if (c.state === 'running' && c.currentTime > t0) return true; c.resume().catch(() => { }); }
+  return false;
+}
+// El vigilante: si el móvil duerme el sonido a media llamada, lo despierta; si no puede, lo dice. Nunca «Hablando» sin que suene nada
+let relojAudio = 0;
+setInterval(async () => {
+  const yo = llamada, c = ctx; if (!yo || !c || modo === 'mensajes' || yo.buscaOreja || document.hidden || !yo.desde) return;
+  const anda = c.state === 'running' && c.currentTime !== relojAudio; relojAudio = c.currentTime; if (anda) { yo.dormido = 0; return; }
+  yo.dormido = (yo.dormido || 0) + 1; if (yo.dormido === 1) anotar('dormido ' + c.state); c.resume().catch(() => { });
+  if (yo.dormido === 4) { anotar('no despierta'); mandarParte(yo); if (modo === 'oido') { yo.oreja = ''; yo.sinAuricular = true; alOido(yo); } else avisar('El móvil ha cortado el sonido. Toca la pantalla para seguir.'); }
+}, 1000);
+addEventListener('pointerdown', () => { if (llamada && ctx && modo !== 'mensajes' && ctx.state !== 'running') ctx.resume().catch(() => { }); }, true);
+
 /** Enciende el sonido y el micrófono. Devuelve por qué no hay micrófono, si no lo hay. */
 async function prepararVoz(yo) {
-  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-  await ctx.resume(); await salidaLista;
+  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume().catch(() => { }); }      // en el mismo toque, que es cuando el móvil deja
+  await salidaLista;
   if (!analisisVoz) { analisisVoz = ctx.createAnalyser(); analisisVoz.fftSize = 512; salida = sonido.crearSalida(ctx, analisisVoz, $('oreja')); }
+  await audioDespierto(1500);
   salida.callar(modo === 'oido');
   let sinMicro = '';
   soltarMicro();
@@ -889,8 +933,9 @@ async function prepararVoz(yo) {
   anotar(micro ? 'micro' : 'sin micro');
   if (modo === 'oido') await alOido(yo);
   else {      // después de usar el auricular, algunos móviles se quedan en él: se pide el altavoz por su nombre
-    const alta = usoOreja && micro && sonido.altavoz(await nombresDeSalida()); if (alta && llamada === yo) { soltarMicro(); await abrirMicro(alta).catch(() => abrirMicro().catch(() => { })); }
-    if (llamada !== yo) { soltarMicro(); return ''; } salida.alto(); salida.callar(false);
+    const alta = usoOreja && micro && sonido.altavoz(await nombresDeSalida()); if (alta && llamada === yo) { soltarMicro(); await abrirMicro(alta, true).catch(() => abrirMicro('', true).catch(() => { })); }
+    if (llamada !== yo) { soltarMicro(); return ''; } if (!alta && usoOreja) { hacerAudio(); if (micro) { soltarMicro(); await abrirMicro().catch(() => { }); } } usoOreja = false; salida.alto(); salida.callar(false);
+    if (!await audioDespierto()) { anotar('audio ' + ctx.state); avisar('El móvil no me deja sonar. Toca la pantalla.'); }
   }
   return sinMicro;
 }
@@ -996,14 +1041,14 @@ $('teclado').onclick = () => {
 $('ideas').replaceChildren(...['¿Cómo vamos hoy?', 'Analiza Nvidia conmigo', 'Mira el mercado y decide tú', '¿Cómo te va operando?', '¿Qué plan tienes hoy?', 'Enséñame tu método', 'Hazme el informe de la semana', 'Estudia una estrategia nueva', 'Busca cómo puedes mejorar', 'Busca en YouTube agentes de IA que hacen trading', '¿Qué sabes hacer?', 'Cámbiate de ropa', 'Apúntame una tarea', '¿Qué se mueve hoy en los mercados?', 'Dime algo bonito'].map(t => {
   const b = document.createElement('button');
   b.className = 'boton'; b.type = 'button'; b.textContent = t;
-  b.onclick = () => { if (llamada && !llamada.ocupada && !oido.hablando) { linea('tuyo', t); turno({ tipo: 'texto', texto: t }); } };
+  b.onclick = () => { if (llamada && (!llamada.ocupada || llamada.saludo) && !oido.hablando) { linea('tuyo', t); turno({ tipo: 'texto', texto: t }); } };
   return b;
 }));
 $('escribir').onsubmit = e => {
   e.preventDefault();
   const t = $('texto').value.trim();
-  if (!t || !llamada || (llamada.ocupada && modo !== 'mensajes')) return;
-  $('texto').value = ''; linea('tuyo', t); if (llamada.ocupada) { llamada.pendientes.push(t); return; } llamada.callasteA = performance.now(); turno({ tipo: 'texto', texto: t });
+  if (!t || !llamada || (llamada.ocupada && !llamada.saludo && modo !== 'mensajes')) return;
+  $('texto').value = ''; linea('tuyo', t); if (llamada.ocupada && !llamada.saludo) { llamada.pendientes.push(t); return; } llamada.callasteA = performance.now(); turno({ tipo: 'texto', texto: t });
 };
 
 // ---- El hilo de voz: dibuja el sonido real, azul el tuyo y miel el suyo ----
