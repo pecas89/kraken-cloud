@@ -13,7 +13,7 @@ Lo que aprendimos con Anastasia y vale para todas, hecho una sola vez. Cada IA e
 | `oficios/restaurante.js` | Las cuentas de un restaurante, sin IA. |
 | `fichas/lucero.js` | Lucero, piso 1. El carácter es un borrador. |
 | `oficios/ventas.js` | Las cuentas de vender, sin IA. |
-| `fichas/chiara.js` | Chiara, ventas de maquinaria. Vive en un artefacto de Claude: ver `../chiara/README.md`. |
+| `fichas/chiara.js` | Chiara, la secretaria de ventas. Vive en un artefacto de Claude: ver `../chiara/README.md`. |
 
 Una IA que vive en un artefacto lleva `vive: 'artefacto'` y `cabeza: { quien: 'plan' }`: piensa con la suscripción de Pedro, sin proyecto de Google, sin clave y sin factura.
 

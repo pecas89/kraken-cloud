@@ -13,7 +13,8 @@ const FALLOS = { not_granted: 'No le has dado permiso para pensar. Recarga la p�
 const dice = e => FALLOS[e?.code] || String(e?.message || e?.code || 'Algo ha fallado. Prueba otra vez.');
 
 // ---------- Su panel ----------
-const cara = c => el('span', { c: 'ch-cara ' + (c || ''), 'aria-hidden': 'true', x: 'C' });
+/** Su foto está solo en el artefacto. Si no llega, queda su letra. */
+const cara = c => { const f = el('img', { src: 'chiara/cara.jpg', alt: '', onerror: () => f.remove() }); return el('span', { c: 'ch-cara ' + (c || ''), 'aria-hidden': 'true' }, 'C', f); };
 const hilo = el('div', { id: 'ch-hilo', role: 'log', 'aria-live': 'polite', tabindex: '0' }), linea = el('p', { id: 'ch-estado', role: 'status', x: 'Un momento…' }), texto = el('textarea', { id: 'ch-texto', rows: '1', maxlength: '4000', placeholder: 'Escríbele a Chiara', 'aria-label': 'Escríbele a Chiara', enterkeyhint: 'send' });
 const bHablar = el('button', { type: 'button', id: 'ch-hablar', c: 'btn ghost', x: 'Hablar', hidden: true }), bEnvia = el('button', { type: 'submit', c: 'btn', x: 'Enviar' }), bVoz = el('button', { type: 'button', id: 'ch-otra', c: 'ch-mini', x: 'Otra voz', hidden: true });
 const ideas = el('div', { id: 'ch-ideas' }), punto = el('i', { hidden: true });

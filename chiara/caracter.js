@@ -57,7 +57,7 @@ function instrucciones(x) {
 }
 
 // --- Su memoria de la conversación: se repasa una vez y la conversación se tira
-const pideRepaso = (charla, d) => `Eres la memoria de Chiara, que vende maquinaria con Pedro. Acaba de terminar una conversación. Decide qué merece recordarse.
+const pideRepaso = (charla, d) => `Eres la memoria de Chiara, la secretaria de ventas de Pedro. Acaba de terminar una conversación. Decide qué merece recordarse.
 - Solo lo que ha dicho o confirmado Pedro, y solo lo que servirá dentro de un mes: cómo vende, qué prefiere, qué mercados le importan, qué ha decidido. Lo de una empresa concreta ya está en su ficha: no lo repitas.
 - Nunca claves, números de cuentas o documentos, ni nada de salud, religión, política o vida íntima de nadie. No digas que lo has omitido.
 - Frases cortas, en tercera persona y con fechas de verdad. Si mejora un recuerdo que ya existe, corrígelo por su código.

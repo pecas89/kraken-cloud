@@ -23,7 +23,7 @@ const GENTE = {
     valentina: { nombre: 'Valentina', enlace: () => segura(process.env.VALENTINA_URL), falta: 'Su cara y su voz están hechas. Falta traerla a la casa.' },
     lucero: { nombre: 'Lucero' }, fiona: { nombre: 'Fiona' }, amira: { nombre: 'Amira' },
     // Chiara trabaja dentro del Radar de clientes, que es un artefacto privado de Pedro: su puerta lleva allí. La dirección no va en el repositorio, que es público
-    chiara: { nombre: 'Chiara', enlace: () => segura(process.env.CHIARA_URL), falta: 'Ya vende: está en el Radar de clientes. Falta poner su dirección en la casa.' }
+    chiara: { nombre: 'Chiara', enlace: () => segura(process.env.CHIARA_URL), falta: 'Ya trabaja: está en el Radar de clientes. Falta poner su dirección en la casa.' }
 };
 const FALTA = 'Tiene su cuarto. Le faltan la cara, la voz y su trabajo.';
 const vive = id => Object.hasOwn(GENTE, id), enlace = id => vive(id) && GENTE[id].enlace ? GENTE[id].enlace() : '', nombre = id => vive(id) ? GENTE[id].nombre : '';

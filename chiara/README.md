@@ -1,4 +1,6 @@
-# Chiara, ventas de maquinaria
+# Chiara, secretaria de ventas
+
+El experto en máquinas y en ventas es Pedro; ella le lleva el radar, le prepara los mensajes y le recuerda los seguimientos. Trato de trabajo, sin coqueteo.
 
 Vive dentro del artefacto privado «Radar de clientes» de Pedro y piensa con Claude, con la cuenta de quien abre la página. No hay servidor, ni clave, ni cobro por uso. **El repositorio es público:** aquí va el personaje y el oficio; las empresas, quién firma los mensajes y las marcas que no se nombran están solo en el artefacto.
 
@@ -40,5 +42,5 @@ Pruebas: `node --test chiara/chiara.test.js`.
 ## Lo que falta
 
 - Probarla con Claude, Gmail y Calendar de verdad: aquí se ha probado con las empresas reales, pero con esos tres servicios de mentira.
-- Su cara. Ahora es una letra.
+- Una foto suya de frente y otra de cuerpo entero, para los vídeos y la casa. La de su cara, que Pedro hizo en Google Flow, está solo en el artefacto (`chiara/cara.jpg`).
 - Su piso, y que Pedro dé por bueno su carácter.
