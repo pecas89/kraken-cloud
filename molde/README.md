@@ -8,6 +8,7 @@ Lo que aprendimos con Anastasia y vale para todas, hecho una sola vez. Cada IA e
 | `cabeza.js` | Con qué piensa: Gemini o Claude, las dos por Vertex y con el proyecto de esa IA. |
 | `memoria.js` | Su memoria, en su archivo. No guarda conversaciones ni nada que parezca una clave. |
 | `ella.js` | Cómo trabaja: contesta a lo que se le sugiere, mira sus datos, propone, aprende de lo que sale mal, sus hábitos, su noche y su agenda. |
+| `../anastasia/encargos.js` | Los encargos: el mismo motor para todas, sin nada de trading. |
 | `oficios/restaurante.js` | Las cuentas de un restaurante, sin IA. |
 | `fichas/lucero.js` | Lucero, piso 1. El carácter es un borrador. |
 
@@ -18,7 +19,8 @@ Pruebas: `node --test molde/molde.test.js`.
 - **Propone y no toca nada.** Aceptar una propuesta no ejecuta nada: queda apuntada, y luego se pregunta cómo acabó.
 - **Sin un dato detrás no hay propuesta.** Si la IA se inventa una, el programa la tira.
 - **No repite durante 30 días** lo que Pedro ha rechazado.
-- **Si nada ha cambiado, no gasta.** Fuera de su agenda, duerme. Al llegar a su tope, para.
+- **Lo que Pedro le pide no lo suelta hasta conseguirlo** (26 de diciembre de 2026, para todas). Vale para cualquier cosa: es un principio, no una lista de casos. Prueba un camino distinto cada vez, pregunta lo que solo sabe él, le cuenta cada tres horas o lo que él diga, y no dice que lo tiene sin una fuente. Solo lo quita él.
+- **Si nada ha cambiado, no gasta.** Fuera de su agenda, duerme, salvo que tenga un encargo. Al llegar a su tope, para.
 - **Un caso suelto es una sospecha; tres, un patrón.** Con menos de diez propuestas terminadas no presume.
 - La casa solo ve si está trabajando y su agenda.
 
@@ -26,7 +28,8 @@ Pruebas: `node --test molde/molde.test.js`.
 
 1. Una ficha en `fichas/`. El repositorio es público: ni datos de Pedro, ni del negocio, ni claves.
 2. Un oficio en `oficios/` con `revisar(datos)`, que devuelve `[{ clave, texto, cifra, grave }]`.
-3. Su `datos()`: de dónde los lee, con una llave que **solo lea** y solo de su proyecto.
+3. Los encargos: `buscar: cabeza.buscador(ficha)`. En su conversación, `ella.CAMPO` es el hueco donde contesta y `ella.dice()` cómo se le explica; lo que conteste va a `encargo(...)`. Gastan como mucho la mitad de su tope del día.
+4. Su `datos()`: de dónde los lee, con una llave que **solo lea** y solo de su proyecto.
 
 Con `cabeza: { quien: 'claude' }` hace falta `npm install @anthropic-ai/vertex-sdk` y activar Claude en Vertex en ese proyecto. Su modelo por defecto, `claude-opus-5-6`, pide aceptar que los datos se retengan 30 días. Los precios de `ficha.js` son para calcular el tope, no la factura: los de Vertex pueden ser otros.
 

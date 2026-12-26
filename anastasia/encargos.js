@@ -5,6 +5,7 @@
  *   - «Hecho» lo decide el programa con ella: hace falta que cumpla lo que se pidió y una fuente. Sin fuente, sigue siendo una pista.
  *   - Si se queda sin ideas no lo da por perdido: le pregunta algo a Pedro y sigue más despacio.
  *   - Le cuenta cómo va cada tres horas (o lo que él diga), también cuando no hay nada nuevo. De noche apunta y llama por la mañana.
+ *   - Vale para todas las IAs de la casa, no solo para Anastasia: aquí no hay nada de trading. Lo usa también el molde.
  *   - Solo busca, lee y prueba. No compra, no escribe a nadie ni manda datos de Pedro a ningún sitio.
  */
 'use strict';
@@ -14,12 +15,15 @@ const corto = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n),
 const PASO = { type: 'OBJECT', properties: { entiendo: S('STRING'), pistas: { type: 'ARRAY', items: S('STRING') }, hecho: S('BOOLEAN'), respuesta: S('STRING'), siguiente: S('STRING'), pregunta: S('STRING') }, required: ['entiendo', 'pistas', 'hecho', 'respuesta', 'siguiente', 'pregunta'], propertyOrdering: ['entiendo', 'pistas', 'hecho', 'respuesta', 'siguiente', 'pregunta'] };
 const EMPIEZA = { type: 'OBJECT', properties: { siguiente: S('STRING'), pregunta: S('STRING') }, required: ['siguiente', 'pregunta'] };
 
-/** c: { estado(), guardar(), nuevoId(), cuando(iso), buscar(q) → { texto, fuentes }, pensar(texto, esquema), hayDinero(), avisar(texto, cual), estrategia: { puede(ahora), probar(tema) → { nombre, nota, texto } } } */
+// Lo que se le explica a cada una y el hueco donde lo contesta cuando habla con él: el mismo para todas
+const CAMPO = { type: 'OBJECT', properties: { que: { type: 'STRING', enum: ['nada', 'nuevo', 'pista', 'ritmo', 'dejar'] }, id: { type: 'STRING' }, texto: { type: 'STRING' }, listo: { type: 'STRING' }, clase: { type: 'STRING', enum: ['buscar', 'estrategia'] }, cada: { type: 'NUMBER' } }, required: ['que', 'id', 'texto', 'listo', 'clase', 'cada'] };
+const dice = (estrategia = false) => `- "encargo": lo que te pide y no se termina en esta respuesta. "que": "nada" casi siempre; "nuevo" cuando quiere que encuentres, averigües o vigiles algo hasta tenerlo; "pista" cuando te da un dato o contesta a una pregunta tuya sobre un encargo que ya llevas (el dato, en "texto"); "ritmo" si cambia cada cuánto le cuentas; "dejar" si ya no lo quiere. "id": el de TUS ENCARGOS; vacío si es nuevo. "texto": lo que quiere conseguir, entero y claro, sin datos privados suyos que no hagan falta para buscar. "listo": cómo se sabrá que está conseguido de verdad. "clase": ${estrategia ? '"estrategia" si es encontrar una estrategia de trading que funcione (la buscas, la escribes y la examinas tú); si no, "buscar"' : '"buscar"'}. "cada": cada cuántas horas le cuentas cómo va; 3 si no dice nada, 0 si solo quiere saberlo al conseguirlo.`;
+/** c: { estado(), guardar(), nuevoId(), cuando(iso), buscar(q) → { texto, fuentes }, pensar(texto, esquema), hayDinero(), avisar(texto, cual, x), estrategia (solo quien opera): { puede(ahora), probar(tema) → { nombre, nota, texto } } } */
 module.exports = function encargos(c) {
     const L = () => { const e = c.estado(); return e.encargos = e.encargos || []; }, vivos = () => L().filter(x => x.estado === 'sigue');
     function nuevo({ texto, listo = '', clase = 'buscar', cada = 3 }) {
         const t = corto(texto, 300); if (t.length < 4) return null; const ya = vivos().find(x => x.texto.toLowerCase() === t.toLowerCase()); if (ya) return ya; if (vivos().length >= MAX) return null; const h = Number.isFinite(+cada) && +cada >= 0 ? Math.min(72, +cada) : 3;
-        const x = { id: c.nuevoId(), a: new Date().toISOString(), texto: t, listo: corto(listo, 240) || 'encontrar lo que pide, con una fuente que lo respalde', clase: clase === 'estrategia' ? 'estrategia' : 'buscar', cada: h, estado: 'sigue', pasos: [], pistas: [], dichas: [], siguiente: '', ultimo: 0, contado: Date.now(), dia: '', hoy: 0, vueltas: 0, fallos: 0 };
+        const x = { id: c.nuevoId(), a: new Date().toISOString(), texto: t, listo: corto(listo, 240) || 'encontrar lo que pide, con una fuente que lo respalde', clase: clase === 'estrategia' && c.estrategia ? 'estrategia' : 'buscar', cada: h, estado: 'sigue', pasos: [], pistas: [], dichas: [], siguiente: '', ultimo: 0, contado: Date.now(), dia: '', hoy: 0, vueltas: 0, fallos: 0 };
         c.estado().encargos = [...L().filter(y => y.estado === 'sigue' || Date.now() - Date.parse(y.a) < 30 * 24 * HORA).slice(-20), x]; c.guardar(); return x;
     }
     const de = id => { const k = String(id || '').replace(/[\[\]\s]/g, ''); return L().find(x => x.id === k) || (vivos().length === 1 && !k ? vivos()[0] : null); };
@@ -48,7 +52,7 @@ module.exports = function encargos(c) {
         c.guardar(); return x;
     }
     async function contarle(x, ahora) {
-        const n = x.pasos.length; x.contado = ahora; const texto = x.estado === 'hecho' ? `has conseguido lo que te pidió: «${x.texto}». ${x.respuesta}` : `sigues con «${x.texto}» y todavía no lo tienes. Llevas ${n} ${n === 1 ? 'intento' : 'intentos'}. ${x.nuevas ? `Lo nuevo: ${x.novedad}` : 'Desde la última vez, nada nuevo.'}${x.pregunta ? ` Necesitas preguntarle: ${x.pregunta}` : ''}`; x.nuevas = 0; c.guardar(); await c.avisar(texto.slice(0, 1500), 'encargos');
+        const n = x.pasos.length; x.contado = ahora; const texto = x.estado === 'hecho' ? `has conseguido lo que te pidió: «${x.texto}». ${x.respuesta}` : `sigues con «${x.texto}» y todavía no lo tienes. Llevas ${n} ${n === 1 ? 'intento' : 'intentos'}. ${x.nuevas ? `Lo nuevo: ${x.novedad}` : 'Desde la última vez, nada nuevo.'}${x.pregunta ? ` Necesitas preguntarle: ${x.pregunta}` : ''}`; const van = { ...x }; x.nuevas = 0; c.guardar(); await c.avisar(texto.slice(0, 1500), 'encargos', van);
     }
     let ocupado = false;
     /** Cada medio minuto. Un paso de un encargo como mucho, y las noticias que toquen. */
@@ -71,3 +75,4 @@ module.exports = function encargos(c) {
     const pantalla = () => L().slice(-10).reverse().map(x => ({ id: x.id, sigue: x.estado === 'sigue', texto: `${x.texto} — ${x.estado === 'hecho' ? `Conseguido: ${corto(x.respuesta, 300)}` : x.estado === 'dejado' ? 'dejado' : `Sigue. ${x.pasos.length} intentos, ${x.pistas.length} pistas.${x.pregunta ? ` Pregunta: ${x.pregunta}` : ''}`}` }));
     return { nuevo, pista, dejar, ritmo, latido, aplicar, contexto, pantalla, vivos, _test: { paso, espera, toca } };
 };
+Object.assign(module.exports, { CAMPO, dice });

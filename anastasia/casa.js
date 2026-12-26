@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const vertex = require('./vertex');
+const encargos = require('./encargos');
 const store = require('../functions/firestore_store');
 const hogar = require('./hogar');
 const ropero = require('./ropa');
@@ -155,7 +156,7 @@ QUÉ DEVUELVES (JSON)
 - "recordar": datos nuevos y duraderos que merece la pena recordar de Pedro (personas, planes, gustos, fechas, cómo le va algo, decisiones y reglas de trading que toméis), en frases cortas en tercera persona y con la fecha si importa. De lo privado, solo si te pide que lo recuerdes o te ha dicho que sí. Casi siempre vacío. No guardes saldos ni resultados: cambian y ya los ves en vivo. Nunca contraseñas, claves ni números de cuentas.
 - "olvidar": ids de recuerdos que Pedro te pide olvidar o que han dejado de ser ciertos.
 - "hogar": cosas de LA CASA. "para" y "recado" solo si Pedro te pide con claridad que le digas algo a otra de la casa: su nombre y el recado con sus palabras, sin añadir nada de lo vuestro; le saldrá un botón y hasta que lo pulse no se le dice nada. "llamar": el nombre de la que quiere que venga, solo si ya puede hablar. Casi siempre los tres vacíos.
-- "encargo": lo que te pide y no se termina en esta respuesta. "que": "nada" casi siempre; "nuevo" cuando quiere que encuentres, averigües o vigiles algo hasta tenerlo; "pista" cuando te da un dato o contesta a una pregunta tuya sobre un encargo que ya llevas (el dato, en "texto"); "ritmo" si cambia cada cuánto le cuentas; "dejar" si ya no lo quiere. "id": el de TUS ENCARGOS; vacío si es nuevo. "texto": lo que quiere conseguir, entero y claro, sin datos privados suyos que no hagan falta para buscar. "listo": cómo se sabrá que está conseguido de verdad. "clase": "estrategia" si es encontrar una estrategia de trading que funcione (la buscas, la escribes y la examinas tú); si no, "buscar". "cada": cada cuántas horas le cuentas cómo va; 3 si no dice nada, 0 si solo quiere saberlo al conseguirlo.`;
+${encargos.dice(true)}`;
 
 // En este orden llegan: primero lo que hace falta para empezar a hablar
 const CAMPOS = ['oido', 'animo', 'intimo', 'texto', 'privado', 'ropa', 'hace', 'aprender', 'voz', 'serAsi', 'dejarDeSer', 'apuntar', 'tachar', 'orden', 'mesa', 'avisar', 'quitarAvisos', 'buscar', 'recordar', 'olvidar', 'hogar', 'encargo'];
@@ -183,7 +184,7 @@ const ESQUEMA = {
         recordar: { type: 'ARRAY', items: { type: 'STRING' } },
         olvidar: { type: 'ARRAY', items: { type: 'STRING' } },
         hogar: { type: 'OBJECT', properties: { para: { type: 'STRING' }, recado: { type: 'STRING' }, llamar: { type: 'STRING' } }, required: ['para', 'recado', 'llamar'] },
-        encargo: { type: 'OBJECT', properties: { que: { type: 'STRING', enum: ['nada', 'nuevo', 'pista', 'ritmo', 'dejar'] }, id: { type: 'STRING' }, texto: { type: 'STRING' }, listo: { type: 'STRING' }, clase: { type: 'STRING', enum: ['buscar', 'estrategia'] }, cada: { type: 'NUMBER' } }, required: ['que', 'id', 'texto', 'listo', 'clase', 'cada'] }
+        encargo: encargos.CAMPO
     },
     required: CAMPOS,
     propertyOrdering: CAMPOS
@@ -527,7 +528,7 @@ let entregados = [];      // los recados que ha visto en esta llamada
 // Lo que Pedro le pide y no se acaba en una respuesta. Busca con el mismo buscador y con la cabeza de siempre
 const TOPE_ENCARGOS = +(process.env.ENCARGOS_TOPE_DIA_USD || .3);      // dentro del tope de siempre, para que buscar no se coma vuestras llamadas
 const gastoEncargo = (usd = 0) => { const g = estado.gastoEncargos; estado.gastoEncargos = { dia: hoy(), usd: (g && g.dia === hoy() ? g.usd : 0) + usd }; return estado.gastoEncargos.usd; };
-const suEncargo = require('./encargos')({
+const suEncargo = encargos({
     estado: () => estado, guardar: () => guardar(), nuevoId, cuando, avisar: (t, cual) => avisar(t, cual), hayDinero: () => { sumarGasto(0); return gastoEncargo() < TOPE_ENCARGOS && estado.gasto.usd < TOPE_DIA * .8 && estado.gasto.usdMes < TOPE_MES * .8; },      // siempre queda para hablar con él
     buscar: async q => { const antes = estado.gasto.usd, r = await buscar(q); gastoEncargo(Math.max(0, estado.gasto.usd - antes)); return { texto: /no ha salido nada útil/.test(r.nota) ? '' : r.nota, fuentes: r.fuentes }; },
     pensar: async (texto, esquema) => {
