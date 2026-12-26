@@ -92,8 +92,25 @@ module.exports = function jornada(c) {
         const w = await c.buscar(`Eres Anastasia, matemática y trader, y estás estudiando. Busca en internet, con dos búsquedas como mucho, una estrategia de trading con reglas concretas y documentadas sobre: ${que}. La probarás en ${sym.desc || sym.nombre}. Prefiere estudios, libros conocidos y blogs cuantitativos que enseñan sus pruebas con costes; descarta a quien vende cursos, señales o promete ganancias. Contesta en español, en menos de 200 palabras y sin formato: nombre y autor, por qué debería funcionar, reglas exactas de entrada y salida, en qué velas (15 minutos, 1 hora, 4 horas o diario) y qué dicen sus propios resultados y sus críticos. Solo sirven reglas que se escriban con precio, medias, RSI, bandas de Bollinger, MACD, máximos y mínimos anteriores, tamaño de la vela o volumen.${t.estudios.length ? ` Ya has estudiado: ${t.estudios.slice(-10).map(x => x.nombre || x.tema).join(', ')}.` : ''}`);
         const guarda = x => { t.estudios = [...t.estudios, { id: c.casa.nuevoId(), a: new Date().toISOString(), tema: que, activo: sym.clave, ...x }].slice(-40); };
         if (!w.texto) { guarda({ nota: 'nada' }); c.apuntar('estudio', `He buscado sobre ${que} y no he encontrado reglas claras.`); return { texto: 'no has encontrado reglas claras sobre eso' }; }
-        const r = await ensayar(sym, w.texto, que, w.fuentes, 'He estudiado'); return { ...r, fuentes: w.fuentes };
+        try { const r = await ensayar(sym, w.texto, que, w.fuentes, 'He estudiado'); return { ...r, fuentes: w.fuentes }; }
+        catch (e) { if (e.codigo !== 422) throw e; guarda({ nota: 'nada' }); c.apuntar('estudio', `He leído sobre ${que}, pero ${e.message}: no la he podido probar.`); return { texto: `${e.message}: no has podido probarla`, fuentes: w.fuentes }; }
     }
+    // --- El encargo: Pedro le pide que encuentre una estrategia y ella sigue hasta que una aprueba el examen
+    const ENCARGO = { cada: 2 * 36e5, dia: 4, total: 40, dias: 21 };
+    function encargar(texto) { const t = T(); t.encargo = { a: new Date().toISOString(), texto: corto(texto, 240) || 'encontrar una estrategia que gane', probadas: 0, ultima: 0, hoy: '', van: 0 }; c.casa.guardar(); return t.encargo; }
+    const dejarEncargo = () => { const t = T(), e = t.encargo; t.encargo = null; if (e) c.apuntar('estudio', `Dejo el encargo de «${e.texto}» después de ${e.probadas} intentos.`); c.casa.guardar(); };
+    /** Con las bolsas cerradas, cada dos horas y cuatro al día como mucho. Cada intento sube el listón de todos: probar mucho no es aprobar. */
+    function tocaEncargo(ahora = Date.now()) {
+        const e = T().encargo; if (!e || e.fin) return false; const van = e.hoy === hoy() ? e.van : 0; if (van >= ENCARGO.dia || ahora - e.ultima < ENCARGO.cada) return false;
+        return !['EU', 'US'].some(r => { const s = calendario.region(r, ahora); return s && ahora > s.abre - 70 * MIN && ahora < s.cierra; });
+    }
+    async function seguirEncargo() {
+        const t = T(), e = t.encargo; if (e.hoy !== hoy()) Object.assign(e, { hoy: hoy(), van: 0 }); e.van++; e.ultima = Date.now(); c.casa.guardar(); const antes = t.estudios.length ? t.estudios[t.estudios.length - 1].id : ''; await estudiar();      // cada vez, un tema que no haya mirado
+        e.probadas++; const u = t.estudios[t.estudios.length - 1]; if (u && u.id !== antes && u.nota === 'papel') { e.fin = 'encontrada'; c.apuntar('estudio', `Encargo cumplido: «${u.nombre}» aprueba el examen después de ${e.probadas} intentos. Ahora tiene que ganar en papel, con velas nuevas.`); if (c.casa.avisar) await c.casa.avisar(`ha encontrado una estrategia que aprueba el examen, «${u.nombre}». Todavía sin dinero: ahora la prueba en papel.`, 'informe'); }
+        else if (e.probadas >= ENCARGO.total || Date.now() - Date.parse(e.a) > ENCARGO.dias * 864e5) { e.fin = 'sin suerte'; c.apuntar('estudio', `He probado ${e.probadas} estrategias y ninguna aprueba. Paro aquí: seguir probando sería buscar una que acierte por suerte.`); if (c.casa.avisar) await c.casa.avisar(`ha probado ${e.probadas} estrategias y ninguna aprueba. Te cuenta qué ha aprendido.`, 'informe'); }
+        c.casa.guardar();
+    }
+    const contarEncargo = () => { const e = T().encargo; return !e ? '' : `ENCARGO DE PEDRO: «${e.texto}». ${e.fin === 'encontrada' ? 'Cumplido: la que aprobó está en papel.' : e.fin ? `Lo dejaste después de ${e.probadas} intentos sin que ninguna aprobara.` : `Sigues con él: ${e.probadas} probadas por ahora, ninguna aprueba. Buscas otra cada dos horas con las bolsas cerradas, cuatro al día como mucho.`}\n`; };
     /** Lo leído o lo visto, escrito como reglas y puesto a examen: primero en un mercado y luego en los que se le parecen. */
     async function ensayar(sym, leido, que, fuentes, como) {
         const t = T(), activos = enLab(), guarda = x => { t.estudios = [...t.estudios, { id: c.casa.nuevoId(), a: new Date().toISOString(), tema: que, activo: sym.clave, ...x }].slice(-40); };
@@ -143,10 +160,12 @@ module.exports = function jornada(c) {
         if (va('estudio', sesion ? h === 22 && ahora > fin + 20 * MIN || h === 23 : h >= 11 && h < 14, 'estudio')) return 'estudio';
         // La noche va después de estudiar, para volver a mirar también lo de hoy, y antes de que abra Sídney
         if (va('noche', h >= 22 && ahora > fin + 10 * MIN && (una('estudio').veces >= 1 || !sesion || h === 23 || +calendario.hora(ahora).slice(3) >= 40), 'noche')) return 'noche';
+        if (tocaEncargo(ahora) && dinero('estudio')) return 'encargo';
         if (va('estudio2', !sesion && h >= 17 && h < 20, 'estudio')) return 'estudio2';
         return null;
     }
     async function hacer(k) {
+        if (k === 'encargo') return seguirEncargo();      // lleva su propia cuenta
         const u = una(k); u.marcar(u.veces + 1);      // si falla, lo intenta una vez más y no insiste
         if (k.startsWith('plan:')) await preparar(k.slice(5)); else if (k === 'informe') await c.informe(); else if (k === 'noche') await c.noche(); else if (k === 'estudio2' && !(Date.now() - Date.parse((T().mejoras.filter(x => !x.video).slice(-1)[0] || {}).a) < 5 * 864e5)) await mejorar();
         else { const t = T(); t.tocaVideo = !t.tocaVideo; if (!t.tocaVideo || (await verVideo()).vacio) await estudiar(); }      // un día vídeo y otro lectura; si no hay vídeo que valga, lee
@@ -166,12 +185,12 @@ module.exports = function jornada(c) {
         const p = planes(), n = vivos();
         return `${p.map(x => `PLAN DE HOY PARA ${calendario.REGIONES[x.region].nombre.toUpperCase()} (${calendario.hora(x.a)}): ${x.resumen}${x.agenda.length ? `\nAgenda, hora de Italia: ${x.agenda.map(y => `${y.hora} ${y.que}${y.importante ? ' (importante)' : ''}`).join('; ')}.` : ''}${x.evitar.length ? `\nHoy no tocas: ${x.evitar.map(y => `${y.activo} (${y.porque})`).join('; ')}.` : ''}`).join('\n') || 'PLAN DE HOY: todavía no lo has escrito.'}\nNIVELES QUE ESPERAS: ${n.map(x => `${x.activo} ${x.nivel} (${x.lado}: ${x.idea})${x.hecho ? ', ya ha llegado' : ''}`).join('; ') || 'ninguno'}.`;
     }
-    const contarEstudios = () => { const l = T().estudios.slice(-6); return `LO QUE HAS ESTUDIADO: ${l.map(x => `${x.nombre || x.tema} en ${x.activo}: ${{ papel: 'aprobó, está en papel', no: 'suspendió', pocas: 'sin conclusión', nada: 'no encontraste reglas' }[x.nota]}`).join('; ') || 'todavía nada'}.`; };
+    const contarEstudios = () => { const l = T().estudios.slice(-6); return `${contarEncargo()}LO QUE HAS ESTUDIADO: ${l.map(x => `${x.nombre || x.tema} en ${x.activo}: ${{ papel: 'aprobó, está en papel', no: 'suspendió', pocas: 'sin conclusión', nada: 'no encontraste reglas' }[x.nota]}`).join('; ') || 'todavía nada'}.`; };
     /** Qué sesión toca preparar si se lo piden: la que está abierta y aún no tiene plan o, si no, la próxima en abrir. */
     function proxima(ahora = Date.now()) { const l = Object.keys(calendario.REGIONES).map(r => ({ r, s: calendario.region(r, ahora) })).filter(x => x.s && ahora < x.s.cierra); return (l.find(x => x.s.abre <= ahora && x.s.cierra - ahora > 90 * MIN && !planes().some(p => p.region === x.r)) || l.filter(x => x.s.abre > ahora - 60 * MIN).sort((a, b) => a.s.abre - b.s.abre)[0] || l.sort((a, b) => b.s.abre - a.s.abre)[0] || {}).r || null; }
     /** Dos intentos al día para lo que falle. */
     const intentar = async (k, f) => { const u = una(k); if (u.veces >= 2) return false; u.marcar(u.veces + 1); await f(); u.marcar(9); return true; }, puedeIntentar = k => una(k).veces < 2;
     const contarVideos = () => { const l = T().videos.slice(-4); return `VÍDEOS QUE HAS VISTO: ${l.map(x => `«${x.titulo}»: ${x.ensena}${x.humo >= 7 ? ' (humo)' : ''}`).join(' | ') || 'ninguno'}.`; };
-    return { verVideo, contarVideos, mejorar, contarMejoras, proxima, intentar, puedeIntentar, preparar, tocados, ponerNiveles, limpiarNiveles, frena, estudiar, toca, hacer, apertura, normas, norma, quitarNorma, contarPlan, contarEstudios, pantalla: () => { const t = T(); return { planes: planes(), niveles: vivos(), estudios: t.estudios.slice(-8).reverse(), mejoras: t.mejoras.filter(x => x.estado !== 'descartada').slice(-4).reverse(), videos: t.videos.slice(-6).reverse(), normas: t.normas, reloj: calendario.reloj(), fiestas: calendario.proximas(Date.now(), 10) }; }, reiniciar: () => { mirados = 0; } };
+    return { encargar, dejarEncargo, tocaEncargo, verVideo, contarVideos, mejorar, contarMejoras, proxima, intentar, puedeIntentar, preparar, tocados, ponerNiveles, limpiarNiveles, frena, estudiar, toca, hacer, apertura, normas, norma, quitarNorma, contarPlan, contarEstudios, pantalla: () => { const t = T(); return { planes: planes(), niveles: vivos(), estudios: t.estudios.slice(-8).reverse(), mejoras: t.mejoras.filter(x => x.estado !== 'descartada').slice(-4).reverse(), videos: t.videos.slice(-6).reverse(), encargo: t.encargo || null, normas: t.normas, reloj: calendario.reloj(), fiestas: calendario.proximas(Date.now(), 10) }; }, reiniciar: () => { mirados = 0; } };
 };
 Object.assign(module.exports, { NIVELES, NORMAS, TEMAS });

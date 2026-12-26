@@ -85,6 +85,9 @@ function enMantenimiento() {
     };
 }
 
+// Tras un mantenimiento, cTrader deja el canal abierto pero cierra la sesión de la cuenta: todo contesta «not authorized» hasta volver a entrar
+const sinSesion = (codigo, texto) => /not authorized|NOT_AUTHENTICATED|ACCOUNT_NOT_AUTHORIZED|OA_AUTH/i.test(`${codigo || ''} ${texto || ''}`), CIERRAN = [2147, 2148, 2164];
+let ultimaEntrada = 0;
 function limpiarSesion(motivo = 'WS cerrado') {
     if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
     if (wsActual) {
@@ -139,6 +142,7 @@ async function asegurarConexion() {
             for (const fn of escuchasOrden) {
                 try { fn(msg); } catch (e) { }
             }
+            if (CIERRAN.includes(msg.payloadType) && ws === wsActual && (msg.payloadType !== 2164 || +msg.payload?.ctidTraderAccountId === +cfg.accountId)) return limpiarSesion('cierre WS: Pepperstone ha cerrado la sesión');
             if (msg.clientMsgId && pendientes.has(msg.clientMsgId)) {
                 const p = pendientes.get(msg.clientMsgId);
                 pendientes.delete(msg.clientMsgId);
@@ -196,10 +200,16 @@ async function pedir(payloadType, payload = {}, timeoutMs = 15000) {
                 return { error: 'CTRADER_MANTENIMIENTO', errorCode: ecRaw, mantenimiento: true };
             }
             if (msg.error && intento === 0 && /WS|timeout/i.test(msg.error)) {
-                limpiarSesion(msg.error);
+                if (ws === wsActual) limpiarSesion(msg.error);      // si otra consulta ya la ha cerrado, se espera a la nueva en vez de abrir otra más
                 continue;
             }
             if (msg.error) return { error: msg.error };
+            // Vuelve a entrar y repite: si no estaba autorizada, no se hizo nada. Por aquí no pasa abrir una operación (2106), que nunca se repite; mover un stop
+            // o cerrar van atados a su posición. Una entrada cada 20 segundos como mucho; si coinciden varias consultas, las demás se repiten por la nueva
+            if (msg.payload && sinSesion(msg.payload.errorCode, msg.payload.description)) {
+                if (Date.now() - ultimaEntrada > 20000) { ultimaEntrada = Date.now(); limpiarSesion('cierre WS: sesión de la cuenta cerrada'); if (intento === 0) continue; }
+                else if (intento === 0 && ws !== wsActual) continue;
+            }
             if (msg.payload && msg.payload.errorCode) {
                 return { error: msg.payload.errorCode, errorCode: msg.payload.errorCode, description: msg.payload.description };
             }

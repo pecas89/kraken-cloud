@@ -239,7 +239,11 @@ module.exports = function operadora(casa) {
         if (que === 'preparar_sesion') { const r = J.proxima(); if (!r) return { nota: `(Ahora no hay ninguna bolsa por abrir: es fiesta o fin de semana. ${calendario.contar()})` }; const p = await J.preparar(r); return { ver: { activo: '', ver: 'diario' }, fuentes: p.fuentes, nota: `(Has leído las noticias y has escrito tu plan.\n${J.contarPlan()}\nCuéntaselo en tres o cuatro frases.)` }; }
         const sym = activo ? await mercado.resolver(activo) : null;
         if (que === 'mejorar') { const r = await J.mejorar(idea); return { ver: { activo: '', ver: 'diario' }, fuentes: r.fuentes || [], nota: `(Has buscado en internet cómo mejorar. Resultado: ${r.texto} Cuéntaselo en tres frases: en qué fallas, qué vas a probar y que todavía no está demostrado.)` }; }
-        if (que === 'estudiar') { const r = await J.estudiar({ tema: idea, activo: sym && !sym.fuera ? sym.clave : '' }); return { ver: r.activo && { activo: r.activo, marco: r.x.regla.marco, ver: 'estrategias' }, fuentes: r.fuentes || [], nota: `(Has estudiado en internet. Resultado: ${r.texto} Cuéntale qué has leído y qué ha pasado al probarla, sin venderle humo.)` }; }
+        if (que === 'estudiar') {
+            if (/^\s*(deja|para|no busques|olvida)/i.test(idea || '')) { J.dejarEncargo(); return { nota: '(Dejas de buscar estrategias por tu cuenta. Díselo.)' }; }
+            const e = J.encargar(idea), r = await J.estudiar({ tema: idea, activo: sym && !sym.fuera ? sym.clave : '' }).catch(x => ({ texto: `no has podido probar la primera: ${x.codigo ? x.message : 'algo ha fallado'}` })); e.probadas++; e.ultima = Date.now(); const u = T().estudios.slice(-1)[0]; if (r.x && u && u.nota === 'papel') e.fin = 'encontrada'; casa.guardar();
+            return { ver: r.activo && r.x && { activo: r.activo, marco: r.x.regla.marco, ver: 'estrategias' }, fuentes: r.fuentes || [], nota: `(Has estudiado en internet. Resultado: ${r.texto} ${e.fin ? '' : 'Te quedas con el encargo: seguirás buscando y probando otras tú sola, cada dos horas con las bolsas cerradas, hasta que una apruebe el examen o lo dejéis.'} Cuéntale qué has leído, qué ha pasado al probarla y qué harás ahora, sin venderle humo.)` };
+        }
         if (activo && !sym) return { nota: `(Pepperstone no tiene nada que se llame «${corto(activo, 40)}».)` };
         if (que === 'operar') {
             const r = await ronda({ activo: sym ? sym.clave : '', motivo: corto(idea, 200) || 'te lo pide Pedro' });
